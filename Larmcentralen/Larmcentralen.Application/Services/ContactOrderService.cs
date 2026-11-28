@@ -40,15 +40,18 @@ public class ContactOrderService(
 
     public async Task<WriteResult<ContactOrderDto>> AddAsync(ContactScope scope, int scopeId, int contactId)
     {
-        var current = (await orders.GetAsync(scope, scopeId)).Select(e => e.ContactId).ToList();
-        if (!current.Contains(contactId)) return await SetAsync(scope, scopeId, [.. current, contactId]);
-        return await GetAsync(scope, scopeId) is { } order ? WriteResult<ContactOrderDto>.Ok(order) : WriteResult<ContactOrderDto>.NotFound();
+        if (await FindAsync(scope, scopeId) is null) return WriteResult<ContactOrderDto>.NotFound();
+        if (await contacts.GetByIdAsync(contactId) is null)
+            return WriteResult<ContactOrderDto>.Invalid("Kontakten finns inte längre. Ladda om sidan.");
+        await orders.ChangeAsync(scope, scopeId, ids => ids.Contains(contactId) ? ids : [.. ids, contactId]);
+        return WriteResult<ContactOrderDto>.Ok((await GetAsync(scope, scopeId))!);
     }
 
     public async Task<WriteResult<ContactOrderDto>> RemoveAsync(ContactScope scope, int scopeId, int contactId)
     {
-        var current = (await orders.GetAsync(scope, scopeId)).Select(e => e.ContactId).ToList();
-        return await SetAsync(scope, scopeId, current.Where(id => id != contactId).ToList());
+        if (await FindAsync(scope, scopeId) is null) return WriteResult<ContactOrderDto>.NotFound();
+        await orders.ChangeAsync(scope, scopeId, ids => ids.Where(id => id != contactId).ToList());
+        return WriteResult<ContactOrderDto>.Ok((await GetAsync(scope, scopeId))!);
     }
 
     public async Task<List<ContactUsageDto>?> GetUsageAsync(int contactId)
