@@ -170,6 +170,9 @@ else
                 }
             </section>
         }
+        @* Last: who to call when nothing else helps. With nothing else to try (no åtgärd, not a kvitteringslarm) it is just "Ring". *@
+        <CallCard Contacts="@Kb.Index.ContactsFor(Id)"
+                  Heading="@(_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly ? "Ring" : "Hjälper inget? Ring")" />
     </article>
 
     <ConfirmDialog Open="_confirmDeleteAlarm"

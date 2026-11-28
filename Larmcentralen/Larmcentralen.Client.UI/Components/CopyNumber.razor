@@ -1,0 +1,13 @@
+@* A small "Kopiera" button beside a number, for PCs without a phone: shows "Kopierat" after a copy. *@
+<button type="button" class="copy" @onclick="() => OnCopy.InvokeAsync(Phone)"
+        aria-label="@($"Kopiera numret till {Name}")" title="Kopiera numret">
+    @(Copied == Phone ? "Kopierat" : "Kopiera")
+</button>
+
+@code {
+    [Parameter, EditorRequired] public string Phone { get; set; } = "";
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    /// <summary>The number copied last, if any.</summary>
+    [Parameter] public string? Copied { get; set; }
+    [Parameter] public EventCallback<string> OnCopy { get; set; }
+}
