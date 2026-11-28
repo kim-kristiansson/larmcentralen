@@ -93,7 +93,7 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .sv-critical { color: var(--error); }
 
 /* Enheter med flest larm */
-.hbars { display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr 3rem; gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
+.hbars { display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr minmax(3rem, max-content); gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
 .hbars .lbl { font-weight: 600; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbars .track { height: 18px; background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; }
 .hbars .track span { display: block; height: 100%; background: var(--bar); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
@@ -145,4 +145,42 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
   .axis span:nth-last-child(2n) { visibility: hidden; }
   .rank .write, .rank .trend-label { margin-left: auto; }
   .rank .link-row:hover td { background: none; }
+}
+
+/* One unit (/statistik/enhet/{id}) */
+.back { margin: 0 0 var(--space-2); }
+.back a { display: inline-flex; align-items: center; min-height: var(--control-h-sm); font-weight: 600; }
+.unit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); margin: 0.25rem 0 0.75rem; }
+/* The designation keeps its case (T102), unlike other page titles. */
+.unit-title { margin: 0; }
+.unit-meta { color: var(--ink-soft); font-size: var(--text-lg); }
+.to-search { font: inherit; color: var(--ink); cursor: pointer; padding: 0; margin-left: var(--space-1); }
+.panel h2.keep-case, .empty-state h2.keep-case { text-transform: none; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
+.grid2 .panel { margin-bottom: 0; }
+.unit-code code.only { margin-left: 0; color: var(--ink); font-weight: 600; }
+.hbars .lbl a { color: var(--ink); }
+
+/* Trend 12 veckor: a tiny bar per week. */
+.rank .spark-col { width: 136px; }
+.spark { display: inline-flex; align-items: flex-end; gap: 2px; width: 120px; height: 26px; vertical-align: middle; }
+.spark span { flex: 1; background: var(--bar); border-radius: 1px 1px 0 0; }
+.spark span.cur { background: color-mix(in srgb, var(--bar) 35%, var(--surface)); }
+
+/* Jämfört med andra: this unit full and bold with a marker, the others lighter. */
+.hbars .track.peer span { background: color-mix(in srgb, var(--bar) 40%, var(--surface)); }
+.hbars .lbl.me, .hbars .val.me { font-weight: 700; color: var(--ink); }
+.hbars .val.me { white-space: nowrap; }
+
+/* Samma kod: codes down, units of the type across; this unit's column stands out. */
+.codegrid { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.codegrid th, .codegrid td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.codegrid thead th { font-size: var(--text-xs); color: var(--muted); font-weight: 600; border-bottom-color: var(--border-strong); }
+.codegrid th[scope="row"], .codegrid thead th:first-child { text-align: left; }
+.codegrid code { font-family: var(--font-mono); font-weight: 600; }
+.codegrid td.z { color: var(--muted); }
+.codegrid .me { font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--bar) 18%, transparent); }
+
+@media (max-width: 800px) {
+  .grid2 { grid-template-columns: 1fr; }
 }

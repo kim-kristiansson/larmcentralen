@@ -48,7 +48,33 @@ public class StatisticsClientTests
         Assert.Equal("api/statistics?days=7", handler.LastRequest);
     }
 
-    private sealed class FakeHandler : HttpMessageHandler
+    private const string UnitBody = """
+        {"equipmentId":3,"title":"T102","equipmentType":"Härdugn","typeLabel":"härdugnar","areaId":1,"areaTitle":"Härderi",
+         "days":90,"from":"2026-08-30T20:00:00Z","to":"2026-11-28T20:00:00Z","hasPrevious":false,"dataSince":null,
+         "current":{"total":6,"highOrCritical":6,"withSolution":0},"previous":null,"weeks":[],"heatmap":[],
+         "alarms":[{"alarm":{"alarmId":7,"equipmentTitle":"T102","alarmCode":"M200.1","title":"Kylvatten flöde saknas",
+           "severity":"Kritisk","equipmentType":"Härdugn","areaTitle":"Härderi","count":6,"previousCount":null,"solutionCount":0,
+           "firstAt":"2026-11-03T05:00:00Z","lastAt":"2026-11-28T05:00:00Z","trend":null},"lastWeeks":[0,0,0,0,0,0,0,0,0,1,2,3]}],
+         "peers":[{"equipmentId":3,"title":"T102","count":6},{"equipmentId":4,"title":"T101","count":2}],
+         "sameCode":{"codes":["M200.1"],"units":[{"equipmentId":4,"title":"T101","count":2},{"equipmentId":3,"title":"T102","count":6}],
+           "counts":[[1,6]]}}
+        """;
+
+    [Fact]
+    public async Task One_unit_is_asked_for_by_id_and_period()
+    {
+        var handler = new FakeHandler(UnitBody);
+        var api = new LarmApiClient(new HttpClient(handler) { BaseAddress = new Uri("http://larm.test/") });
+
+        var unit = await api.GetUnitStatisticsAsync(3, 90, TestContext.Current.CancellationToken);
+
+        Assert.Equal("api/statistics/equipment/3?days=90", handler.LastRequest);
+        Assert.Equal(12, unit.Alarms.Single().LastWeeks.Count);
+        Assert.Equal(2, unit.Peers!.Count);
+        Assert.Equal([1, 6], unit.SameCode!.Counts.Single());
+    }
+
+    private sealed class FakeHandler(string body = Body) : HttpMessageHandler
     {
         public string? LastRequest { get; private set; }
 
@@ -57,7 +83,7 @@ public class StatisticsClientTests
             LastRequest = request.RequestUri!.PathAndQuery.TrimStart('/');
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(Body, Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             });
         }
     }

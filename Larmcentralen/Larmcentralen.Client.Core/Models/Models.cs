@@ -224,3 +224,33 @@ public record StatisticsAlarm(int AlarmId, string EquipmentTitle, string? AlarmC
 public record StatisticsUnitGroup(string EquipmentType, string Label, int Total, List<StatisticsUnit> Units);
 
 public record StatisticsUnit(int EquipmentId, string Title, int Count);
+
+/// <summary>
+/// Statistik for one unit (GET /api/statistics/equipment/{id}). <see cref="Peers"/> and <see cref="SameCode"/> are null
+/// when the unit has no type of its own or is alone in its type.
+/// </summary>
+public record UnitStatisticsReport(
+    int EquipmentId,
+    string Title,
+    string? EquipmentType,
+    string? TypeLabel,
+    int AreaId,
+    string AreaTitle,
+    int Days,
+    DateTime From,
+    DateTime To,
+    bool HasPrevious,
+    DateTime? DataSince,
+    StatisticsTotals Current,
+    StatisticsTotals? Previous,
+    List<StatisticsWeek> Weeks,
+    List<int> Heatmap,
+    List<StatisticsUnitAlarm> Alarms,
+    List<StatisticsUnit>? Peers,
+    StatisticsCodeMatrix? SameCode);
+
+/// <summary>An alarm on the unit and its count in each of the last 12 weeks, the current week last.</summary>
+public record StatisticsUnitAlarm(StatisticsAlarm Alarm, List<int> LastWeeks);
+
+/// <summary>The unit's top codes (rows) on each unit of its type (columns): Counts[row][column].</summary>
+public record StatisticsCodeMatrix(List<string> Codes, List<StatisticsUnit> Units, List<List<int>> Counts);
