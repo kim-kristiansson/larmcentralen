@@ -1,0 +1,31 @@
+/* Tabs under the top bar. The open one gets the red underline, like the Inställningar link in the bar. */
+.tabbar { background: var(--surface); border-bottom: 1px solid var(--border); }
+.tabbar-inner { display: flex; gap: var(--space-1); }
+.tabbar ::deep .tab {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--control-h-sm); padding: 0 var(--space-4);
+  color: var(--ink-soft); font-weight: 600; text-decoration: none;
+  box-shadow: inset 0 -3px 0 transparent;
+}
+.tabbar ::deep .tab:hover { color: var(--ink); background: var(--surface-hover); }
+.tabbar ::deep .tab.active { color: var(--ink); box-shadow: inset 0 -3px 0 var(--brand); }
+
+/* Phones and narrow windows: a bottom bar with three equal buttons, icon over label. */
+@media (max-width: 640px) {
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    border-bottom: none; border-top: 1px solid var(--border); box-shadow: 0 -1px 2px light-dark(rgb(16 24 40 / 0.08), transparent);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar-inner { padding: 0; gap: 0; }
+  .tabbar ::deep .tab {
+    flex: 1; flex-direction: column; justify-content: center; gap: 2px;
+    min-height: 60px; padding: var(--space-1) 0; font-size: var(--text-xs);
+    box-shadow: inset 0 3px 0 transparent;
+  }
+  .tabbar ::deep .tab.active { box-shadow: inset 0 3px 0 var(--brand); }
+}
+
+@media (forced-colors: active) {
+  .tabbar ::deep .tab.active { text-decoration: underline; text-decoration-thickness: 3px; }
+}

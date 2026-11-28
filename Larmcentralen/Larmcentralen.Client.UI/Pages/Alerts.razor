@@ -1,0 +1,114 @@
+@page "/aviseringar"
+@inherits KnowledgeBaseComponent
+@inject AlarmFeed Feed
+@inject DevicePreferences Prefs
+
+<PageTitle>Aviseringar · Larmcentralen</PageTitle>
+
+<h1 class="page-title">Aviseringar</h1>
+<p class="muted lead">Larm som har kommit in från larmsystemet, det senaste först.</p>
+
+@if (ShowsKeptCopy)
+{
+    <p class="notice kept" role="status">
+        Visar de larm som hämtades @(Feed.FetchedAt is { } at ? Format.When(at) : "senast").
+        Listan uppdateras när servern går att nå igen.
+    </p>
+}
+
+@if (Feed.Events.Count == 0)
+{
+    <div class="empty-state">
+        <h2>@(Feed.FetchedAt is null && ShowsKeptCopy ? "Inga larm hämtade än" : "Inga larm har kommit in")</h2>
+        <p>Här syns larmen så fort larmsystemet skickar dem.</p>
+    </div>
+}
+else
+{
+    <ul class="event-list">
+        @foreach (var e in Feed.Events)
+        {
+            <li @key="e.Id">
+                <a class="event-row sev-@SeverityBadge.KeyFor(e.Severity)" href="larm/@e.AlarmId">
+                    <SeverityBadge Value="@e.Severity" />
+                    <span class="event-main">
+                        <span class="event-title">@e.Title</span>
+                        <span class="event-meta">
+                            <code class="alarm-code">@e.AlarmCode</code>
+                            <span>· @e.EquipmentTitle</span>
+                        </span>
+                    </span>
+                    <time class="event-time" datetime="@e.ReceivedAt.ToString("O")">@Format.When(new DateTimeOffset(e.ReceivedAt))</time>
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+<section class="card" aria-labelledby="notify-title">
+    <h2 id="notify-title">Aviseringar på den här enheten</h2>
+    <p class="muted help">Vilka prioriteter som ska ge en avisering. Valet gäller bara den här enheten.</p>
+    <div class="checks">
+        @foreach (var severity in Severity.All.Reverse())
+        {
+            <label class="check">
+                <input type="checkbox" checked="@Prefs.NotifySeverities.Contains(severity)"
+                       @onchange="e => ToggleAsync(severity, e.Value is true)" />
+                <SeverityBadge Value="@severity" />
+            </label>
+        }
+    </div>
+    <p class="muted help">Push-aviseringar kommer i mobilappen. På datorn visas larmen här.</p>
+</section>
+
+@code {
+    /// <summary>How often the list is refreshed while the page is open.</summary>
+    public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
+
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    private bool ShowsKeptCopy => !IsOnline || Feed.LastRefreshFailed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Feed.Changed += OnFeedChanged;
+        _cts = new CancellationTokenSource();
+        _ = RefreshLoopAsync(_cts.Token);
+    }
+
+    /// <summary>Now, then every 30 s while the page is shown.</summary>
+    private async Task RefreshLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Feed.RefreshAsync(ct);
+            _timer = new PeriodicTimer(RefreshInterval);
+            while (await _timer.WaitForNextTickAsync(ct))
+                await Feed.RefreshAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left.
+        }
+    }
+
+    private void OnFeedChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private async Task ToggleAsync(string severity, bool on)
+    {
+        var chosen = Prefs.NotifySeverities.ToHashSet();
+        if (on) chosen.Add(severity); else chosen.Remove(severity);
+        await Prefs.SetNotifySeveritiesAsync(chosen);
+    }
+
+    public override void Dispose()
+    {
+        Feed.Changed -= OnFeedChanged;
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

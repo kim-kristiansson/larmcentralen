@@ -1,0 +1,28 @@
+@inject DevicePreferences Prefs
+@* The three uses as large choices (easy on a touch screen). The first-start chooser and the Startsida card on
+   Inställningar both use it; the chosen one is marked. *@
+<div class="mode-picker @(Large ? "large" : "")" role="radiogroup" aria-label="Startsida">
+    @foreach (var mode in HomeModes.All)
+    {
+        var selected = Prefs.HomeMode == mode.Mode;
+        <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")"
+                class="mode @(selected ? "selected" : "")" @onclick="() => ChooseAsync(mode.Mode)">
+            <span class="mode-title">@mode.Title</span>
+            <span class="mode-text">@mode.Description</span>
+        </button>
+    }
+</div>
+
+@code {
+    /// <summary>Bigger choices, for the full-page chooser.</summary>
+    [Parameter] public bool Large { get; set; }
+
+    /// <summary>Called after the choice is saved.</summary>
+    [Parameter] public EventCallback<HomeMode> OnChosen { get; set; }
+
+    private async Task ChooseAsync(HomeMode mode)
+    {
+        await Prefs.SetHomeModeAsync(mode);
+        await OnChosen.InvokeAsync(mode);
+    }
+}

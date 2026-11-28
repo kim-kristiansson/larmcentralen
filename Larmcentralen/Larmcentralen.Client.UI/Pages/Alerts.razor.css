@@ -1,0 +1,40 @@
+.lead { margin: 0 0 var(--space-4); }
+.kept { margin-top: 0; }
+
+/* The same row as the search results (AlarmList), with the time it came in on the right. */
+.event-list { list-style: none; margin: 0 0 var(--space-6); padding: 0; display: grid; gap: var(--space-2); }
+.event-row {
+  display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); min-height: 72px;
+  background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--sev-medium-edge);
+  border-radius: var(--radius); box-shadow: var(--shadow-1); color: inherit; text-decoration: none;
+}
+.event-row.sev-low { border-left-color: var(--sev-low-edge); }
+.event-row.sev-medium { border-left-color: var(--sev-medium-edge); }
+.event-row.sev-high { border-left-color: var(--sev-high-edge); }
+.event-row.sev-critical { border-left-color: var(--sev-critical-edge); }
+.event-row:hover { background: var(--surface-hover); border-top-color: var(--ink); border-right-color: var(--ink); border-bottom-color: var(--ink); }
+.event-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.event-title { font-size: var(--text-lg); font-weight: 600; }
+.event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-soft); font-size: var(--text-sm); }
+.event-time { flex: none; color: var(--ink-soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.empty-state { margin-bottom: var(--space-6); }
+
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 720px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); padding: var(--space-5); }
+.card h2 { font-size: var(--text-lg); margin: 0; }
+.help { margin: 0; }
+.checks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.check {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer;
+}
+.check:hover { border-color: var(--ink); background: var(--surface-hover); }
+.check:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface-2); }
+.check input { width: 22px; height: 22px; margin: 0; accent-color: var(--action); }
+
+/* Phones: priority and time on the first line, the alarm under them at full width. */
+@media (max-width: 640px) {
+  .event-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-2) var(--space-3); }
+  .event-main { grid-column: 1 / -1; grid-row: 2; }
+  .event-time { justify-self: end; }
+}

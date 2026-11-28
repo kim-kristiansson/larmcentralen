@@ -1,4 +1,6 @@
 @inject KnowledgeBase Kb
+@inject DevicePreferences Prefs
+@inject AlarmFeed Feed
 @* Root component. Hosts (Blazor Hybrid today, a web app later) render this. *@
 
 @if (_ready)
@@ -12,7 +14,7 @@
             <LayoutView Layout="typeof(MainLayout)">
                 <div class="empty-state">
                     <h1>Sidan finns inte</h1>
-                    <a class="btn btn-primary" href="">Till sökningen</a>
+                    <a class="btn btn-primary" href="sok">Till sökningen</a>
                 </div>
             </LayoutView>
         </NotFound>
@@ -46,6 +48,9 @@ else
         {
             // Load the local copy first so search works at once, even with no network.
             await Kb.InitializeAsync();
+            // This device's own choices (start page) and the last incoming alarms it got, both from the local store.
+            await Prefs.InitializeAsync();
+            await Feed.InitializeAsync();
             _ready = true;
             Kb.StartBackgroundSync(SyncInterval);
         }

@@ -1,0 +1,22 @@
+/* Choices as cards. The chosen one gets the strong neutral edge (not brand red, which is kept for alarms). */
+.mode-picker { display: grid; gap: var(--space-3); width: 100%; }
+.mode {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-align: left;
+  min-height: var(--control-h-lg); padding: var(--space-3) var(--space-4);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  font: inherit; cursor: pointer;
+}
+.mode:hover { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface-hover); }
+.mode.selected { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); background: var(--surface-2); }
+.mode-title { font-size: var(--text-lg); font-weight: 600; }
+.mode.selected .mode-title::after { content: " ✓"; }
+.mode-text { color: var(--ink-soft); font-size: var(--text-sm); }
+
+.large { gap: var(--space-4); }
+.large .mode { padding: var(--space-5); min-height: 112px; justify-content: center; box-shadow: var(--shadow-1); }
+.large .mode-title { font-size: var(--text-xl); }
+.large .mode-text { font-size: var(--text-md); }
+
+@media (forced-colors: active) {
+  .mode.selected { outline: 3px solid Highlight; }
+}

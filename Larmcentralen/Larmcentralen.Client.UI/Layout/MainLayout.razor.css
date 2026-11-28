@@ -6,3 +6,7 @@ main { padding: var(--space-5) 0 var(--space-7); }
 /* Mark and wordmark live in BrandMark; the link only sets size and the hover underline. */
 .brand { flex: none; display: inline-flex; align-items: center; min-height: var(--control-h-sm); font-size: var(--text-lg); text-decoration: none; }
 .brand:hover ::deep .brandmark-word { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+/* Room for the bottom tab bar on phones. */
+@media (max-width: 640px) {
+  main { padding-bottom: calc(var(--space-7) + 60px + env(safe-area-inset-bottom)); }
+}

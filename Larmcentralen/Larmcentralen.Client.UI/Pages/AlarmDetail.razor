@@ -6,7 +6,7 @@
 
 <PageTitle>@(_details?.Alarm.Title ?? "Larm") · Larmcentralen</PageTitle>
 
-<p class="back"><a href="">← Tillbaka till sökningen</a></p>
+<p class="back"><a href="sok">← Tillbaka till sökningen</a></p>
 
 @if (_details is null)
 {
@@ -215,7 +215,7 @@ else
         {
             await Kb.WriteAsync((api, ct) => api.DeleteAlarmAsync(Id, ct));
             await Recent.RemoveAsync(Id);
-            Nav.NavigateTo("");
+            Nav.NavigateTo("sok");
         }
         catch (Exception ex)
         {

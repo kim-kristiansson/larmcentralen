@@ -1,0 +1,24 @@
+@page "/"
+@inject DevicePreferences Prefs
+@inject NavigationManager Nav
+@* The start page: the page this device was chosen for. The first time, the chooser instead. Old links to "/"
+   (search) still work: a device used for search lands there. *@
+
+@if (Prefs.HomeMode is null)
+{
+    <PageTitle>Välkommen · Larmcentralen</PageTitle>
+    <div class="chooser">
+        <h1>Vad ska den här enheten främst användas till?</h1>
+        <p class="muted">Det blir startsidan. Alla delar finns ändå i flikarna, och du kan byta under Inställningar.</p>
+        <HomeModePicker Large="true" OnChosen="Go" />
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        if (Prefs.HomeMode is { } mode) Go(mode);
+    }
+
+    private void Go(HomeMode mode) => Nav.NavigateTo(HomeModes.For(mode).Route, replace: true);
+}

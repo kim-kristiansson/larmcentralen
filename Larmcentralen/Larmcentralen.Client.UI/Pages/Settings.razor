@@ -3,7 +3,7 @@
 
 <PageTitle>Inställningar · Larmcentralen</PageTitle>
 
-<p class="back"><a href="">← Tillbaka till sökningen</a></p>
+<p class="back"><a href="sok">← Tillbaka till sökningen</a></p>
 <h1 class="page-title">Inställningar</h1>
 <p class="muted access">@(CanEdit ? "Den här datorn har administratörsbehörighet." : "Den här datorn har läsbehörighet.")</p>
 
@@ -21,6 +21,12 @@
         <button type="button" class="btn btn-primary" disabled="@Kb.IsSyncing" @onclick="SyncNow">
             @(Kb.IsSyncing ? "Synkar…" : "Synka nu")
         </button>
+    </section>
+
+    <section class="card" aria-labelledby="home-title">
+        <h2 id="home-title">Startsida</h2>
+        <p class="muted help">Vad den här enheten främst används till. Sidan visas när appen startar; de andra finns i flikarna.</p>
+        <HomeModePicker />
     </section>
 
     <section class="card" aria-labelledby="look-title">

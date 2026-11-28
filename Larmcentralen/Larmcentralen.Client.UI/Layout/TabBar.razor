@@ -1,0 +1,36 @@
+@implements IDisposable
+@inject DevicePreferences Prefs
+@* Sök, Aviseringar and Statistik, always there once the device has a start page. Under the top bar on wide
+   windows, fixed at the bottom on narrow ones (phones), where a thumb reaches it. *@
+@if (Prefs.HomeMode is not null)
+{
+    <nav class="tabbar" aria-label="Huvudmeny">
+        <div class="content-container tabbar-inner">
+            @foreach (var mode in HomeModes.All)
+            {
+                <NavLink class="tab" href="@mode.Route" Match="NavLinkMatch.Prefix">
+                    <svg class="tab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+                        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="@Icon(mode.Mode)" />
+                    </svg>
+                    <span>@mode.Title</span>
+                </NavLink>
+            }
+        </div>
+    </nav>
+}
+
+@code {
+    protected override void OnInitialized() => Prefs.Changed += OnChanged;
+
+    private void OnChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private static string Icon(HomeMode mode) => mode switch
+    {
+        // Magnifier, bell, bars.
+        HomeMode.Search => "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13ZM15.5 15.5L21 21",
+        HomeMode.Alerts => "M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 21h4",
+        _ => "M5 20V12M12 20V5M19 20v-9"
+    };
+
+    public void Dispose() => Prefs.Changed -= OnChanged;
+}
