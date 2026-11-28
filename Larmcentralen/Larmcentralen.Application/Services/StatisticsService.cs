@@ -95,6 +95,102 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
             newAndRising);
     }
 
+    /// <summary>The unit's own most frequent codes compared with the other units of its type.</summary>
+    public const int SameCodeCount = 5;
+
+    /// <summary>The sparkline in the unit's alarm table covers this many weeks.</summary>
+    public const int SparklineWeeks = 12;
+
+    public async Task<UnitStatisticsDto?> GetUnitAsync(int equipmentId, int days, DateTime? now = null)
+    {
+        if (await repo.GetUnitAsync(equipmentId) is not { } unit) return null;
+        days = Math.Clamp(days, 1, MaxDays);
+        var to = now ?? DateTime.UtcNow;
+        var from = to.AddDays(-days);
+        var previousFrom = from.AddDays(-days);
+
+        var allTypes = await types.GetAllAsync();
+        // Peers: units of the same type in every avdelning. A unit without a type of its own (Övrigt) has none to compare.
+        var type = FindType(allTypes, unit.EquipmentType) is { IsOther: false } t ? t : null;
+        var peerUnits = type is null
+            ? [unit]
+            : (await repo.GetUnitsAsync()).Where(u => FindType(allTypes, u.EquipmentType)?.Id == type.Id).ToList();
+        var hasPeers = peerUnits.Count > 1;
+
+        var weeks = WeekStarts(to, days);
+        var fetchFrom = weeks[0] < previousFrom ? weeks[0] : previousFrom;
+        var events = await repo.GetEventsForUnitsAsync(fetchFrom, to, peerUnits.Select(u => u.EquipmentId).ToList());
+        var alarms = (await repo.GetAlarmsAsync(events.Select(e => e.AlarmId).Distinct().ToList())).ToDictionary(a => a.AlarmId);
+        events = events.Where(e => alarms.ContainsKey(e.AlarmId)).ToList();
+
+        var oldest = await repo.GetOldestEventAtAsync();
+        var hasPrevious = oldest is { } o && o <= previousFrom;
+
+        var own = events.Where(e => alarms[e.AlarmId].EquipmentId == unit.EquipmentId).ToList();
+        var current = own.Where(e => e.ReceivedAt >= from).ToList();
+        var previous = own.Where(e => e.ReceivedAt >= previousFrom && e.ReceivedAt < from).ToList();
+        var previousCounts = previous.GroupBy(e => e.AlarmId).ToDictionary(g => g.Key, g => g.Count());
+        var sparkWeeks = weeks.TakeLast(SparklineWeeks).ToList();
+
+        var rows = current.GroupBy(e => e.AlarmId)
+            .Select(g => new StatisticsUnitAlarmDto(
+                ToRow(alarms[g.Key], g.ToList(), hasPrevious ? previousCounts.GetValueOrDefault(g.Key) : null),
+                Weeks(sparkWeeks, own.Where(e => e.AlarmId == g.Key).ToList()).Select(w => w.Count).ToList()))
+            .OrderByDescending(r => r.Alarm.Count).ThenByDescending(r => SeverityRank(r.Alarm.Severity))
+            .ThenBy(r => r.Alarm.AlarmCode, StringComparer.Ordinal)
+            .ToList();
+
+        List<StatisticsUnitDto>? peers = null;
+        StatisticsCodeMatrixDto? sameCode = null;
+        if (hasPeers)
+        {
+            var inPeriod = events.Where(e => e.ReceivedAt >= from).ToList();
+            peers = peerUnits
+                .Select(u => new StatisticsUnitDto(u.EquipmentId, u.Title, inPeriod.Count(e => alarms[e.AlarmId].EquipmentId == u.EquipmentId)))
+                .OrderByDescending(u => u.Count).ThenBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+
+            // Rows: the unit's own codes, most frequent first. The same code on another unit of the type is that unit's
+            // own alarm (unit + code), counted on its own.
+            var codes = rows.Where(r => r.Alarm.AlarmCode is not null)
+                .GroupBy(r => r.Alarm.AlarmCode!)
+                .OrderByDescending(g => g.Sum(r => r.Alarm.Count)).ThenBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => g.Key).Take(SameCodeCount).ToList();
+            var columns = peers.OrderBy(u => u.Title, NaturalTitleOrder.Instance).ToList();
+            var counts = codes.Select(code => columns.Select(u => inPeriod.Count(e =>
+                    alarms[e.AlarmId].EquipmentId == u.EquipmentId
+                    && string.Equals(alarms[e.AlarmId].AlarmCode, code, StringComparison.OrdinalIgnoreCase))).ToList())
+                .ToList();
+            if (codes.Count > 0) sameCode = new StatisticsCodeMatrixDto(codes, columns, counts);
+        }
+
+        return new UnitStatisticsDto(
+            unit.EquipmentId, unit.Title, type?.Name, type is null ? null : LabelOf(type), unit.AreaId, unit.AreaTitle,
+            days, from, to, hasPrevious, oldest,
+            Totals(current, alarms),
+            hasPrevious ? Totals(previous, alarms) : null,
+            Weeks(weeks, own),
+            Heatmap(current),
+            rows, peers, sameCode);
+    }
+
+    private static EquipmentType? FindType(List<EquipmentType> allTypes, string? name)
+        => string.IsNullOrWhiteSpace(name)
+            ? null
+            : allTypes.FirstOrDefault(t => string.Equals(t.Name.Trim(), name.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    private static string LabelOf(EquipmentType type)
+        => string.IsNullOrWhiteSpace(type.PluralName) ? type.Name.Trim() : type.PluralName.Trim();
+
+    /// <summary>T2 before T10, as people read designations.</summary>
+    private sealed class NaturalTitleOrder : IComparer<string>
+    {
+        public static readonly NaturalTitleOrder Instance = new();
+
+        public int Compare(string? x, string? y)
+            => string.Compare(x, y, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+    }
+
     /// <summary>
     /// Whether an operator who gets the alarm has something to go on: today, at least one åtgärd. Kvitteringslarm
     /// (Alarm.IsAcknowledgeOnly, not on main yet) are to count as documented here too once they land.
@@ -160,21 +256,18 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
     private static List<StatisticsUnitGroupDto> UnitGroups(List<StatisticsAlarmDto> rows,
         Dictionary<int, StatisticsAlarm> alarms, List<EquipmentType> allTypes)
     {
-        EquipmentType? Find(string? name)
-            => allTypes.FirstOrDefault(t => string.Equals(t.Name.Trim(), name?.Trim(), StringComparison.CurrentCultureIgnoreCase));
-
         // A unit without a known type counts as Övrigt, as in the apps.
-        string TypeOf(StatisticsAlarm a) => Find(a.EquipmentType) is { IsOther: false } t ? t.Name.Trim() : EquipmentType.OtherName;
+        string TypeOf(StatisticsAlarm a)
+            => FindType(allTypes, a.EquipmentType) is { IsOther: false } t ? t.Name.Trim() : EquipmentType.OtherName;
 
-        string LabelOf(string name)
-            => Find(name) is { PluralName: { } plural } && !string.IsNullOrWhiteSpace(plural) ? plural.Trim() : name;
+        string LabelFor(string name) => FindType(allTypes, name) is { } t ? LabelOf(t) : name;
 
         return rows
             .GroupBy(r => alarms[r.AlarmId].EquipmentId)
             .Select(g => (Type: TypeOf(alarms[g.First().AlarmId]),
                 Unit: new StatisticsUnitDto(g.Key, g.First().EquipmentTitle, g.Sum(r => r.Count))))
             .GroupBy(u => u.Type, StringComparer.CurrentCultureIgnoreCase)
-            .Select(g => new StatisticsUnitGroupDto(g.Key, LabelOf(g.Key), g.Sum(u => u.Unit.Count),
+            .Select(g => new StatisticsUnitGroupDto(g.Key, LabelFor(g.Key), g.Sum(u => u.Unit.Count),
                 g.Select(u => u.Unit).OrderByDescending(u => u.Count)
                     .ThenBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase).Take(UnitsPerType).ToList()))
             // Biggest type first; Övrigt last, as in the other lists.

@@ -37,6 +37,24 @@ public class StatisticsRepository(AppDbContext db) : IStatisticsRepository
             .ToListAsync();
     }
 
+    public async Task<List<StatisticsEvent>> GetEventsForUnitsAsync(DateTime from, DateTime to, IReadOnlyCollection<int> equipmentIds)
+    {
+        var ids = equipmentIds.ToList();
+        return await db.AlarmEvents.AsNoTracking()
+            .Where(e => e.ReceivedAt >= from && e.ReceivedAt < to)
+            .Join(db.Alarms.Where(a => ids.Contains(a.EquipmentId)), e => e.AlarmId, a => a.Id,
+                (e, a) => new StatisticsEvent(e.AlarmId, e.ReceivedAt, e.Severity))
+            .ToListAsync();
+    }
+
+    public async Task<StatisticsUnitInfo?> GetUnitAsync(int equipmentId)
+        => await Units(db.Equipment.Where(e => e.Id == equipmentId)).FirstOrDefaultAsync();
+
+    public async Task<List<StatisticsUnitInfo>> GetUnitsAsync() => await Units(db.Equipment).ToListAsync();
+
+    private static IQueryable<StatisticsUnitInfo> Units(IQueryable<Domain.Entities.Equipment> units)
+        => units.AsNoTracking().Select(e => new StatisticsUnitInfo(e.Id, e.Title, e.EquipmentType, e.AreaId, e.Area.Title));
+
     public async Task<DateTime?> GetOldestEventAtAsync()
         => await db.AlarmEvents.MinAsync(e => (DateTime?)e.ReceivedAt);
 }

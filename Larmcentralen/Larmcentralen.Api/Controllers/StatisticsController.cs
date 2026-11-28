@@ -23,4 +23,16 @@ public class StatisticsController(IStatisticsService service) : ControllerBase
             ? Ok(stats)
             : Problem(statusCode: 400, detail: "Enhetstypen finns inte.");
     }
+
+    /// <summary>
+    /// One unit (<c>?days=30</c>, 1 to 365) with the other units of its type. 400 for days outside 1 to 365, 404 when the
+    /// unit doesn't exist or is in the bin.
+    /// </summary>
+    [HttpGet("equipment/{id:int}")]
+    public async Task<ActionResult<UnitStatisticsDto>> GetUnit(int id, [FromQuery] int days = 30)
+    {
+        if (days is < 1 or > 365)
+            return Problem(statusCode: 400, detail: "Perioden ska vara 1 till 365 dagar.");
+        return await service.GetUnitAsync(id, days) is { } stats ? Ok(stats) : NotFound();
+    }
 }

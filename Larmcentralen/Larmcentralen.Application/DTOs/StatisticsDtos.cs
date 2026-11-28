@@ -62,3 +62,40 @@ public record StatisticsAlarmDto(
 public record StatisticsUnitGroupDto(string EquipmentType, string Label, int Total, List<StatisticsUnitDto> Units);
 
 public record StatisticsUnitDto(int EquipmentId, string Title, int Count);
+
+/// <summary>
+/// Statistik for one unit over the last <see cref="Days"/> days, compared as in <see cref="StatisticsDto"/>. Peers are the
+/// other units of the same type (all avdelningar); they and <see cref="SameCode"/> are null when the unit has no type of
+/// its own (Övrigt) or is the only unit of its type.
+/// </summary>
+/// <param name="TypeLabel">The type's plural ("härdugnar") when it has one, else its name; null without a type.</param>
+/// <param name="Alarms">Every alarm on the unit that came in during the period, most often first.</param>
+/// <param name="Peers">Units of the same type, this one included, with their alarms in the period, most first.</param>
+public record UnitStatisticsDto(
+    int EquipmentId,
+    string Title,
+    string? EquipmentType,
+    string? TypeLabel,
+    int AreaId,
+    string AreaTitle,
+    int Days,
+    DateTime From,
+    DateTime To,
+    bool HasPrevious,
+    DateTime? DataSince,
+    StatisticsTotalsDto Current,
+    StatisticsTotalsDto? Previous,
+    List<StatisticsWeekDto> Weeks,
+    List<int> Heatmap,
+    List<StatisticsUnitAlarmDto> Alarms,
+    List<StatisticsUnitDto>? Peers,
+    StatisticsCodeMatrixDto? SameCode);
+
+/// <summary>An alarm on the unit, with its count in each of the last 12 weeks (oldest first, the current week last).</summary>
+public record StatisticsUnitAlarmDto(StatisticsAlarmDto Alarm, List<int> LastWeeks);
+
+/// <summary>
+/// The unit's most frequent codes (rows) on every unit of the same type (columns): Counts[row][column] is how often the
+/// alarm with that code on that unit came in during the period. Same type only, never across types.
+/// </summary>
+public record StatisticsCodeMatrixDto(List<string> Codes, List<StatisticsUnitDto> Units, List<List<int>> Counts);

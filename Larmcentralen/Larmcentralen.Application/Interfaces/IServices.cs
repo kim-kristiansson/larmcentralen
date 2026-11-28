@@ -172,4 +172,10 @@ public interface IStatisticsService
     /// (Övrigt also takes units without a type). Null when the unit type does not exist.
     /// </summary>
     Task<StatisticsDto?> GetAsync(int days, int? areaId, int? equipmentTypeId, DateTime? now = null);
+
+    /// <summary>
+    /// One unit over the last <paramref name="days"/> days, with the other units of its type. Null when the unit does not
+    /// exist or is in the bin.
+    /// </summary>
+    Task<UnitStatisticsDto?> GetUnitAsync(int equipmentId, int days, DateTime? now = null);
 }

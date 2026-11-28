@@ -282,4 +282,120 @@ public sealed class StatisticsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, noType.StatusCode);
     }
+
+    private record UnitAlarm(Row Alarm, List<int> LastWeeks);
+    private record CodeMatrix(List<string> Codes, List<Unit> Units, List<List<int>> Counts);
+    private record UnitStats(int EquipmentId, string Title, string? EquipmentType, string? TypeLabel, int AreaId, string AreaTitle,
+        int Days, bool HasPrevious, Totals Current, Totals? Previous, List<JsonElement> Weeks, List<int> Heatmap,
+        List<UnitAlarm> Alarms, List<Unit>? Peers, CodeMatrix? SameCode);
+
+    private async Task<UnitStats> GetUnitAsync(int equipmentId, int days = 30)
+    {
+        using var c = _factory.ClientWithKey(ApiFactory.ReadKey);
+        using var response = await c.GetAsync($"api/statistics/equipment/{equipmentId}?days={days}", Ct);
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(Ct)}");
+        return (await response.Content.ReadFromJsonAsync<UnitStats>(Json, Ct))!;
+    }
+
+    private sealed record Fleet(Setup S, string TypeName, int B, int C, int Untyped, int AM1, int AM2, int BM1, int CM1, int CM3, int DM1);
+
+    /// <summary>
+    /// Units A and B of a new type in one avdelning, C of the same type in another, and D without a type next to A.
+    /// A: M1 ×3 now and ×1 the previous period, M2 ×1. B: M1 ×2. C: M1 ×1, M3 ×4. D: M1 ×5.
+    /// </summary>
+    private async Task<Fleet> FleetAsync()
+    {
+        using var admin = _factory.ClientWithKey(ApiFactory.AdminKey);
+        var typeName = Unique("Ugn");
+        await PostAsync(admin, "api/equipment-types", new { name = typeName, pluralName = typeName + "ar" });
+        var s = await AreaWithUnitAsync(typeName);
+        var b = await PostAsync(s.Admin, "api/equipment", new { title = Unique("S"), areaId = s.Area, equipmentType = typeName });
+        var other = await AreaWithUnitAsync(typeName);
+        var d = await PostAsync(s.Admin, "api/equipment", new { title = Unique("S"), areaId = s.Area });
+        var f = new Fleet(s, typeName, b, other.Unit, d,
+            await AlarmAsync(s, "M1.1"), await AlarmAsync(s, "M1.2"), await AlarmAsync(s, "M1.1", unit: b),
+            await AlarmAsync(other, "M1.1"), await AlarmAsync(other, "M1.3"), await AlarmAsync(s, "M1.1", unit: d));
+        await RecordAsync(f.AM1, DaysAgo(1), times: 3);
+        await RecordAsync(f.AM1, DaysAgo(40));
+        await RecordAsync(f.AM2, DaysAgo(2));
+        await RecordAsync(f.BM1, DaysAgo(1), times: 2);
+        await RecordAsync(f.CM1, DaysAgo(1));
+        await RecordAsync(f.CM3, DaysAgo(1), times: 4);
+        await RecordAsync(f.DM1, DaysAgo(1), times: 5);
+        return f;
+    }
+
+    [Fact]
+    public async Task A_unit_counts_only_its_own_alarms_with_12_weeks_for_each()
+    {
+        var f = await FleetAsync();
+
+        var stats = await GetUnitAsync(f.S.Unit);
+
+        Assert.Equal((f.TypeName, f.TypeName + "ar", f.S.Area), (stats.EquipmentType, stats.TypeLabel, stats.AreaId));
+        Assert.Equal(4, stats.Current.Total);
+        Assert.Equal(1, stats.Previous!.Total);
+        Assert.Equal([f.AM1, f.AM2], stats.Alarms.Select(a => a.Alarm.AlarmId));
+        var m1 = stats.Alarms[0];
+        Assert.Equal((3, 1), (m1.Alarm.Count, m1.Alarm.PreviousCount));
+        // The sparkline runs 12 weeks back, so it also holds the one from 40 days ago; the last two weeks hold the 3 new.
+        Assert.Equal(12, m1.LastWeeks.Count);
+        Assert.Equal(4, m1.LastWeeks.Sum());
+        Assert.Equal(3, m1.LastWeeks[^1] + m1.LastWeeks[^2]);
+        Assert.Equal(4, stats.Heatmap.Sum());
+    }
+
+    [Fact]
+    public async Task Peers_are_the_units_of_the_same_type_in_every_avdelning_and_only_those()
+    {
+        var f = await FleetAsync();
+
+        var stats = await GetUnitAsync(f.S.Unit);
+
+        Assert.Equal([(f.C, 5), (f.S.Unit, 4), (f.B, 2)], stats.Peers!.Select(u => (u.EquipmentId, u.Count)));
+        Assert.DoesNotContain(f.Untyped, stats.Peers!.Select(u => u.EquipmentId));
+    }
+
+    [Fact]
+    public async Task The_same_code_is_compared_on_the_units_of_the_type_per_unit()
+    {
+        var f = await FleetAsync();
+
+        var matrix = (await GetUnitAsync(f.S.Unit)).SameCode!;
+
+        Assert.Equal(["M1.1", "M1.2"], matrix.Codes);
+        int Count(string code, int unit) => matrix.Counts[matrix.Codes.IndexOf(code)][matrix.Units.FindIndex(u => u.EquipmentId == unit)];
+        Assert.Equal((3, 2, 1), (Count("M1.1", f.S.Unit), Count("M1.1", f.B), Count("M1.1", f.C)));
+        Assert.Equal((1, 0, 0), (Count("M1.2", f.S.Unit), Count("M1.2", f.B), Count("M1.2", f.C)));
+        // D has M1.1 five times but no type: never in the comparison.
+        Assert.Equal(3, matrix.Units.Count);
+    }
+
+    [Fact]
+    public async Task A_unit_without_a_type_has_no_peers()
+    {
+        var f = await FleetAsync();
+
+        var stats = await GetUnitAsync(f.Untyped);
+
+        Assert.Equal(5, stats.Current.Total);
+        Assert.Null(stats.EquipmentType);
+        Assert.Null(stats.Peers);
+        Assert.Null(stats.SameCode);
+    }
+
+    [Fact]
+    public async Task An_unknown_or_binned_unit_is_not_found()
+    {
+        var s = await AreaWithUnitAsync();
+        using var reader = _factory.ClientWithKey(ApiFactory.ReadKey);
+        using (var ok = await reader.GetAsync($"api/statistics/equipment/{s.Unit}", Ct)) Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        using (var delete = await s.Admin.DeleteAsync($"api/equipment/{s.Unit}", Ct)) Assert.True(delete.IsSuccessStatusCode);
+
+        using var binned = await reader.GetAsync($"api/statistics/equipment/{s.Unit}", Ct);
+        using var unknown = await reader.GetAsync("api/statistics/equipment/999999", Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, binned.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
 }
