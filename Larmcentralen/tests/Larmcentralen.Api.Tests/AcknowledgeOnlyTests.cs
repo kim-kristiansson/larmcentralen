@@ -52,4 +52,14 @@ public sealed class AcknowledgeOnlyTests(ApiFactory factory) : IClassFixture<Api
             Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         Assert.False(await SyncedFlagAsync(ack));
     }
+
+    [Fact]
+    public async Task An_explicit_null_on_create_is_an_ordinary_alarm()
+    {
+        using var c = factory.ClientWithKey(ApiFactory.AdminKey);
+        var area = await PostAsync(c, "api/areas", new { title = Unique("Avdelning") });
+        var unit = await PostAsync(c, "api/equipment", new { title = Unique("T"), areaId = area });
+        var alarm = await PostAsync(c, "api/alarms", new { title = "Dörr", severity = "Låg", equipmentId = unit, isAcknowledgeOnly = (bool?)null });
+        Assert.False(await SyncedFlagAsync(alarm));
+    }
 }

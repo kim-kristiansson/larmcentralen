@@ -29,7 +29,10 @@
                         }
                     </span>
                     <span class="col-title">@alarm.Title</span>
+                    @* The hover text is not there for touch or screen readers: say the avdelning (and everyday name) for them. *@
+                    <span class="visually-hidden">, @HiddenPlace(item)</span>
                     <span class="col-guidance guidance-@guidance.Kind.ToString().ToLowerInvariant()">
+                        <span class="visually-hidden">Gör så här: </span>
                         @switch (guidance.Kind)
                         {
                             case GuidanceKind.Acknowledge:
@@ -52,6 +55,12 @@
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<AlarmView> Items { get; set; } = [];
+
+    /// <summary>"avdelning OCSS, Härdugn 1": what the tooltip adds, for screen readers.</summary>
+    private static string HiddenPlace(AlarmView item)
+        => string.IsNullOrWhiteSpace(item.Equipment.DisplayName)
+            ? $"avdelning {item.Area.Name}"
+            : $"avdelning {item.Area.Name}, {item.Equipment.DisplayName}";
 
     /// <summary>Everyday unit name, avdelning and unit type, on hover.</summary>
     private static string Tooltip(AlarmView item)
