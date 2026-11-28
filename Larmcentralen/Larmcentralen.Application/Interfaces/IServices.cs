@@ -145,3 +145,17 @@ public interface IEquipmentTypeService
     /// <summary>Moves the type's units to Övrigt; the value is how many. Övrigt itself can't be removed.</summary>
     Task<WriteResult<int>> DeleteAsync(int id);
 }
+
+/// <summary>Alarms that just came in by SMS, kept a day for the apps' notifications. Not an alarm log.</summary>
+public interface IAlarmEventService
+{
+    /// <summary>Keeps a new event and prunes old ones (older than a day, beyond the latest 500).</summary>
+    Task RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title, string? description,
+        DateTime? now = null);
+
+    /// <summary>
+    /// Events after <paramref name="afterId"/>, oldest first, at most <see cref="Services.AlarmEventService.PageSize"/>.
+    /// Null gives no events, only the latest id.
+    /// </summary>
+    Task<AlarmEventsDto> GetAsync(int? afterId);
+}

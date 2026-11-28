@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<ContactRole> ContactRoles => Set<ContactRole>();
     public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
+    public DbSet<AlarmEvent> AlarmEvents => Set<AlarmEvent>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -73,6 +74,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(t => t.Prefix).HasMaxLength(EquipmentType.PrefixMaxLength).UseCollation("NOCASE");
             e.HasIndex(t => t.Name).IsUnique();
             e.HasIndex(t => t.Prefix).IsUnique();
+        });
+
+        // Alarms that just came in by SMS, for the apps' notifications. Pruned to a day; not synced, no key to Alarms.
+        modelBuilder.Entity<AlarmEvent>(e =>
+        {
+            e.ToTable("AlarmEvents");
+            e.Property(x => x.Severity).HasMaxLength(20);
+            e.Property(x => x.EquipmentTitle).HasMaxLength(200);
+            e.Property(x => x.AlarmCode).HasMaxLength(50);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.HasIndex(x => x.ReceivedAt);
         });
 
         // SMS that didn't match the alarm format, word for word. Admin only, not synced.

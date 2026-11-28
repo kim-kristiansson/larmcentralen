@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128072023_AddEquipmentTypes";
+    public override string LastMigrationId => "20261128210107_AddAlarmEvents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -91,6 +91,49 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AlarmCodes");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.AlarmEvent", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AlarmCode")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("AlarmId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("EquipmentTitle")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ReceivedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReceivedAt");
+
+                b.ToTable("AlarmEvents");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.AlarmSolution", b =>

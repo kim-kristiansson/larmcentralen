@@ -12,6 +12,7 @@ namespace Larmcentralen.Api.Services;
 /// unit and code. One that isn't documented yet is added, like the import adds alarms: the unit too if needed
 /// (beside the other OCSS units), the shared code, and the SMS text as the unit's own text, priority Låg. An SMS
 /// that doesn't look like an alarm is kept word for word under Okända SMS. For a Hög or Kritisk alarm an alert SMS goes to the alert number set under SMS-larm.
+/// Every alarm that is found or added is also kept a day as an AlarmEvent, which the apps poll for notifications.
 /// What happened to the last SMS is kept for the admin page.
 /// </summary>
 public partial class SmsAlarmService(
@@ -21,6 +22,7 @@ public partial class SmsAlarmService(
     IAlarmService alarmService,
     ISmsSettingsService settings,
     IAlertSmsSender alertSender,
+    IAlarmEventService events,
     HandledSmsIds handled,
     ILogger<SmsAlarmService> logger)
 {
@@ -94,6 +96,7 @@ public partial class SmsAlarmService(
 
         var code = alarm.AlarmCode!.Code;
         var unit = alarm.Equipment.Title;
+        await RecordEventAsync(alarm, code, unit, description);
         var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till åtgärder i larmcentralen.";
         if (AlarmText.SeverityRank(alarm.Severity) < AlarmText.SeverityRank("Hög"))
         {
@@ -107,6 +110,21 @@ public partial class SmsAlarmService(
         return sent
             ? $"{code} på {unit} ({alarm.Severity}). Avisering skickad."
             : $"{code} på {unit} ({alarm.Severity}). Aviseringen kunde inte skickas, se serverns logg.";
+    }
+
+    /// <summary>
+    /// Tells the apps the alarm came in (their notifications). A failure here is logged and doesn't stop the alert SMS.
+    /// </summary>
+    private async Task RecordEventAsync(Alarm alarm, string code, string unit, string description)
+    {
+        try
+        {
+            await events.RecordAsync(alarm.Id, alarm.Severity, unit, code, alarm.Title, description);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not record the alarm event for {Code} on {Equipment}", code, unit);
+        }
     }
 
     /// <summary>The category the import and SMS alarms give the alarm system's units.</summary>
