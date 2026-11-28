@@ -32,7 +32,7 @@ public class SyncService(
             equipmentList.Select(e => new SyncEquipmentDto(e.Id, e.Title, e.DisplayName, e.AreaId, e.UpdatedAt, e.EquipmentType)).ToList(),
             alarmList.Select(a => new SyncAlarmDto(
                 a.Id, a.Title, a.AlarmCode?.Code, a.Severity, a.Description,
-                a.EquipmentId, a.CreatedAt, a.UpdatedAt, a.AlarmCodeId)).ToList(),
+                a.EquipmentId, a.CreatedAt, a.UpdatedAt, a.AlarmCodeId, a.IsAcknowledgeOnly)).ToList(),
             solutionList.Select(s => new SyncSolutionDto(
                 s.Id, s.Title, s.Content, s.SortOrder, s.EstimatedTime,
                 firstAlarm.GetValueOrDefault(s.Id), s.CreatedAt, s.UpdatedAt)).ToList(),

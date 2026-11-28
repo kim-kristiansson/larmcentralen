@@ -41,7 +41,8 @@ public class AlarmService(
             AlarmCode = code,
             Severity = dto.Severity,
             Description = dto.Description,
-            EquipmentId = dto.EquipmentId
+            EquipmentId = dto.EquipmentId,
+            IsAcknowledgeOnly = dto.IsAcknowledgeOnly ?? false
         };
         await repo.AddAsync(alarm);
         await repo.SaveChangesAsync();
@@ -68,6 +69,8 @@ public class AlarmService(
         alarm.Severity = dto.Severity;
         alarm.Description = dto.Description;
         alarm.EquipmentId = dto.EquipmentId;
+        // Older clients don't send it: keep what is saved.
+        if (dto.IsAcknowledgeOnly is { } acknowledgeOnly) alarm.IsAcknowledgeOnly = acknowledgeOnly;
         alarm.UpdatedAt = DateTime.UtcNow;
 
         await repo.SaveChangesAsync();
@@ -138,12 +141,13 @@ public class AlarmService(
     }
 
     private static AlarmListDto ToListDto(Alarm a) => new(
-        a.Id, a.Title, a.AlarmCode?.Code, a.Severity, a.Equipment.Title, a.Equipment.Area.Title);
+        a.Id, a.Title, a.AlarmCode?.Code, a.Severity, a.Equipment.Title, a.Equipment.Area.Title, a.IsAcknowledgeOnly);
 
     private static AlarmDto ToDto(Alarm a) => new(
         a.Id, a.Title, a.AlarmCode?.Code, a.Severity, a.Description,
         a.EquipmentId, a.Equipment.Title, a.Equipment.Area.Title,
         a.CreatedAt, a.UpdatedAt,
         a.Solutions.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).Select(SolutionService.ToDto).ToList(),
-        a.AlarmCodeId);
+        a.AlarmCodeId,
+        a.IsAcknowledgeOnly);
 }

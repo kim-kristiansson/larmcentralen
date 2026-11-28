@@ -33,7 +33,7 @@ public class StatisticsRepository(AppDbContext db) : IStatisticsRepository
         return await db.Alarms.AsNoTracking()
             .Where(a => ids.Contains(a.Id))
             .Select(a => new StatisticsAlarm(a.Id, a.Title, a.Severity, a.AlarmCode != null ? a.AlarmCode.Code : null,
-                a.EquipmentId, a.Equipment.Title, a.Equipment.EquipmentType, a.Equipment.Area.Title, a.Solutions.Count))
+                a.EquipmentId, a.Equipment.Title, a.Equipment.EquipmentType, a.Equipment.Area.Title, a.Solutions.Count, a.IsAcknowledgeOnly))
             .ToListAsync();
     }
 

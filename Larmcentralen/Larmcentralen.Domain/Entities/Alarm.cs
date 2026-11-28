@@ -11,6 +11,12 @@ public class Alarm
     public string Title { get; set; } = string.Empty;
     public string Severity { get; set; } = "Låg";
     public string? Description { get; set; }
+
+    /// <summary>
+    /// A "kvitteringslarm": the operator first acknowledges it on the panel (Kvittera). Åtgärder, when it has any,
+    /// are for when that does not help (it cannot be acknowledged, or comes straight back).
+    /// </summary>
+    public bool IsAcknowledgeOnly { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

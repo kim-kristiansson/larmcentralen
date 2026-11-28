@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128231852_AddContactOrders";
+    public override string LastMigrationId => "20261128234749_AddAlarmAcknowledgeOnly";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -39,6 +39,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("EquipmentId")
                     .HasColumnType("INTEGER");
+
+                b.Property<bool>("IsAcknowledgeOnly")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false);
 
                 b.Property<string>("Severity")
                     .IsRequired()

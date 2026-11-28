@@ -3,9 +3,10 @@ namespace Larmcentralen.Domain.Interfaces;
 /// <summary>An alarm event as Statistik counts it: which alarm, when, and its priority when it came in.</summary>
 public record StatisticsEvent(int AlarmId, DateTime ReceivedAt, string Severity);
 
-/// <summary>An alarm as it is now in the knowledge base, with its unit, avdelning and how many åtgärder it has.</summary>
+/// <summary>An alarm as it is now in the knowledge base, with its unit, avdelning and how many åtgärder it has,
+/// and whether it is a kvitteringslarm (acknowledged on the panel first).</summary>
 public record StatisticsAlarm(int AlarmId, string Title, string Severity, string? AlarmCode, int EquipmentId,
-    string EquipmentTitle, string? EquipmentType, string AreaTitle, int SolutionCount);
+    string EquipmentTitle, string? EquipmentType, string AreaTitle, int SolutionCount, bool IsAcknowledgeOnly = false);
 
 /// <summary>Read-only queries over the alarm events (kept a year) for Statistik.</summary>
 public interface IStatisticsRepository

@@ -149,7 +149,23 @@ public sealed class StatisticsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(2, stats.MissingSolutionAlarmCount);
         Assert.DoesNotContain(quiet, stats.MissingSolution.Select(r => r.AlarmId));
         Assert.Equal(new Totals(8, 1, 4), stats.Current);
-        // Kvitteringslarm are not on main yet; when they land they must count as documented here (IsDocumented).
+    }
+
+    [Fact]
+    public async Task A_kvitteringslarm_counts_as_documented_even_without_atgard()
+    {
+        var s = await AreaWithUnitAsync();
+        var acknowledge = await PostAsync(s.Admin, "api/alarms",
+            new { title = "Larm M410.0", alarmCode = "M410.0", severity = "Låg", equipmentId = s.Unit, isAcknowledgeOnly = true });
+        var missing = await AlarmAsync(s, "M410.1");
+        await RecordAsync(acknowledge, DaysAgo(1), times: 2);
+        await RecordAsync(missing, DaysAgo(1));
+
+        var stats = await GetAsync($"days=30&areaId={s.Area}");
+
+        Assert.Equal([missing], stats.MissingSolution.Select(r => r.AlarmId));
+        Assert.Equal(1, stats.MissingSolutionAlarmCount);
+        Assert.Equal(new Totals(3, 0, 2), stats.Current);
     }
 
     [Fact]

@@ -192,10 +192,10 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
     }
 
     /// <summary>
-    /// Whether an operator who gets the alarm has something to go on: today, at least one åtgärd. Kvitteringslarm
-    /// (Alarm.IsAcknowledgeOnly, not on main yet) are to count as documented here too once they land.
+    /// Whether an operator who gets the alarm has something to go on: at least one åtgärd, or it is a kvitteringslarm
+    /// (what to do is press Kvittera on the panel).
     /// </summary>
-    private static bool IsDocumented(StatisticsAlarm alarm) => alarm.SolutionCount > 0;
+    private static bool IsDocumented(StatisticsAlarm alarm) => alarm.SolutionCount > 0 || alarm.IsAcknowledgeOnly;
 
     /// <summary>"new": none the previous period. "rising": see <see cref="RisingMinIncrease"/> and <see cref="RisingMinRatio"/>.</summary>
     public static string? TrendFor(int count, int previousCount)

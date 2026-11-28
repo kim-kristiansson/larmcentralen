@@ -33,7 +33,8 @@ public record SyncAlarmDto(
     int EquipmentId,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    int? AlarmCodeId
+    int? AlarmCodeId,
+    bool IsAcknowledgeOnly = false
 );
 
 /// <summary><see cref="AlarmId"/> is the lowest linked alarm, kept so older clients still show the solution.</summary>

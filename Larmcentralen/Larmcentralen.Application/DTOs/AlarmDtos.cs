@@ -13,7 +13,8 @@ public record AlarmDto(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     List<SolutionDto> Solutions,
-    int? AlarmCodeId = null
+    int? AlarmCodeId = null,
+    bool IsAcknowledgeOnly = false
 );
 
 public record AlarmListDto(
@@ -22,7 +23,8 @@ public record AlarmListDto(
     string? AlarmCode,
     string Severity,
     string EquipmentTitle,
-    string AreaTitle
+    string AreaTitle,
+    bool IsAcknowledgeOnly = false
 );
 
 /// <summary>
@@ -35,17 +37,22 @@ public record CreateAlarmDto(
     string Severity,
     string? Description,
     int EquipmentId,
-    int? AlarmCodeId = null
+    int? AlarmCodeId = null,
+    bool? IsAcknowledgeOnly = null
 );
 
-/// <summary>Changes an alarm on its unit. The code works as in <see cref="CreateAlarmDto"/>; the text is this alarm's own.</summary>
+/// <summary>
+/// Changes an alarm on its unit. The code works as in <see cref="CreateAlarmDto"/>; the text is this alarm's own.
+/// <see cref="IsAcknowledgeOnly"/> null (older clients) keeps the current value.
+/// </summary>
 public record UpdateAlarmDto(
     string Title,
     string? AlarmCode,
     string Severity,
     string? Description,
     int EquipmentId,
-    int? AlarmCodeId = null
+    int? AlarmCodeId = null,
+    bool? IsAcknowledgeOnly = null
 );
 
 public record AlarmWriteResult(WriteStatus Status, AlarmDto? Alarm = null, string? Error = null)

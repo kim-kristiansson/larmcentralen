@@ -177,6 +177,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(a => a.Title).HasMaxLength(300);
             e.Property(a => a.Severity).HasMaxLength(20);
+            // Existing rows become ordinary alarms (false) when the column is added.
+            e.Property(a => a.IsAcknowledgeOnly).HasDefaultValue(false).HasSentinel(false);
 
             e.HasOne(a => a.Equipment)
                 .WithMany(eq => eq.Alarms)
