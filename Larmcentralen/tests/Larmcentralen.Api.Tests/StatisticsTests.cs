@@ -224,6 +224,12 @@ public sealed class StatisticsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(2, both.Current.Total);
         Assert.Equal(2, both.Weeks[^1].GetProperty("count").GetInt32() + both.Weeks[^2].GetProperty("count").GetInt32());
         Assert.True(both.Weeks[^1].GetProperty("inProgress").GetBoolean());
+
+        // Övrigt is every unit without one of the other types.
+        var types = await admin.GetFromJsonAsync<List<JsonElement>>("api/equipment-types", Json, Ct);
+        var other = types!.Single(t => t.GetProperty("name").GetString() == "Övrigt").GetProperty("id").GetInt32();
+        var byOther = await GetAsync($"days=7&areaId={s.Area}&equipmentTypeId={other}");
+        Assert.Equal([plain], byOther.TopAlarms.Select(r => r.AlarmId));
     }
 
     [Fact]

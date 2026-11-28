@@ -12,7 +12,7 @@ namespace Larmcentralen.Application.DTOs;
 /// <param name="DataSince">When the oldest kept event came in; null when there are none.</param>
 /// <param name="Previous">The same totals for the previous period; null when <see cref="HasPrevious"/> is false.</param>
 /// <param name="Heatmap">168 counts, Monday 00–01 first, then hour by hour; index = weekday (Monday 0) × 24 + hour.</param>
-/// <param name="MissingSolution">The alarms without åtgärd that came in, most often first (at most 20).</param>
+/// <param name="MissingSolution">The alarms without åtgärd that came in, most often first (at most 10).</param>
 /// <param name="MissingSolutionAlarmCount">How many alarms that came in have no åtgärd, also those not listed.</param>
 /// <param name="NewAndRising">Empty when <see cref="HasPrevious"/> is false.</param>
 public record StatisticsDto(

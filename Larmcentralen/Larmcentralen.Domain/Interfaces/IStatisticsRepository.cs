@@ -13,11 +13,11 @@ public interface IStatisticsRepository
     /// <summary>
     /// Events received from <paramref name="from"/> (inclusive) to <paramref name="to"/> (exclusive). Only events whose
     /// alarm is still in the knowledge base: alarms in the bin (Papperskorg) or erased are left out.
-    /// <paramref name="areaId"/> keeps one avdelning. <paramref name="equipmentTypes"/> keeps units whose type is one
-    /// of the names; <paramref name="includeUntyped"/> also keeps units without a type (they count as Övrigt).
+    /// <paramref name="areaId"/> keeps one avdelning. <paramref name="equipmentTypes"/> keeps units whose type is one of
+    /// the names, or with <paramref name="otherThan"/> the units whose type is none of them or missing (Övrigt).
     /// </summary>
     Task<List<StatisticsEvent>> GetEventsAsync(DateTime from, DateTime to, int? areaId,
-        IReadOnlyCollection<string>? equipmentTypes, bool includeUntyped);
+        IReadOnlyCollection<string>? equipmentTypes, bool otherThan);
 
     /// <summary>The alarms with these ids that are not in the bin.</summary>
     Task<List<StatisticsAlarm>> GetAlarmsAsync(IReadOnlyCollection<int> alarmIds);

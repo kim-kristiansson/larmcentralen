@@ -15,7 +15,7 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
 {
     public const int MaxDays = 365;
     public const int TopCount = 10;
-    public const int MissingSolutionCount = 20;
+    public const int MissingSolutionCount = 10;
     public const int NewAndRisingCount = 10;
     public const int UnitsPerType = 5;
 
@@ -42,18 +42,19 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
 
         var allTypes = await types.GetAllAsync();
         List<string>? typeNames = null;
-        var includeUntyped = false;
+        var other = false;
         if (equipmentTypeId is { } typeId)
         {
             var type = allTypes.FirstOrDefault(t => t.Id == typeId);
             if (type is null) return null;
-            typeNames = [type.Name];
-            includeUntyped = type.IsOther;
+            // Övrigt is every unit without one of the other types, as in the apps' filter.
+            other = type.IsOther;
+            typeNames = other ? allTypes.Where(t => !t.IsOther).Select(t => t.Name).ToList() : [type.Name];
         }
 
         var weeks = WeekStarts(to, days);
         var fetchFrom = weeks[0] < previousFrom ? weeks[0] : previousFrom;
-        var events = await repo.GetEventsAsync(fetchFrom, to, areaId, typeNames, includeUntyped);
+        var events = await repo.GetEventsAsync(fetchFrom, to, areaId, typeNames, other);
 
         var oldest = await repo.GetOldestEventAtAsync();
         // Only compare with a previous period the events fully cover; otherwise everything would look new.
@@ -159,14 +160,14 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
     private static List<StatisticsUnitGroupDto> UnitGroups(List<StatisticsAlarmDto> rows,
         Dictionary<int, StatisticsAlarm> alarms, List<EquipmentType> allTypes)
     {
-        static string TypeOf(StatisticsAlarm a)
-            => string.IsNullOrWhiteSpace(a.EquipmentType) ? EquipmentType.OtherName : a.EquipmentType.Trim();
+        EquipmentType? Find(string? name)
+            => allTypes.FirstOrDefault(t => string.Equals(t.Name.Trim(), name?.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+        // A unit without a known type counts as Övrigt, as in the apps.
+        string TypeOf(StatisticsAlarm a) => Find(a.EquipmentType) is { IsOther: false } t ? t.Name.Trim() : EquipmentType.OtherName;
 
         string LabelOf(string name)
-        {
-            var type = allTypes.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.CurrentCultureIgnoreCase));
-            return string.IsNullOrWhiteSpace(type?.PluralName) ? name : type.PluralName.Trim();
-        }
+            => Find(name) is { PluralName: { } plural } && !string.IsNullOrWhiteSpace(plural) ? plural.Trim() : name;
 
         return rows
             .GroupBy(r => alarms[r.AlarmId].EquipmentId)

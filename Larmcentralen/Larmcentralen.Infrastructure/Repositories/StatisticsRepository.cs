@@ -8,15 +8,17 @@ public class StatisticsRepository(AppDbContext db) : IStatisticsRepository
 {
     // The join with Alarms goes through its query filter, so events of binned alarms drop out here.
     public async Task<List<StatisticsEvent>> GetEventsAsync(DateTime from, DateTime to, int? areaId,
-        IReadOnlyCollection<string>? equipmentTypes, bool includeUntyped)
+        IReadOnlyCollection<string>? equipmentTypes, bool otherThan)
     {
         var alarms = db.Alarms.AsQueryable();
         if (areaId is { } area) alarms = alarms.Where(a => a.Equipment.AreaId == area);
         if (equipmentTypes is not null)
         {
             var names = equipmentTypes.ToList();
-            alarms = alarms.Where(a => (a.Equipment.EquipmentType != null && names.Contains(a.Equipment.EquipmentType))
-                                       || (includeUntyped && (a.Equipment.EquipmentType == null || a.Equipment.EquipmentType == "")));
+            alarms = otherThan
+                ? alarms.Where(a => a.Equipment.EquipmentType == null || a.Equipment.EquipmentType == ""
+                                    || !names.Contains(a.Equipment.EquipmentType))
+                : alarms.Where(a => a.Equipment.EquipmentType != null && names.Contains(a.Equipment.EquipmentType));
         }
 
         return await db.AlarmEvents.AsNoTracking()
