@@ -15,9 +15,10 @@ public class LocalStore(string databasePath)
     // 1: first version. 2: AlarmSolutions link table (shared solutions) and Equipment.EquipmentType.
     // 3: alarm definitions (an approach that was replaced). 4: AlarmCodes list and Alarms.AlarmCodeId.
     // 5: EquipmentTypes (unit types with their prefix rules). 6: AlarmEvents (the latest incoming alarms, for Aviseringar).
-    // 7: Alarms.IsAcknowledgeOnly (kvitteringslarm).
+    // 7: Alarms.IsAcknowledgeOnly (kvitteringslarm). 8: Contacts and ContactOrders (who to call, offline).
     /// <summary>The version this app writes. Files from older apps are upgraded in place.</summary>
-    public const int SchemaVersion = 7;
+    public const int SchemaVersion = 8;
+    private const string HasContactsSetting = "HasContacts";
     private const string AlarmEventsFetchedAtSetting = "AlarmEventsFetchedAt";
     private const string HasAlarmLinksSetting = "HasAlarmLinks";
     private const string HasAlarmCodesSetting = "HasAlarmCodes";
@@ -62,6 +63,10 @@ public class LocalStore(string databasePath)
             CREATE INDEX IF NOT EXISTS IX_AlarmSolutions_SolutionId ON AlarmSolutions (SolutionId);
             CREATE TABLE IF NOT EXISTS AlarmCodes (Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, Description TEXT);
             CREATE TABLE IF NOT EXISTS EquipmentTypes (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, PluralName TEXT, Prefix TEXT);
+            CREATE TABLE IF NOT EXISTS Contacts (
+                Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Phone TEXT NOT NULL, RoleId INTEGER NOT NULL, RoleName TEXT NOT NULL, Note TEXT);
+            CREATE TABLE IF NOT EXISTS ContactOrders (
+                ContactId INTEGER NOT NULL, AreaId INTEGER, EquipmentId INTEGER, AlarmId INTEGER, Position INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS AlarmEvents (
                 Id INTEGER PRIMARY KEY, AlarmId INTEGER NOT NULL, ReceivedAt TEXT NOT NULL, Severity TEXT NOT NULL,
                 EquipmentTitle TEXT NOT NULL, AlarmCode TEXT NOT NULL, Title TEXT NOT NULL, Description TEXT);
@@ -95,7 +100,7 @@ public class LocalStore(string databasePath)
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
-        await ExecuteAsync(connection, tx, "DELETE FROM EquipmentTypes; DELETE FROM AlarmCodes; DELETE FROM AlarmSolutions; DELETE FROM Solutions; DELETE FROM Alarms; DELETE FROM Equipment; DELETE FROM Areas;", ct);
+        await ExecuteAsync(connection, tx, "DELETE FROM ContactOrders; DELETE FROM Contacts; DELETE FROM EquipmentTypes; DELETE FROM AlarmCodes; DELETE FROM AlarmSolutions; DELETE FROM Solutions; DELETE FROM Alarms; DELETE FROM Equipment; DELETE FROM Areas;", ct);
 
         foreach (var a in snapshot.Areas)
             await ExecuteAsync(connection, tx,
@@ -146,6 +151,16 @@ public class LocalStore(string databasePath)
                 ("$id", t.Id), ("$name", t.Name), ("$plural", t.PluralName), ("$prefix", t.Prefix));
         await SetSettingAsync(connection, tx, HasEquipmentTypesSetting, snapshot.EquipmentTypes is null ? "false" : "true", ct);
 
+        foreach (var c in snapshot.Contacts ?? [])
+            await ExecuteAsync(connection, tx,
+                "INSERT INTO Contacts (Id, Name, Phone, RoleId, RoleName, Note) VALUES ($id, $name, $phone, $role, $roleName, $note)", ct,
+                ("$id", c.Id), ("$name", c.Name), ("$phone", c.Phone), ("$role", c.RoleId), ("$roleName", c.RoleName), ("$note", c.Note));
+        foreach (var e in snapshot.ContactOrders ?? [])
+            await ExecuteAsync(connection, tx,
+                "INSERT INTO ContactOrders (ContactId, AreaId, EquipmentId, AlarmId, Position) VALUES ($contact, $area, $unit, $alarm, $position)", ct,
+                ("$contact", e.ContactId), ("$area", e.AreaId), ("$unit", e.EquipmentId), ("$alarm", e.AlarmId), ("$position", e.Position));
+        await SetSettingAsync(connection, tx, HasContactsSetting, snapshot.Contacts is null ? "false" : "true", ct);
+
         await SetSettingAsync(connection, tx, "LastSyncedAt", syncedAt.ToString("O", CultureInfo.InvariantCulture), ct);
         await tx.CommitAsync(ct);
     }
@@ -189,7 +204,18 @@ public class LocalStore(string databasePath)
             types = await QueryAsync(connection, "SELECT Id, Name, PluralName, Prefix FROM EquipmentTypes", r =>
                 new EquipmentType(r.GetInt32(0), r.GetString(1), NullableString(r, 2), NullableString(r, 3)), ct);
 
-        return new SyncSnapshot(DateTime.MinValue, areas, equipment, alarms, solutions, links, codes, types);
+        // Null when the copy came from a server that doesn't sync contacts.
+        List<Contact>? contacts = null;
+        List<ContactOrderEntry>? orders = null;
+        if (await ScalarAsync(connection, null, $"SELECT Value FROM Settings WHERE Key = '{HasContactsSetting}'", ct) == "true")
+        {
+            contacts = await QueryAsync(connection, "SELECT Id, Name, Phone, RoleId, RoleName, Note FROM Contacts", r =>
+                new Contact(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), NullableString(r, 5)), ct);
+            orders = await QueryAsync(connection, "SELECT ContactId, AreaId, EquipmentId, AlarmId, Position FROM ContactOrders", r =>
+                new ContactOrderEntry(r.GetInt32(0), NullableInt(r, 1), NullableInt(r, 2), NullableInt(r, 3), r.GetInt32(4)), ct);
+        }
+
+        return new SyncSnapshot(DateTime.MinValue, areas, equipment, alarms, solutions, links, codes, types, contacts, orders);
     }
 
     /// <summary>
@@ -294,6 +320,7 @@ public class LocalStore(string databasePath)
     }
 
     private static string? NullableString(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    private static int? NullableInt(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
     private static DateTime? NullableDate(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : ParseDate(r.GetString(i));
     private static DateTime ParseDate(string s) => DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
     private static string? ToText(DateTime? d) => d?.ToString("O", CultureInfo.InvariantCulture);

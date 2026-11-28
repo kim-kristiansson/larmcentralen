@@ -16,6 +16,9 @@ public interface IContactOrderRepository
     /// </summary>
     Task<IReadOnlyList<int>> ChangeAsync(ContactScope scope, int scopeId, Func<List<int>, List<int>> change);
 
+    /// <summary>Every order entry whose avdelning, unit or alarm is not in the bin, for the sync to the apps.</summary>
+    Task<List<ContactOrderEntry>> GetAllInUseAsync();
+
     /// <summary>Every place the contact has, in avdelningar, units and alarms that are not in the bin.</summary>
     Task<List<ContactOrderEntry>> GetForContactAsync(int contactId);
 }

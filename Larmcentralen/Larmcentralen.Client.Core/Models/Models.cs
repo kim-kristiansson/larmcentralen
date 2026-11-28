@@ -76,6 +76,7 @@ public record AlarmSolution(int AlarmId, int SolutionId);
 /// Response of GET /api/sync. <see cref="AlarmSolutions"/> is null from a server that predates shared
 /// solutions; then each solution belongs to its <see cref="Solution.AlarmId"/> only.
 /// <see cref="AlarmCodes"/> is null from a server without the shared code list.
+/// <see cref="Contacts"/> and <see cref="ContactOrders"/> are null from a server without contacts in the sync.
 /// </summary>
 public record SyncSnapshot(
     DateTime GeneratedAt,
@@ -85,7 +86,9 @@ public record SyncSnapshot(
     List<Solution> Solutions,
     List<AlarmSolution>? AlarmSolutions = null,
     List<AlarmCode>? AlarmCodes = null,
-    List<EquipmentType>? EquipmentTypes = null);
+    List<EquipmentType>? EquipmentTypes = null,
+    List<Contact>? Contacts = null,
+    List<ContactOrderEntry>? ContactOrders = null);
 
 /// <summary>
 /// A unit type (Enhetstyper). Units carry its <see cref="Name"/>. <see cref="Prefix"/> picks the type for a new unit
@@ -312,3 +315,34 @@ public record ContactOrder(string Scope, int ScopeId, string Title, List<Contact
 
 /// <summary>One place a contact is called from: <see cref="Position"/> 1 is first; <see cref="NextName"/> moves up if it goes.</summary>
 public record ContactUsage(string Scope, int ScopeId, string Title, int Position, string? NextName, string? UnitTitle);
+
+/// <summary>
+/// A contact's place in the "Vem ringer man?" order of an avdelning, unit or alarm (exactly one id set), as synced.
+/// <see cref="Position"/> 0 is called first.
+/// </summary>
+public record ContactOrderEntry(int ContactId, int? AreaId, int? EquipmentId, int? AlarmId, int Position);
+
+/// <summary>
+/// Who to call for an alarm. The same rule as the server's ContactOrderService.Resolve: the alarm's own order, else its
+/// unit's, else its avdelning's; an empty order is no order (it inherits). Contacts missing from the list are skipped.
+/// </summary>
+public static class ContactResolver
+{
+    public static IReadOnlyList<Contact> Resolve(int alarmId, int equipmentId, int areaId,
+        IEnumerable<ContactOrderEntry> entries, IReadOnlyDictionary<int, Contact> contacts)
+    {
+        var all = entries as IReadOnlyCollection<ContactOrderEntry> ?? entries.ToList();
+        foreach (var level in new Func<ContactOrderEntry, bool>[]
+                 {
+                     e => e.AlarmId == alarmId,
+                     e => e.EquipmentId == equipmentId,
+                     e => e.AreaId == areaId
+                 })
+        {
+            var people = all.Where(level).OrderBy(e => e.Position)
+                .Select(e => contacts.GetValueOrDefault(e.ContactId)).OfType<Contact>().ToList();
+            if (people.Count > 0) return people;
+        }
+        return [];
+    }
+}

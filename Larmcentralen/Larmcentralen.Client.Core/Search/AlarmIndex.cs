@@ -57,6 +57,8 @@ public sealed class AlarmIndex
         _equipment = snapshot.Equipment.ToDictionary(e => e.Id);
         _solutions = snapshot.Solutions.ToDictionary(s => s.Id);
         _codes = (snapshot.AlarmCodes ?? []).ToDictionary(c => c.Id);
+        _contacts = (snapshot.Contacts ?? []).ToDictionary(c => c.Id);
+        _contactOrders = snapshot.ContactOrders ?? [];
         SupportsAlarmCodes = snapshot.AlarmCodes is not null;
 
         // A server without shared solutions sends no links: each solution then belongs to its AlarmId only,
@@ -146,6 +148,18 @@ public sealed class AlarmIndex
     }
 
     /// <summary>Kvitteringslarm or not, and how many åtgärder: what the search list shows under "Gör så här".</summary>
+    private readonly Dictionary<int, Contact> _contacts;
+    private readonly IReadOnlyList<ContactOrderEntry> _contactOrders;
+
+    /// <summary>
+    /// Who to call for the alarm, first called first: its own order, else its unit's, else its avdelning's (see
+    /// <see cref="ContactResolver"/>). Empty when none of them has anyone, or the server doesn't sync contacts.
+    /// </summary>
+    public IReadOnlyList<Contact> ContactsFor(int alarmId)
+        => _alarms.TryGetValue(alarmId, out var a)
+            ? ContactResolver.Resolve(alarmId, a.View.Equipment.Id, a.View.Area.Id, _contactOrders, _contacts)
+            : [];
+
     public AlarmGuidance GuidanceFor(Alarm alarm)
         => new(alarm.IsAcknowledgeOnly, _solutionsByAlarm[alarm.Id].Count());
 

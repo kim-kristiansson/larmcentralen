@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Larmcentralen.Api\Larmcentralen.Api.csproj" />
+    <!-- Only to pin that the app's offline "Vem ringer man?" rule gives the same answer as the server's. -->
+    <ProjectReference Include="..\..\Larmcentralen.Client.Core\Larmcentralen.Client.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

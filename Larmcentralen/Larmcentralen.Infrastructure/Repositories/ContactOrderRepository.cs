@@ -41,13 +41,17 @@ public class ContactOrderRepository(AppDbContext db) : IContactOrderRepository
     }
 
     public Task<List<ContactOrderEntry>> GetForContactAsync(int contactId)
-        => db.ContactOrderEntries
-            .Where(e => e.ContactId == contactId)
-            // Only places that are in use: an avdelning, unit or alarm in the bin is hidden by its query filter.
+        => InUse().Where(e => e.ContactId == contactId).ToListAsync();
+
+    public Task<List<ContactOrderEntry>> GetAllInUseAsync()
+        => InUse().OrderBy(e => e.Position).ThenBy(e => e.Id).ToListAsync();
+
+    /// <summary>Only places that are in use: an avdelning, unit or alarm in the bin is hidden by its query filter.</summary>
+    private IQueryable<ContactOrderEntry> InUse()
+        => db.ContactOrderEntries.AsNoTracking()
             .Where(e => (e.AreaId != null && db.Areas.Any(a => a.Id == e.AreaId))
                         || (e.EquipmentId != null && db.Equipment.Any(u => u.Id == e.EquipmentId))
-                        || (e.AlarmId != null && db.Alarms.Any(a => a.Id == e.AlarmId)))
-            .ToListAsync();
+                        || (e.AlarmId != null && db.Alarms.Any(a => a.Id == e.AlarmId)));
 
     private IQueryable<ContactOrderEntry> InScope(ContactScope scope, int scopeId) => scope switch
     {

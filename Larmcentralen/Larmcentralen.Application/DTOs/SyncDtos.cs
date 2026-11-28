@@ -17,7 +17,9 @@ public record SyncSnapshotDto(
     List<SyncSolutionDto> Solutions,
     List<SyncAlarmSolutionDto> AlarmSolutions,
     List<SyncAlarmCodeDto> AlarmCodes,
-    List<SyncEquipmentTypeDto>? EquipmentTypes = null
+    List<SyncEquipmentTypeDto>? EquipmentTypes = null,
+    List<SyncContactDto>? Contacts = null,
+    List<SyncContactOrderDto>? ContactOrders = null
 );
 
 public record SyncAreaDto(int Id, string Title, string? DisplayName, DateTime? UpdatedAt);
@@ -54,3 +56,12 @@ public record SyncAlarmCodeDto(int Id, string Code, string? Description);
 /// <summary>A unit type. Units carry its <see cref="Name"/> in <see cref="SyncEquipmentDto.EquipmentType"/>.</summary>
 public record SyncEquipmentTypeDto(int Id, string Name, string? PluralName, string? Prefix);
 
+
+/// <summary>A contact person, so the app can show "Ring" offline. <see cref="Phone"/> is in +46 form.</summary>
+public record SyncContactDto(int Id, string Name, string Phone, int RoleId, string RoleName, string? Note);
+
+/// <summary>
+/// A contact's place in the "Vem ringer man?" order of an avdelning, unit or alarm (exactly one id set).
+/// <see cref="Position"/> 0 is called first. Only places that are not in the bin.
+/// </summary>
+public record SyncContactOrderDto(int ContactId, int? AreaId, int? EquipmentId, int? AlarmId, int Position);
