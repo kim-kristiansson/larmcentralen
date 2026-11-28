@@ -162,3 +162,14 @@ public interface IAlarmEventService
     /// <summary>The latest <paramref name="count"/> events (1 to 100), newest first.</summary>
     Task<AlarmEventsDto> GetLatestAsync(int count);
 }
+
+/// <summary>Statistik counted from the alarm events (kept a year). Read only.</summary>
+public interface IStatisticsService
+{
+    /// <summary>
+    /// The last <paramref name="days"/> days (1 to 365) up to <paramref name="now"/> (default: now), compared with the
+    /// days before. <paramref name="areaId"/> keeps one avdelning, <paramref name="equipmentTypeId"/> one unit type
+    /// (Övrigt also takes units without a type). Null when the unit type does not exist.
+    /// </summary>
+    Task<StatisticsDto?> GetAsync(int days, int? areaId, int? equipmentTypeId, DateTime? now = null);
+}
