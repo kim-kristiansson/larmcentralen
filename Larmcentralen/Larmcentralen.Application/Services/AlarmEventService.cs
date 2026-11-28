@@ -5,9 +5,10 @@ using Larmcentralen.Domain.Interfaces;
 
 namespace Larmcentralen.Application.Services;
 
-/// <summary>Short-lived "an alarm just came in" events for the apps' notifications. See <see cref="AlarmEvent"/>.</summary>
+/// <summary>Alarms that came in by SMS, kept a year for Aviseringar and Statistik. See <see cref="AlarmEvent"/>.</summary>
 public class AlarmEventService(IAlarmEventRepository repo) : IAlarmEventService
 {
+    /// <summary>The most one call returns, both after an id and as the latest.</summary>
     public const int PageSize = 100;
 
     public async Task RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title,
@@ -30,11 +31,17 @@ public class AlarmEventService(IAlarmEventRepository repo) : IAlarmEventService
     {
         var latest = await repo.GetLatestIdAsync();
         if (afterId is not { } after) return new AlarmEventsDto([], latest);
-
-        var events = await repo.GetAfterAsync(after, PageSize);
-        return new AlarmEventsDto(events.Select(e => new AlarmEventDto(e.Id, e.AlarmId, e.ReceivedAt, e.Severity,
-            e.EquipmentTitle, e.AlarmCode, e.Title, e.Description)).ToList(), latest);
+        return new AlarmEventsDto((await repo.GetAfterAsync(after, PageSize)).Select(ToDto).ToList(), latest);
     }
+
+    public async Task<AlarmEventsDto> GetLatestAsync(int count)
+    {
+        var events = await repo.GetLatestAsync(Math.Clamp(count, 1, PageSize));
+        return new AlarmEventsDto(events.Select(ToDto).ToList(), events.Count > 0 ? events[0].Id : await repo.GetLatestIdAsync());
+    }
+
+    private static AlarmEventDto ToDto(AlarmEvent e)
+        => new(e.Id, e.AlarmId, e.ReceivedAt, e.Severity, e.EquipmentTitle, e.AlarmCode, e.Title, e.Description);
 
     private static string? Truncate(string? value, int max)
         => value is null || value.Length <= max ? value : value[..max];

@@ -12,8 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Larmcentralen.Api.Tests;
 
 /// <summary>
-/// Every alarm SMS that finds (or adds) an alarm leaves a short-lived event, which the apps poll for notifications.
-/// Events are kept a day and at most 500. The test numbers are fictional.
+/// Every alarm SMS that finds (or adds) an alarm leaves an event, which the apps list under Aviseringar and count
+/// under Statistik. Events are kept a year. The test numbers are fictional.
 /// </summary>
 public sealed class AlarmEventTests : IClassFixture<ApiFactory>
 {
@@ -160,41 +160,62 @@ public sealed class AlarmEventTests : IClassFixture<ApiFactory>
         Assert.Equal(both[1].Id, fresh.LatestId);
     }
 
-    [Fact]
-    public async Task Events_older_than_a_day_are_pruned_when_one_is_added()
+    private async Task<int> RecordAsync(int alarmId, string unit, string title, DateTime at)
     {
-        var (unit, high) = await SetUpAsync();
-        using (var scope = _factory.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<IAlarmEventService>()
-                .RecordAsync(high, "Hög", unit, "M206.6", "Gammalt", null, DateTime.UtcNow.AddHours(-25));
-        var old = (await GetEventsAsync(null)).LatestId;
-        Assert.Contains(old, (await GetEventsAsync(old - 1)).Items.Select(e => e.Id));
-
-        await SmsAsync($"06:56 / T10-T7 Line : {unit} : M206.6 Nytt");
-
-        var left = (await GetEventsAsync(old - 1)).Items.Select(e => e.Id).ToList();
-        Assert.DoesNotContain(old, left);
-        Assert.Contains(left, id => id > old);
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IAlarmEventService>();
+        await service.RecordAsync(alarmId, "Hög", unit, "M206.6", title, null, at);
+        return (await service.GetAsync(null)).LatestId;
     }
 
     [Fact]
-    public async Task At_most_500_events_are_kept()
+    public async Task Events_are_kept_a_year_and_older_ones_are_pruned_when_one_is_added()
     {
         var (unit, high) = await SetUpAsync();
-        int first;
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var service = scope.ServiceProvider.GetRequiredService<IAlarmEventService>();
-            await service.RecordAsync(high, "Hög", unit, "M206.6", "Först", null);
-            first = (await service.GetAsync(null)).LatestId;
-            for (var i = 0; i < AlarmEvent.MaxKept; i++)
-                await service.RecordAsync(high, "Hög", unit, "M206.6", $"Nummer {i}", null);
-        }
+        var tooOld = await RecordAsync(high, unit, "Över ett år", DateTime.UtcNow - AlarmEvent.KeptFor - TimeSpan.FromHours(1));
+        var kept = await RecordAsync(high, unit, "Nästan ett år", DateTime.UtcNow - AlarmEvent.KeptFor + TimeSpan.FromHours(1));
+        Assert.Contains(tooOld, (await GetEventsAsync(tooOld - 1)).Items.Select(e => e.Id));
 
-        var latest = (await GetEventsAsync(null)).LatestId;
-        var oldest = (await GetEventsAsync(0)).Items[0].Id;
-        Assert.True(oldest > first, $"the first event ({first}) should be gone, oldest left is {oldest}");
-        Assert.Equal(AlarmEvent.MaxKept, latest - oldest + 1);
+        await SmsAsync($"06:56 / T10-T7 Line : {unit} : M206.6 Nytt");
+
+        var left = (await GetEventsAsync(tooOld - 1)).Items.Select(e => e.Id).ToList();
+        Assert.DoesNotContain(tooOld, left);
+        Assert.Contains(kept, left);
+        Assert.Contains(left, id => id > kept);
+    }
+
+    [Fact]
+    public async Task Latest_gives_the_newest_first_and_at_most_100()
+    {
+        var (unit, high) = await SetUpAsync();
+        var ids = new List<int>();
+        for (var i = 0; i < 3; i++)
+            ids.Add(await RecordAsync(high, unit, $"Nummer {i}", DateTime.UtcNow));
+
+        var three = await GetLatestAsync(3);
+        Assert.Equal(ids.AsEnumerable().Reverse(), three.Items.Select(e => e.Id));
+        Assert.Equal(ids[^1], three.LatestId);
+        Assert.Equal("Nummer 2", three.Items[0].Title);
+
+        for (var i = 0; i < 100; i++) await RecordAsync(high, unit, $"Fler {i}", DateTime.UtcNow);
+        Assert.Equal(100, (await GetLatestAsync(500)).Items.Count);
+    }
+
+    [Fact]
+    public async Task After_and_latest_together_are_refused()
+    {
+        using var reader = Client(ApiFactory.ReadKey);
+
+        using var response = await reader.GetAsync("api/alarm-events?after=0&latest=5", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private async Task<Events> GetLatestAsync(int count)
+    {
+        using var c = Client(ApiFactory.ReadKey);
+        var wire = (await c.GetFromJsonAsync<EventsWire>($"api/alarm-events?latest={count}", Json, Ct))!;
+        return new Events(wire.Events, wire.LatestId);
     }
 
     [Fact]

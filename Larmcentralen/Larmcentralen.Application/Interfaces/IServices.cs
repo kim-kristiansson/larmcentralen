@@ -146,10 +146,10 @@ public interface IEquipmentTypeService
     Task<WriteResult<int>> DeleteAsync(int id);
 }
 
-/// <summary>Alarms that just came in by SMS, kept a day for the apps' notifications. Not an alarm log.</summary>
+/// <summary>Alarms that came in by SMS, kept a year for Aviseringar and Statistik in the apps.</summary>
 public interface IAlarmEventService
 {
-    /// <summary>Keeps a new event and prunes old ones (older than a day, beyond the latest 500).</summary>
+    /// <summary>Keeps a new event and prunes those older than a year.</summary>
     Task RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title, string? description,
         DateTime? now = null);
 
@@ -158,4 +158,7 @@ public interface IAlarmEventService
     /// Null gives no events, only the latest id.
     /// </summary>
     Task<AlarmEventsDto> GetAsync(int? afterId);
+
+    /// <summary>The latest <paramref name="count"/> events (1 to 100), newest first.</summary>
+    Task<AlarmEventsDto> GetLatestAsync(int count);
 }

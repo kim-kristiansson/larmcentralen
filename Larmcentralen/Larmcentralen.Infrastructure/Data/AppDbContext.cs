@@ -76,7 +76,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(t => t.Prefix).IsUnique();
         });
 
-        // Alarms that just came in by SMS, for the apps' notifications. Pruned to a day; not synced, no key to Alarms.
+        // Alarms that came in by SMS, for Aviseringar and Statistik. Pruned to a year; not synced, no key to Alarms.
         modelBuilder.Entity<AlarmEvent>(e =>
         {
             e.ToTable("AlarmEvents");

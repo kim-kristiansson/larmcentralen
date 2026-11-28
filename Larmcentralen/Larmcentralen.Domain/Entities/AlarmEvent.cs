@@ -1,14 +1,13 @@
 namespace Larmcentralen.Domain.Entities;
 
 /// <summary>
-/// An alarm that just came in by SMS, so the apps can show a notification. Not an alarm log: only the last
-/// <see cref="KeptFor"/> and at most <see cref="MaxKept"/> are kept, pruned whenever one is added. The alarm's
-/// details are copied as they were when it came in, so a later change or removal doesn't change the notification.
+/// An alarm that came in by SMS. The apps list them under Aviseringar (and will notify phones), and Statistik
+/// counts them. Kept <see cref="KeptFor"/>: older ones are pruned whenever one is added. The alarm's details are
+/// copied as they were when it came in, so a later change or removal doesn't change the history.
 /// </summary>
 public class AlarmEvent
 {
-    public const int MaxKept = 500;
-    public static readonly TimeSpan KeptFor = TimeSpan.FromHours(24);
+    public static readonly TimeSpan KeptFor = TimeSpan.FromDays(365);
 
     /// <summary>Only grows, so an app asks for everything after the last id it has seen.</summary>
     public int Id { get; set; }
