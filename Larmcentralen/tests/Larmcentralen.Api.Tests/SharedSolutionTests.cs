@@ -225,7 +225,8 @@ public sealed class SharedSolutionTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal("Härdugn", (await c.GetFromJsonAsync<JsonElement>($"api/equipment/{t102}", Ct)).GetProperty("equipmentType").GetString());
 
         (await c.PutAsJsonAsync($"api/equipment/{t102}", new { title = "T102", areaId, equipmentType = "" }, Ct)).EnsureSuccessStatusCode();
-        Assert.Equal(JsonValueKind.Null, (await c.GetFromJsonAsync<JsonElement>($"api/equipment/{t102}", Ct)).GetProperty("equipmentType").ValueKind);
+        // An empty type makes it Övrigt (the built-in type for units no rule matches).
+        Assert.Equal("Övrigt", (await c.GetFromJsonAsync<JsonElement>($"api/equipment/{t102}", Ct)).GetProperty("equipmentType").GetString());
     }
 
     // Copies of the client's records as they were before shared solutions.

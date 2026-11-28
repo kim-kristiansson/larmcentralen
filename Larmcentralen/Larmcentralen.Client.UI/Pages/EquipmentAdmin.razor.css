@@ -19,3 +19,4 @@
 
 .editor { margin-bottom: var(--space-4); }
 .trash-link { margin-left: var(--space-2); }
+.field-help { font-size: var(--text-sm); color: var(--muted); font-weight: 400; }

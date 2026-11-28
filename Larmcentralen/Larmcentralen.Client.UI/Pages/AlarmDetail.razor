@@ -108,7 +108,7 @@ else
         @if (Kb.Index.SameCode(Id) is { Count: > 0 } related)
         {
             <section class="same-code" aria-labelledby="same-code-title">
-                <h2 id="same-code-title" class="section-title">Samma larmkod på andra @TypePlural(_details.Equipment)</h2>
+                <h2 id="same-code-title" class="section-title">Samma larmkod på andra @Kb.Index.PluralOf(_details.Equipment)</h2>
                 <p class="muted hint">@alarm.AlarmCode på andra enheter av samma typ. Texten är deras egen; en åtgärd som fungerar där kan du använda även här.</p>
                 @foreach (var other in related)
                 {
@@ -260,10 +260,6 @@ else
             Show($"Åtgärden kunde inte tas bort. {ex.Message}", error: true);
         }
     }
-
-    /// <summary>"härdugnar", "anlöpningsugnar", "tvättar".</summary>
-    private static string TypePlural(Equipment equipment)
-        => AlarmIndex.TypeOf(equipment) is { } type ? type.ToLowerInvariant() + "ar" : "enheter";
 
     /// <summary>"Använd även här": links another unit's solution to this alarm too (it is then shared).</summary>
     private async Task UseHereAsync(Solution solution)

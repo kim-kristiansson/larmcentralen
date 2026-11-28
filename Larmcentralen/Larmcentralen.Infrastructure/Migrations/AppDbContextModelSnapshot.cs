@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128064652_AddUnrecognisedSms";
+    public override string LastMigrationId => "20261128072023_AddEquipmentTypes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -253,6 +253,44 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TrashBatchId");
 
                 b.ToTable("Equipment");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.EquipmentType", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<string>("PluralName")
+                    .HasMaxLength(60)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Prefix")
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.HasIndex("Prefix")
+                    .IsUnique();
+
+                b.ToTable("EquipmentTypes");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SmsSettings", b =>

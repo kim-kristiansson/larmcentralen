@@ -145,6 +145,33 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    /// <summary>Adds a unit type (admin only). 409 (with a reason) when the name or the prefix is taken.</summary>
+    public async Task<int> CreateEquipmentTypeAsync(SaveEquipmentTypeRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/equipment-types", request, ct);
+        await EnsureSuccessAsync(response, ct);
+        var created = await response.Content.ReadFromJsonAsync<CreatedEntity>(ct);
+        return created?.Id ?? throw new InvalidOperationException("The API did not return the new type's id.");
+    }
+
+    /// <summary>A new name is given to the type's units too.</summary>
+    public async Task UpdateEquipmentTypeAsync(int id, SaveEquipmentTypeRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"api/equipment-types/{id}", request, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Removes a unit type; its units become Övrigt. Returns how many units were moved.</summary>
+    public async Task<int> DeleteEquipmentTypeAsync(int id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"api/equipment-types/{id}", ct);
+        await EnsureSuccessAsync(response, ct);
+        var result = await response.Content.ReadFromJsonAsync<DeletedType>(ct);
+        return result?.MovedUnits ?? 0;
+    }
+
+    private sealed record DeletedType(int MovedUnits);
+
     /// <summary>What removing an avdelning (<paramref name="isArea"/>) or a unit would take with it.</summary>
     public async Task<TrashPreview> PreviewRemovalAsync(bool isArea, int id, CancellationToken ct = default)
         => await http.GetFromJsonAsync<TrashPreview>($"api/trash/preview/{(isArea ? "areas" : "equipment")}/{id}", ct)

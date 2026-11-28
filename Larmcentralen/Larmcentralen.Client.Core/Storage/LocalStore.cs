@@ -14,9 +14,11 @@ public class LocalStore(string databasePath)
 {
     // 1: first version. 2: AlarmSolutions link table (shared solutions) and Equipment.EquipmentType.
     // 3: alarm definitions (an approach that was replaced). 4: AlarmCodes list and Alarms.AlarmCodeId.
-    private const int SchemaVersion = 4;
+    // 5: EquipmentTypes (unit types with their prefix rules).
+    private const int SchemaVersion = 5;
     private const string HasAlarmLinksSetting = "HasAlarmLinks";
     private const string HasAlarmCodesSetting = "HasAlarmCodes";
+    private const string HasEquipmentTypesSetting = "HasEquipmentTypes";
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = databasePath,
@@ -55,6 +57,7 @@ public class LocalStore(string databasePath)
                 AlarmId INTEGER NOT NULL, SolutionId INTEGER NOT NULL, PRIMARY KEY (AlarmId, SolutionId));
             CREATE INDEX IF NOT EXISTS IX_AlarmSolutions_SolutionId ON AlarmSolutions (SolutionId);
             CREATE TABLE IF NOT EXISTS AlarmCodes (Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, Description TEXT);
+            CREATE TABLE IF NOT EXISTS EquipmentTypes (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, PluralName TEXT, Prefix TEXT);
             -- Left by version 3 (alarm definitions); the server no longer sends them.
             DROP TABLE IF EXISTS DefinitionSolutions;
             DROP TABLE IF EXISTS AlarmDefinitions;
@@ -83,7 +86,7 @@ public class LocalStore(string databasePath)
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
-        await ExecuteAsync(connection, tx, "DELETE FROM AlarmCodes; DELETE FROM AlarmSolutions; DELETE FROM Solutions; DELETE FROM Alarms; DELETE FROM Equipment; DELETE FROM Areas;", ct);
+        await ExecuteAsync(connection, tx, "DELETE FROM EquipmentTypes; DELETE FROM AlarmCodes; DELETE FROM AlarmSolutions; DELETE FROM Solutions; DELETE FROM Alarms; DELETE FROM Equipment; DELETE FROM Areas;", ct);
 
         foreach (var a in snapshot.Areas)
             await ExecuteAsync(connection, tx,
@@ -129,6 +132,11 @@ public class LocalStore(string databasePath)
                 ("$id", c.Id), ("$code", c.Code), ("$description", c.Description));
         await SetSettingAsync(connection, tx, HasAlarmCodesSetting, snapshot.AlarmCodes is null ? "false" : "true", ct);
 
+        foreach (var t in snapshot.EquipmentTypes ?? [])
+            await ExecuteAsync(connection, tx, "INSERT INTO EquipmentTypes (Id, Name, PluralName, Prefix) VALUES ($id, $name, $plural, $prefix)", ct,
+                ("$id", t.Id), ("$name", t.Name), ("$plural", t.PluralName), ("$prefix", t.Prefix));
+        await SetSettingAsync(connection, tx, HasEquipmentTypesSetting, snapshot.EquipmentTypes is null ? "false" : "true", ct);
+
         await SetSettingAsync(connection, tx, "LastSyncedAt", syncedAt.ToString("O", CultureInfo.InvariantCulture), ct);
         await tx.CommitAsync(ct);
     }
@@ -166,7 +174,13 @@ public class LocalStore(string databasePath)
             codes = await QueryAsync(connection, "SELECT Id, Code, Description FROM AlarmCodes", r =>
                 new AlarmCode(r.GetInt32(0), r.GetString(1), NullableString(r, 2)), ct);
 
-        return new SyncSnapshot(DateTime.MinValue, areas, equipment, alarms, solutions, links, codes);
+        // Null when the copy came from a server without unit types.
+        List<EquipmentType>? types = null;
+        if (await ScalarAsync(connection, null, $"SELECT Value FROM Settings WHERE Key = '{HasEquipmentTypesSetting}'", ct) == "true")
+            types = await QueryAsync(connection, "SELECT Id, Name, PluralName, Prefix FROM EquipmentTypes", r =>
+                new EquipmentType(r.GetInt32(0), r.GetString(1), NullableString(r, 2), NullableString(r, 3)), ct);
+
+        return new SyncSnapshot(DateTime.MinValue, areas, equipment, alarms, solutions, links, codes, types);
     }
 
     public async Task<DateTimeOffset?> GetLastSyncedAtAsync(CancellationToken ct = default)

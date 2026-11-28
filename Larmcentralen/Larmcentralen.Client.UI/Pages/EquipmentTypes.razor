@@ -1,0 +1,269 @@
+@page "/installningar/enhetstyper"
+@inherits KnowledgeBaseComponent
+@using Larmcentralen.Client.Core.Api
+
+<PageTitle>Enhetstyper · Larmcentralen</PageTitle>
+
+<p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
+<h1 class="page-title">Enhetstyper</h1>
+
+@if (!CanEdit)
+{
+    <NoEditAccess />
+}
+else
+{
+    <p class="muted intro">
+        Typen avgör vilka enheter som räknas som samma sort, så att en åtgärd på en härdugn föreslås för de andra
+        härdugnarna med samma larmkod. En ny enhet får typen från bokstäverna i början av beteckningen. Ändrar du en
+        regel här ändras inte enheter som redan finns: deras typ ändrar du under <a href="installningar/utrustning">Utrustning</a>.
+    </p>
+
+    @if (!Kb.Index.SupportsEquipmentTypes)
+    {
+        <p class="notice">Servern har inte stöd för enhetstyper ännu. Uppdatera servern och synka sedan.</p>
+    }
+    else
+    {
+        @if (!IsOnline)
+        {
+            <p class="notice">Du är offline. Ändringar kan sparas när anslutningen är tillbaka.</p>
+        }
+
+        @if (_form is null)
+        {
+            <div class="toolbar">
+                <OnlineButton Class="btn btn-primary" OnClick="StartNew">Ny typ</OnlineButton>
+            </div>
+        }
+        else
+        {
+            <div class="editor">
+                <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form">
+                    <DataAnnotationsValidator />
+                    <h2 class="form-title">@(_form.Id is null ? "Ny typ" : $"Ändra {_form.OriginalName}")</h2>
+                    <div class="form-row">
+                        <label>
+                            <span>Namn</span>
+                            <InputText @bind-Value="_form.Name" placeholder="t.ex. Härdugn" autocomplete="off" />
+                            <ValidationMessage For="() => _form.Name" />
+                            <FieldError Text="@NameClash" />
+                        </label>
+                        <label>
+                            <span>Flertal <span class="optional">(valfritt)</span></span>
+                            <InputText @bind-Value="_form.PluralName" placeholder="t.ex. härdugnar" autocomplete="off" />
+                            <span class="field-help">Används i ”Alla härdugnar med samma kod”.</span>
+                            <ValidationMessage For="() => _form.PluralName" />
+                        </label>
+                    </div>
+                    <label class="prefix-field">
+                        <span>Beteckningen börjar med <span class="optional">(valfritt)</span></span>
+                        <InputText class="prefix-input" @bind-Value="_form.Prefix" placeholder="t.ex. T" autocomplete="off" />
+                        <span class="field-help">
+                            Bara bokstäver. T ger till exempel T101 och T105 den här typen. En beteckning utan siffra direkt
+                            efter bokstäverna, som TELEALARM, passar aldrig. Enheter som ingen regel passar blir @AlarmIndex.OtherType.
+                        </span>
+                        <ValidationMessage For="() => _form.Prefix" />
+                        <FieldError Text="@PrefixProblem" />
+                    </label>
+                    @if (_error is not null)
+                    {
+                        <p class="error" role="alert">@_error</p>
+                    }
+                    <div class="form-actions">
+                        <OnlineButton Type="submit" Class="btn btn-primary" Disabled="@(_saving || NameClash is not null || PrefixProblem is not null)">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
+                        <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
+                    </div>
+                </EditForm>
+            </div>
+        }
+
+        @if (_message is not null)
+        {
+            <p class="success" role="status">@_message</p>
+        }
+        @if (_listError is not null)
+        {
+            <p class="error" role="alert">@_listError</p>
+        }
+
+        <section class="types" aria-label="Enhetstyper">
+            <ul class="rows">
+                @foreach (var type in Kb.Index.Types)
+                {
+                    var count = Kb.Index.UnitCountForType(type);
+                    <li @key="type.Id" class="row">
+                        <span class="type-name">@type.Name</span>
+                        @if (type.IsOther)
+                        {
+                            <span class="rule muted">Inbyggd: enheter som ingen regel passar</span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(type.Prefix))
+                        {
+                            <span class="rule">Beteckningen börjar med <strong class="prefix">@type.Prefix</strong></span>
+                        }
+                        else
+                        {
+                            <span class="rule muted">Ingen bokstavsregel</span>
+                        }
+                        <span class="count">@Format.Count(count, "enhet", "enheter")</span>
+                        <span class="spacer"></span>
+                        @if (!type.IsOther)
+                        {
+                            <OnlineButton Class="btn btn-small" OnClick="@(() => StartEdit(type))">Ändra</OnlineButton>
+                            <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => AskDelete(type, count))">Ta bort</OnlineButton>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <ConfirmDialog Open="@(_toDelete is not null)"
+                   Title="@($"Ta bort typen {_toDelete?.Type.Name}?")"
+                   Message="@DeleteMessage"
+                   ConfirmText="Ta bort typ"
+                   OnConfirm="DeleteAsync"
+                   OnCancel="@(() => _toDelete = null)" />
+}
+
+@code {
+    private TypeForm? _form;
+    private bool _saving;
+    private string? _error;
+    private string? _listError;
+    private string? _message;
+    private (EquipmentType Type, int Count)? _toDelete;
+
+    private string DeleteMessage => _toDelete is not { } d ? ""
+        : (d.Count == 0
+            ? "Ingen enhet har typen."
+            : $"{(d.Count == 1 ? "Enheten" : $"De {d.Count} enheterna")} av typen blir {AlarmIndex.OtherType}.")
+          + " Det går inte att ångra.";
+
+    /// <summary>Another type already has the name: say so at once, before saving.</summary>
+    private string? NameClash
+        => _form is not null && !string.IsNullOrWhiteSpace(_form.Name)
+           && Kb.Index.Types.FirstOrDefault(t => t.Id != _form.Id && SameText(t.Name, _form.Name)) is { } same
+            ? $"Det finns redan en typ som heter {same.Name}."
+            : null;
+
+    private string? PrefixProblem
+    {
+        get
+        {
+            var prefix = _form?.Prefix?.Trim();
+            if (string.IsNullOrEmpty(prefix)) return null;
+            if (!EquipmentTypeRule.IsValidPrefix(prefix)) return "Skriv bara bokstäver, t.ex. T, utan siffror eller mellanslag.";
+            return Kb.Index.Types.FirstOrDefault(t => t.Id != _form!.Id && SameText(t.Prefix, prefix)) is { } same
+                ? $"{same.Name} har redan regeln att beteckningen börjar med {same.Prefix}."
+                : null;
+        }
+    }
+
+    private static bool SameText(string? a, string? b)
+        => !string.IsNullOrWhiteSpace(a) && string.Equals(a.Trim(), b?.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    private void Reset()
+    {
+        _error = null;
+        _listError = null;
+        _message = null;
+    }
+
+    private void StartNew()
+    {
+        Reset();
+        _form = new TypeForm();
+    }
+
+    private void StartEdit(EquipmentType type)
+    {
+        Reset();
+        _form = new TypeForm { Id = type.Id, OriginalName = type.Name, Name = type.Name, PluralName = type.PluralName, Prefix = type.Prefix };
+    }
+
+    private void Close()
+    {
+        _form = null;
+        _error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is null || NameClash is not null || PrefixProblem is not null) return;
+        _saving = true;
+        _error = null;
+        var form = _form;
+        var name = form.Name.Trim();
+        // "" (not null) clears the plural or the rule.
+        var request = new SaveEquipmentTypeRequest(name, form.PluralName?.Trim() ?? "", form.Prefix?.Trim().ToUpperInvariant() ?? "");
+        try
+        {
+            if (form.Id is not { } id)
+            {
+                await Kb.WriteAsync((api, ct) => api.CreateEquipmentTypeAsync(request, ct));
+                _message = $"Typen {name} är tillagd.";
+            }
+            else
+            {
+                await Kb.WriteAsync((api, ct) => api.UpdateEquipmentTypeAsync(id, request, ct));
+                _message = SameText(form.OriginalName, name) || form.OriginalName == name
+                    ? $"Typen {name} är sparad."
+                    : $"Typen heter nu {name}, även på enheterna som har den.";
+            }
+            _form = null;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Typen kunde inte sparas. {Reason(ex)}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void AskDelete(EquipmentType type, int count)
+    {
+        Reset();
+        _toDelete = (type, count);
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_toDelete is not { } pending) return;
+        _toDelete = null;
+        if (_form?.Id == pending.Type.Id) Close();
+        try
+        {
+            var moved = await Kb.WriteAsync((api, ct) => api.DeleteEquipmentTypeAsync(pending.Type.Id, ct));
+            _message = moved == 0
+                ? $"Typen {pending.Type.Name} är borttagen."
+                : $"Typen {pending.Type.Name} är borttagen. {Format.Count(moved, "enhet", "enheter")} blev {AlarmIndex.OtherType}.";
+        }
+        catch (Exception ex)
+        {
+            _listError = $"Typen kunde inte tas bort. {Reason(ex)}";
+        }
+    }
+
+    /// <summary>The API's own explanation (it writes it in Swedish) when there is one, else the general message.</summary>
+    private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+
+    private sealed class TypeForm
+    {
+        public int? Id { get; init; }
+        public string? OriginalName { get; init; }
+
+        [Required(ErrorMessage = "Ange typens namn, t.ex. Härdugn.")]
+        [MaxLength(50, ErrorMessage = "Högst 50 tecken.")]
+        public string Name { get; set; } = "";
+
+        [MaxLength(60, ErrorMessage = "Högst 60 tecken.")]
+        public string? PluralName { get; set; }
+
+        [MaxLength(10, ErrorMessage = "Högst 10 bokstäver.")]
+        public string? Prefix { get; set; }
+    }
+}

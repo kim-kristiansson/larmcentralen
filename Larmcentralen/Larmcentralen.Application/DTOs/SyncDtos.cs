@@ -7,6 +7,7 @@ namespace Larmcentralen.Application.DTOs;
 /// shared by several units). Older clients ignore it and use <see cref="SyncSolutionDto.AlarmId"/>.
 /// <see cref="AlarmCodes"/> is the list of PLC codes; each alarm points to one with <see cref="SyncAlarmDto.AlarmCodeId"/>
 /// and still carries the code as text for older clients.
+/// <see cref="EquipmentTypes"/> lists the unit types (Enhetstyper) with their prefix rules; older clients ignore it.
 /// </summary>
 public record SyncSnapshotDto(
     DateTime GeneratedAt,
@@ -15,7 +16,8 @@ public record SyncSnapshotDto(
     List<SyncAlarmDto> Alarms,
     List<SyncSolutionDto> Solutions,
     List<SyncAlarmSolutionDto> AlarmSolutions,
-    List<SyncAlarmCodeDto> AlarmCodes
+    List<SyncAlarmCodeDto> AlarmCodes,
+    List<SyncEquipmentTypeDto>? EquipmentTypes = null
 );
 
 public record SyncAreaDto(int Id, string Title, string? DisplayName, DateTime? UpdatedAt);
@@ -48,3 +50,6 @@ public record SyncSolutionDto(
 
 public record SyncAlarmSolutionDto(int AlarmId, int SolutionId);
 public record SyncAlarmCodeDto(int Id, string Code, string? Description);
+/// <summary>A unit type. Units carry its <see cref="Name"/> in <see cref="SyncEquipmentDto.EquipmentType"/>.</summary>
+public record SyncEquipmentTypeDto(int Id, string Name, string? PluralName, string? Prefix);
+

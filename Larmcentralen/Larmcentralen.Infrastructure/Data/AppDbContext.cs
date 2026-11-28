@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UnrecognisedSms> UnrecognisedSms => Set<UnrecognisedSms>();
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<ContactRole> ContactRoles => Set<ContactRole>();
+    public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -59,6 +60,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(c => c.Phone).HasMaxLength(20);
             e.Property(c => c.Note).HasMaxLength(200);
             e.HasOne(c => c.Role).WithMany(r => r.Contacts).HasForeignKey(c => c.RoleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Unit types (Enhetstyper). Units point to one by name (Equipment.EquipmentType), not by key, so older apps that
+        // only know the name keep working. Names and prefixes are unique (NOCASE folds A to Z; the service also
+        // compares å, ä and ö without case). SQLite lets several rows have no prefix.
+        modelBuilder.Entity<EquipmentType>(e =>
+        {
+            e.ToTable("EquipmentTypes");
+            e.Property(t => t.Name).HasMaxLength(EquipmentType.NameMaxLength).UseCollation("NOCASE");
+            e.Property(t => t.PluralName).HasMaxLength(EquipmentType.PluralNameMaxLength);
+            e.Property(t => t.Prefix).HasMaxLength(EquipmentType.PrefixMaxLength).UseCollation("NOCASE");
+            e.HasIndex(t => t.Name).IsUnique();
+            e.HasIndex(t => t.Prefix).IsUnique();
         });
 
         // SMS that didn't match the alarm format, word for word. Admin only, not synced.

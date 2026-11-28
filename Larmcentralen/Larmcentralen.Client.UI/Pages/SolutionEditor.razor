@@ -77,7 +77,7 @@ else
                 {
                     var allTicked = sameCode.All(a => _selected.Contains(a.Alarm.Id));
                     <button type="button" class="btn btn-small quick-select" @onclick="() => TickAll(sameCode, !allTicked)">
-                        @(allTicked ? "Avmarkera" : "Alla") @TypePlural(current.Equipment) med samma kod (@UnitRange(sameCode.Append(current)))
+                        @(allTicked ? "Avmarkera" : "Alla") @Kb.Index.PluralOf(current.Equipment) med samma kod (@UnitRange(sameCode.Append(current)))
                     </button>
                 }
 
@@ -85,7 +85,7 @@ else
                 {
                     <p class="muted">@(AlarmIndex.TypeOf(current.Equipment) is null or AlarmIndex.OtherType
                         ? "Inga förslag för den här enheten. Sök nedan för att lägga till ett larm."
-                        : $"Inga liknande larm på andra {TypePlural(current.Equipment)}. Sök nedan för att lägga till ett larm.")</p>
+                        : $"Inga liknande larm på andra {Kb.Index.PluralOf(current.Equipment)}. Sök nedan för att lägga till ett larm.")</p>
                 }
                 @if (_rows.Count > 0)
                 {
@@ -277,10 +277,6 @@ else
 
     private static string UnitLabel(AlarmView a)
         => string.IsNullOrWhiteSpace(a.Equipment.DisplayName) ? a.Equipment.Title : $"{a.Equipment.Title} ({a.Equipment.DisplayName})";
-
-    /// <summary>"härdugnar", "anlöpningsugnar", "tvättar"; "enheter" for units without a type.</summary>
-    private static string TypePlural(Equipment equipment)
-        => AlarmIndex.TypeOf(equipment) is { } type ? type.ToLowerInvariant() + "ar" : "enheter";
 
     /// <summary>"T101–T104" for three or more units, otherwise "T101, T102".</summary>
     private static string UnitRange(IEnumerable<AlarmView> alarms)

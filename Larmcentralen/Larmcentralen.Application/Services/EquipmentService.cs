@@ -5,7 +5,7 @@ using Larmcentralen.Domain.Interfaces;
 
 namespace Larmcentralen.Application.Services;
 
-public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas) : IEquipmentService
+public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas, IEquipmentTypeRepository types) : IEquipmentService
 {
     public const int TitleMaxLength = 200;
     public const int TypeMaxLength = 50;
@@ -25,10 +25,17 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas) 
         return e is null ? null : ToDto(e);
     }
 
+    /// <summary>
+    /// Adds a unit. Without a type (null or blank), the type comes from the prefix rules under Enhetstyper: T105 is a
+    /// Härdugn when Härdugn has the prefix T; no match gives Övrigt. A type that is given always wins. So alarm SMS and
+    /// the import tool get the right type too.
+    /// </summary>
     public async Task<WriteResult<EquipmentDto>> CreateAsync(CreateEquipmentDto dto)
     {
         var title = dto.Title?.Trim() ?? "";
-        var type = NormaliseType(dto.EquipmentType);
+        var (type, typeError) = EquipmentTypeService.ResolveForUnit(
+            string.IsNullOrWhiteSpace(dto.EquipmentType) ? null : dto.EquipmentType, title, await types.GetAllAsync());
+        if (typeError is not null) return WriteResult<EquipmentDto>.Invalid(typeError);
         if (await ValidateAsync(title, type, dto.AreaId, null) is { } invalid) return invalid;
 
         var equipment = new Equipment
@@ -54,8 +61,15 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas) 
         if (equipment is null) return WriteResult<EquipmentDto>.NotFound();
 
         var title = dto.Title?.Trim() ?? "";
-        // Null leaves the type as it is (older clients don't send it); an empty string clears it.
-        var type = dto.EquipmentType is null ? equipment.EquipmentType : NormaliseType(dto.EquipmentType);
+        // Null leaves the type as it is (older clients don't send it); an empty string makes it Övrigt. The rules only
+        // pick the type of new units: changing the designation keeps the type.
+        var type = equipment.EquipmentType;
+        if (dto.EquipmentType is not null)
+        {
+            var (resolved, typeError) = EquipmentTypeService.ResolveForUnit(dto.EquipmentType, title, await types.GetAllAsync());
+            if (typeError is not null) return WriteResult<EquipmentDto>.Invalid(typeError);
+            type = resolved;
+        }
         if (await ValidateAsync(title, type, dto.AreaId, id) is { } invalid) return invalid;
 
         equipment.Title = title;
@@ -108,6 +122,4 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas) 
     private static EquipmentDto ToDto(Equipment e) => new(
         e.Id, e.Title, e.DisplayName, e.Category, e.Description,
         e.AreaId, e.Area.Title, e.Alarms.Count, e.EquipmentType);
-
-    private static string? NormaliseType(string? type) => string.IsNullOrWhiteSpace(type) ? null : type.Trim();
 }

@@ -14,7 +14,8 @@ using Microsoft.EntityFrameworkCore;
 //       [--types <types.json>] [--remove <unit>[,<unit>...]] [--restore-text] [--dry-run]
 //
 // --types sets each unit's EquipmentType from a file like { "Härdugn": ["T101", "T102"], "Tvätt": ["W1"] }.
-//         Keep it next to the alarm list, outside the repository.
+//         Keep it next to the alarm list, outside the repository. Types not under Enhetstyper yet are added.
+//         Without it, new units get their type from the prefix rules under Enhetstyper (T105 → Härdugn), else Övrigt.
 // --restore-text sets the text of alarms already in the database to the text in the alarm list for their unit
 //          (for example after alarm definitions had merged the texts of several units into one).
 // --remove skips these units in the alarm list and deletes them from the database with their alarms,
@@ -58,7 +59,9 @@ var alarmRepo = new AlarmRepository(db);
 var equipmentRepo = new EquipmentRepository(db);
 var codeRepo = new AlarmCodeRepository(db);
 var solutionRepo = new SolutionRepository(db);
-var equipmentService = new EquipmentService(equipmentRepo, new AreaRepository(db));
+var typeRepo = new EquipmentTypeRepository(db);
+var typeService = new EquipmentTypeService(typeRepo);
+var equipmentService = new EquipmentService(equipmentRepo, new AreaRepository(db), typeRepo);
 var alarmService = new AlarmService(alarmRepo, codeRepo, equipmentRepo, solutionRepo);
 
 Console.WriteLine($"Before: {await CountsAsync()}");
@@ -75,7 +78,15 @@ if (area is null)
 
 int addedEquipment = 0, addedAlarms = 0, skipped = 0, existing = 0, typed = 0, removedUnits = 0, removedAlarms = 0, restored = 0;
 
-// 1. Unit types (they decide which units count as the same kind, for related alarms and suggestions).
+// 1. Unit types (they decide which units count as the same kind, for related alarms and suggestions). Types named in
+// --types that aren't under Enhetstyper yet are added (without a prefix rule).
+var knownTypes = (await typeService.GetAllAsync()).Select(t => t.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+foreach (var name in types.Values.Distinct(StringComparer.CurrentCultureIgnoreCase).Where(n => !knownTypes.Contains(n.Trim())))
+{
+    var added = await typeService.CreateAsync(new SaveEquipmentTypeDto(name));
+    Console.WriteLine(added.Status == WriteStatus.Ok ? $"+ type   {added.Value!.Name}" : $"! type   {name}: {added.Error}");
+}
+
 foreach (var equipment in await db.Equipment.Where(e => e.AreaId == area.Id).ToListAsync())
 {
     if (!types.TryGetValue(equipment.Title, out var type) || equipment.EquipmentType == type) continue;
@@ -106,13 +117,15 @@ foreach (var unit in units)
         .FirstOrDefaultAsync(e => e.AreaId == area.Id && e.Title == unit.Equipment);
     if (equipment is null)
     {
-        equipment = new Equipment
+        // --types wins; without it the prefix rules under Enhetstyper pick the type (T105 → Härdugn), as in the app.
+        var created = await equipmentService.CreateAsync(new CreateEquipmentDto(
+            unit.Equipment, null, "OCSS", null, area.Id, types.GetValueOrDefault(unit.Equipment)));
+        if (created.Status != WriteStatus.Ok)
         {
-            Title = unit.Equipment, Category = "OCSS", AreaId = area.Id,
-            EquipmentType = types.GetValueOrDefault(unit.Equipment)
-        };
-        db.Equipment.Add(equipment);
-        await db.SaveChangesAsync();
+            Console.WriteLine($"! unit   {unit.Equipment}: {created.Error}");
+            continue;
+        }
+        equipment = await db.Equipment.Include(e => e.Alarms).ThenInclude(a => a.AlarmCode).FirstAsync(e => e.Id == created.Value!.Id);
         addedEquipment++;
         Console.WriteLine($"+ unit   {unit.Equipment}");
     }

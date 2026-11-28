@@ -19,7 +19,7 @@ else
         <p class="notice">Du är offline. Ändringar kan sparas när anslutningen är tillbaka.</p>
     }
 
-    <p class="muted intro">Lägg till, ändra och ta bort avdelningar och enheter. Det du tar bort hamnar i <a href="installningar/papperskorg">papperskorgen</a> med allt som hör till, och kan återställas där i 30 dagar.</p>
+    <p class="muted intro">Lägg till, ändra och ta bort avdelningar och enheter. Det du tar bort hamnar i <a href="installningar/papperskorg">papperskorgen</a> med allt som hör till, och kan återställas där i 30 dagar. Vilka typer enheterna kan ha, och vilken typ en ny enhet får, bestämmer du under <a href="installningar/enhetstyper">Enhetstyper</a>.</p>
 
     @if (_mode == Mode.None)
     {
@@ -61,7 +61,7 @@ else
             <div class="form-row">
                 <label>
                     <span>Beteckning</span>
-                    <InputText @bind-Value="_unit.Title" placeholder="t.ex. T101" />
+                    <InputText @bind-Value="_unit.Title" placeholder="t.ex. T101" @oninput="OnTitleInput" autocomplete="off" />
                     <ValidationMessage For="() => _unit.Title" />
                 </label>
                 <label>
@@ -72,12 +72,16 @@ else
             <div class="form-row">
                 <label>
                     <span>Typ</span>
-                    <InputSelect @bind-Value="_unit.EquipmentType">
+                    <InputSelect @bind-Value="_unit.EquipmentType" @bind-Value:after="TypePickedByHand">
                         @foreach (var type in TypeOptions)
                         {
                             <option value="@type">@type</option>
                         }
                     </InputSelect>
+                    @if (TypeHelp is { } help)
+                    {
+                        <span class="field-help">@help</span>
+                    }
                 </label>
                 <label>
                     <span>Avdelning</span>
@@ -173,8 +177,12 @@ else
 }
 
 @code {
-    /// <summary>The usual unit types at the plant, offered first. Types already in use are added after them.</summary>
+    /// <summary>Offered when the server has no list of unit types yet (older server). Types in use are added after them.</summary>
     private static readonly string[] StandardTypes = ["Härdugn", "Anlöpningsugn", "Tvätt", AlarmIndex.OtherType];
+
+    /// <summary>For a new unit: the type follows the designation (the prefix rules) until the admin picks one.</summary>
+    private bool _typeFromRule;
+    private string? _typedTitle;
 
     private enum Mode { None, NewArea, EditArea, NewUnit, EditUnit }
 
@@ -197,7 +205,9 @@ else
     {
         get
         {
-            var types = StandardTypes.Concat(Kb.Index.EquipmentTypes()).ToList();
+            var types = Kb.Index.SupportsEquipmentTypes
+                ? Kb.Index.Types.Select(t => t.Name).ToList()
+                : StandardTypes.Concat(Kb.Index.EquipmentTypesInUse()).ToList();
             // A unit being edited keeps its type in the list even if it is unusual.
             if (!string.IsNullOrWhiteSpace(_unit.EquipmentType)) types.Add(_unit.EquipmentType);
             return types.Distinct(StringComparer.CurrentCultureIgnoreCase);
@@ -234,7 +244,9 @@ else
         Reset();
         _unit.Title = "";
         _unit.DisplayName = null;
-        _unit.EquipmentType = StandardTypes[0];
+        _typeFromRule = Kb.Index.SupportsEquipmentTypes;
+        _typedTitle = null;
+        _unit.EquipmentType = Kb.Index.SupportsEquipmentTypes ? AlarmIndex.OtherType : StandardTypes[0];
         _unit.AreaId = areaId ?? (Kb.Index.Areas.Count == 1 ? Kb.Index.Areas[0].Id : 0);
         _mode = Mode.NewUnit;
     }
@@ -242,6 +254,7 @@ else
     private void StartEditUnit(Equipment unit)
     {
         Reset();
+        _typeFromRule = false;
         _editingId = unit.Id;
         _editingTitle = unit.Title;
         _unit.Title = unit.Title;
@@ -249,6 +262,29 @@ else
         _unit.EquipmentType = AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType;
         _unit.AreaId = unit.AreaId;
         _mode = Mode.EditUnit;
+    }
+
+    /// <summary>While the type follows the rules, typing the designation picks it: T105 gives Härdugn when its rule is T.</summary>
+    private void OnTitleInput(ChangeEventArgs e)
+    {
+        _typedTitle = e.Value as string;
+        if (_typeFromRule) _unit.EquipmentType = Kb.Index.TypeForTitle(_typedTitle)?.Name ?? AlarmIndex.OtherType;
+        // The handler is passed through InputText, which re-renders only itself: show the new type and help line now.
+        StateHasChanged();
+    }
+
+    private void TypePickedByHand() => _typeFromRule = false;
+
+    /// <summary>Says why the type was picked, while it still follows the designation.</summary>
+    private string? TypeHelp
+    {
+        get
+        {
+            if (!_typeFromRule || _mode != Mode.NewUnit || string.IsNullOrWhiteSpace(_typedTitle ?? _unit.Title)) return null;
+            return Kb.Index.TypeForTitle(_typedTitle ?? _unit.Title) is { Prefix: { } prefix } type
+                ? $"Vald efter beteckningen ({prefix} = {type.Name}). Du kan ändra."
+                : $"Ingen bokstavsregel passar beteckningen, så typen blir {AlarmIndex.OtherType}. Du kan ändra.";
+        }
     }
 
     private void Close()

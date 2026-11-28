@@ -82,7 +82,23 @@ public record SyncSnapshot(
     List<Alarm> Alarms,
     List<Solution> Solutions,
     List<AlarmSolution>? AlarmSolutions = null,
-    List<AlarmCode>? AlarmCodes = null);
+    List<AlarmCode>? AlarmCodes = null,
+    List<EquipmentType>? EquipmentTypes = null);
+
+/// <summary>
+/// A unit type (Enhetstyper). Units carry its <see cref="Name"/>. <see cref="Prefix"/> picks the type for a new unit
+/// from its designation ("T" gives T101 the type); <see cref="PluralName"/> is "härdugnar" in "Alla härdugnar med samma
+/// kod". Övrigt is built in. Null in <see cref="SyncSnapshot.EquipmentTypes"/> from a server without the list.
+/// </summary>
+public record EquipmentType(int Id, string Name, string? PluralName, string? Prefix)
+{
+    public const string OtherName = "Övrigt";
+
+    public bool IsOther => string.Equals(Name.Trim(), OtherName, StringComparison.CurrentCultureIgnoreCase);
+}
+
+/// <summary>Create or change a unit type (admin only). Empty plural or prefix means none.</summary>
+public record SaveEquipmentTypeRequest(string Name, string? PluralName, string? Prefix);
 
 /// <summary>An alarm with its equipment and area resolved, ready to show.</summary>
 public record AlarmView(Alarm Alarm, Equipment Equipment, Area Area);

@@ -80,6 +80,11 @@ public sealed class AlarmIndex
 
         Areas = snapshot.Areas.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         Equipment = snapshot.Equipment.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        SupportsEquipmentTypes = snapshot.EquipmentTypes is not null;
+        Types = (snapshot.EquipmentTypes ?? [])
+            .OrderBy(t => t.IsOther ? 1 : 0)
+            .ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     public IReadOnlyList<Area> Areas { get; }
@@ -96,11 +101,41 @@ public sealed class AlarmIndex
     public int AlarmCountFor(int equipmentId) => _alarms.Values.Count(a => a.View.Equipment.Id == equipmentId);
 
     /// <summary>Every unit type in use, trimmed, each once, alphabetically.</summary>
-    public IReadOnlyList<string> EquipmentTypes()
+    public IReadOnlyList<string> EquipmentTypesInUse()
         => Equipment.Select(TypeOf).OfType<string>()
             .Distinct(StringComparer.CurrentCultureIgnoreCase)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+    /// <summary>
+    /// The unit types kept under Enhetstyper, alphabetically with Övrigt last. Empty from a server without the list
+    /// (see <see cref="SupportsEquipmentTypes"/>).
+    /// </summary>
+    public IReadOnlyList<EquipmentType> Types { get; }
+
+    /// <summary>True when the server sends the list of unit types with their prefix rules.</summary>
+    public bool SupportsEquipmentTypes { get; private init; }
+
+    /// <summary>The type a new unit with this designation gets from the prefix rules; null means Övrigt.</summary>
+    public EquipmentType? TypeForTitle(string? title) => EquipmentTypeRule.Resolve(title, Types);
+
+    /// <summary>How many units have the type. Övrigt counts units with no type, or one not in the list, too.</summary>
+    public int UnitCountForType(EquipmentType type)
+        => Equipment.Count(e => TypeOf(e) is { } name
+            ? string.Equals(name, type.Name.Trim(), StringComparison.CurrentCultureIgnoreCase)
+              || (type.IsOther && !Types.Any(t => string.Equals(t.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase)))
+            : type.IsOther);
+
+    /// <summary>
+    /// The plural for "Alla härdugnar med samma kod": the type's own (Flertal under Enhetstyper), else "enheter av typen
+    /// Pump"; "enheter" for a unit without a type.
+    /// </summary>
+    public string PluralOf(Equipment equipment)
+    {
+        if (TypeOf(equipment) is not { } name) return "enheter";
+        var type = Types.FirstOrDefault(t => string.Equals(t.Name.Trim(), name, StringComparison.CurrentCultureIgnoreCase));
+        return string.IsNullOrWhiteSpace(type?.PluralName) ? $"enheter av typen {name}" : type.PluralName.Trim();
+    }
 
     public AlarmDetails? GetDetails(int alarmId)
     {
@@ -175,7 +210,7 @@ public sealed class AlarmIndex
     }
 
     /// <summary>The type name units without a type are grouped under, and that gets no suggestions.</summary>
-    public const string OtherType = "Övrigt";
+    public const string OtherType = EquipmentType.OtherName;
 
     /// <summary>Every alarm a solution belongs to, ordered by unit (natural order: T2 before T10).</summary>
     public IReadOnlyList<AlarmView> AlarmsForSolution(int solutionId)

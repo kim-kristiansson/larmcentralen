@@ -131,3 +131,17 @@ public interface IContactService
     Task<WriteResult<ContactDto>> UpdateContactAsync(int id, SaveContactDto dto);
     Task<bool> DeleteContactAsync(int id);
 }
+
+/// <summary>Unit types (Enhetstyper) and the prefix rules that pick a new unit's type. Writes are admin only.</summary>
+public interface IEquipmentTypeService
+{
+    Task<List<EquipmentTypeDto>> GetAllAsync();
+    Task<EquipmentTypeDto?> GetByIdAsync(int id);
+    Task<WriteResult<EquipmentTypeDto>> CreateAsync(SaveEquipmentTypeDto dto);
+
+    /// <summary>A new name is given to the type's units in the same save.</summary>
+    Task<WriteResult<EquipmentTypeDto>> UpdateAsync(int id, SaveEquipmentTypeDto dto);
+
+    /// <summary>Moves the type's units to Övrigt; the value is how many. Övrigt itself can't be removed.</summary>
+    Task<WriteResult<int>> DeleteAsync(int id);
+}

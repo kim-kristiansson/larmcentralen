@@ -36,6 +36,7 @@ builder.Services.AddScoped<ITrashRepository, TrashRepository>();
 builder.Services.AddScoped<ISmsSettingsRepository, SmsSettingsRepository>();
 builder.Services.AddScoped<IContactRepository, ContactRepository>();
 builder.Services.AddScoped<IContactRoleRepository, ContactRoleRepository>();
+builder.Services.AddScoped<IEquipmentTypeRepository, EquipmentTypeRepository>();
 
 // Services
 builder.Services.AddScoped<IAreaService, AreaService>();
@@ -47,6 +48,7 @@ builder.Services.AddScoped<ISyncService, SyncService>();
 builder.Services.AddScoped<ITrashService, TrashService>();
 builder.Services.AddScoped<ISmsSettingsService, SmsSettingsService>();
 builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<IEquipmentTypeService, EquipmentTypeService>();
 // Erases what has been in the bin (Papperskorg) longer than 30 days.
 builder.Services.AddHostedService<TrashEraseService>();
 builder.Services.AddScoped<ISharePointSyncService, SharePointSyncService>();

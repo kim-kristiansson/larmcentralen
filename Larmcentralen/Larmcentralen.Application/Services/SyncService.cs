@@ -9,7 +9,8 @@ public class SyncService(
     IEquipmentRepository equipment,
     IAlarmRepository alarms,
     ISolutionRepository solutions,
-    IAlarmCodeRepository codes) : ISyncService
+    IAlarmCodeRepository codes,
+    IEquipmentTypeRepository types) : ISyncService
 {
     public async Task<SyncSnapshotDto> GetSnapshotAsync()
     {
@@ -20,6 +21,7 @@ public class SyncService(
         var solutionList = await solutions.GetAllAsync();
         var links = await solutions.GetAllLinksAsync();
         var codeList = await codes.GetAllAsync();
+        var typeList = await types.GetAllAsync();
 
         // Older clients only know Solution.AlarmId: give them the lowest linked alarm.
         var firstAlarm = links.GroupBy(l => l.SolutionId).ToDictionary(g => g.Key, g => g.Min(l => l.AlarmId));
@@ -35,6 +37,7 @@ public class SyncService(
                 s.Id, s.Title, s.Content, s.SortOrder, s.EstimatedTime,
                 firstAlarm.GetValueOrDefault(s.Id), s.CreatedAt, s.UpdatedAt)).ToList(),
             links.Select(l => new SyncAlarmSolutionDto(l.AlarmId, l.SolutionId)).ToList(),
-            codeList.Select(c => new SyncAlarmCodeDto(c.Id, c.Code, c.Description)).ToList());
+            codeList.Select(c => new SyncAlarmCodeDto(c.Id, c.Code, c.Description)).ToList(),
+            EquipmentTypeService.Order(typeList).Select(t => new SyncEquipmentTypeDto(t.Id, t.Name, t.PluralName, t.Prefix)).ToList());
     }
 }

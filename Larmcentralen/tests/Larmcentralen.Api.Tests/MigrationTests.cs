@@ -123,6 +123,38 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task The_upgrade_lists_every_unit_type_with_the_plant_rules_and_gives_untyped_units_Övrigt()
+    {
+        await SeedOldDatabaseAsync();
+        await using (var db = CreateContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO Equipment (Id, Title, AreaId, CreatedAt, EquipmentType) VALUES
+                    (14, 'T105', 1, '2026-01-01 00:00:00', ' härdugn '),
+                    (15, 'P1', 1, '2026-01-01 00:00:00', 'Pump'),
+                    (16, 'P2', 1, '2026-01-01 00:00:00', 'PUMP');
+                """, Ct);
+            await SqliteSetup.MigrateAsync(db, Ct);
+        }
+
+        await using var connection = new SqliteConnection($"Data Source={DbPath}");
+        await connection.OpenAsync(Ct);
+        var types = await QueryAsync(connection, "SELECT Name, PluralName, Prefix FROM EquipmentTypes ORDER BY Id",
+            r => (Name: r.GetString(0), Plural: r.IsDBNull(1) ? null : r.GetString(1), Prefix: r.IsDBNull(2) ? null : r.GetString(2)));
+        Assert.Equal(
+            [
+                ("Härdugn", "härdugnar", "T"), ("Anlöpningsugn", "anlöpningsugnar", "A"), ("Tvätt", "tvättar", "W"),
+                ("Övrigt", null, null), ("PUMP", null, null)
+            ],
+            types.Select(t => (t.Name, t.Plural, t.Prefix)));
+
+        var units = await QueryAsync(connection, "SELECT Id, EquipmentType FROM Equipment ORDER BY Id", r => (r.GetInt32(0), r.GetString(1)));
+        Assert.Equal(
+            [(10, "Härdugn"), (11, "Härdugn"), (12, "Övrigt"), (13, "Övrigt"), (14, "Härdugn"), (15, "PUMP"), (16, "PUMP")],
+            units);
+    }
+
+    [Fact]
     public async Task No_backup_for_a_new_database_or_one_already_up_to_date()
     {
         await using var db = CreateContext();
