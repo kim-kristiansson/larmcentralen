@@ -1,11 +1,507 @@
 @page "/statistik"
+@inherits KnowledgeBaseComponent
+@inject NavigationManager Nav
 
 <PageTitle>Statistik · Larmcentralen</PageTitle>
 
 <h1 class="page-title">Statistik</h1>
+<p class="muted lead">
+    Larm som har kommit in från larmsystemet de senaste @StatisticsFormat.PeriodName(_days)@if (_stats is { } shown)
+    {
+        <text> (@StatisticsFormat.Range(shown.From, shown.To)). Uppdaterad @shown.To.ToLocalTime().ToString("HH:mm", Format.Swedish).</text>
+    }
+    else
+    {
+        <text>.</text>
+    }
+</p>
 
-<div class="empty-state">
-    <h2>Statistik kommer snart</h2>
-    <p>Här ska det synas hur ofta larmen kommer: per larm, enhet och avdelning, vecka för vecka.</p>
-    <p>Larmen som kommer in sparas redan i ett år, så statistiken har historik när den kommer.</p>
+<div class="stat-filters">
+    <div class="period">
+        <span class="filter-label" id="period-label">Period</span>
+        <div class="seg" role="group" aria-labelledby="period-label">
+            @foreach (var (days, label) in StatisticsFormat.Periods)
+            {
+                <button type="button" aria-pressed="@(days == _days ? "true" : "false")" @onclick="() => SetDaysAsync(days)">@label</button>
+            }
+        </div>
+    </div>
+    <label>
+        <span class="filter-label">Avdelning</span>
+        <select value="@_areaId" @onchange="OnAreaChanged">
+            <option value="">Alla</option>
+            @foreach (var area in Kb.Index.Areas)
+            {
+                <option value="@area.Id">@area.Name</option>
+            }
+        </select>
+    </label>
+    @if (Kb.Index.SupportsEquipmentTypes)
+    {
+        <label>
+            <span class="filter-label">Enhetstyp</span>
+            <select value="@_typeId" @onchange="OnTypeChanged">
+                <option value="">Alla</option>
+                @foreach (var type in Kb.Index.Types)
+                {
+                    <option value="@type.Id">@type.Name</option>
+                }
+            </select>
+        </label>
+    }
 </div>
+
+@if (_stats is null)
+{
+    @if (_loading)
+    {
+        <div class="loading" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Hämtar statistiken …</span>
+        </div>
+    }
+    else
+    {
+        <div class="empty-state" role="status">
+            <h2>Statistiken behöver kontakt med servern</h2>
+            <p>@_problem</p>
+            <button type="button" class="btn btn-small" @onclick="FetchAsync">Försök igen</button>
+        </div>
+    }
+}
+else
+{
+    var s = _stats;
+    <div class="blocks" aria-busy="@(_loading ? "true" : "false")">
+        @if (_problem is not null)
+        {
+            <p class="notice" role="status">Statistiken kunde inte uppdateras: @_problem</p>
+        }
+
+        <section class="panel" aria-labelledby="kpi-title">
+            <h2 id="kpi-title">Nyckeltal</h2>
+            <p class="panel-why">
+                Läget för perioden@(s.HasPrevious ? ", jämfört med perioden innan" : "").
+            </p>
+            <div class="kpis">
+                <div class="kpi">
+                    <div class="kpi-label">Larm in</div>
+                    <div class="kpi-value">@s.Current.Total</div>
+                    <div class="kpi-delta">
+                        @if (s.Previous is { } p1)
+                        {
+                            @ChangeFor(s.Current.Total, p1.Total) <text> mot förra @StatisticsFormat.PeriodName(s.Days)</text>
+                        }
+                        else
+                        {
+                            <text>Ingen jämförelse</text>
+                        }
+                    </div>
+                </div>
+                <div class="kpi">
+                    <div class="kpi-label">Per dygn</div>
+                    <div class="kpi-value">@StatisticsFormat.PerDay(s.Current.Total, s.Days)</div>
+                    <div class="kpi-delta">
+                        @if (s.Previous is { } p2)
+                        {
+                            <text>förra perioden @StatisticsFormat.PerDay(p2.Total, s.Days)</text>
+                        }
+                        else
+                        {
+                            <text>i snitt över perioden</text>
+                        }
+                    </div>
+                </div>
+                <div class="kpi">
+                    <div class="kpi-label">Höga och kritiska</div>
+                    <div class="kpi-value">@s.Current.HighOrCritical</div>
+                    <div class="kpi-delta">
+                        @if (s.Previous is { } p3)
+                        {
+                            @ChangeFor(s.Current.HighOrCritical, p3.HighOrCritical)<text> · </text>
+                        }
+                        @StatisticsFormat.Share(s.Current.HighOrCritical, s.Current.Total) av alla
+                    </div>
+                </div>
+                <div class="kpi">
+                    <div class="kpi-label">Kom in med åtgärd</div>
+                    <div class="kpi-value">@StatisticsFormat.Share(s.Current.WithSolution, s.Current.Total)</div>
+                    <div class="kpi-delta">@Format.Count(s.Current.Total - s.Current.WithSolution, "larm", "larm") saknade åtgärd</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="weeks-title">
+            <h2 id="weeks-title">Larm per vecka</h2>
+            <p class="panel-why">Visar om det blir fler eller färre larm över tid. Följer filtren för avdelning och enhetstyp.</p>
+            @{
+                var weekMax = Math.Max(1, s.Weeks.Max(w => w.Count));
+                var showCounts = s.Weeks.Count <= 16;
+                var labelEvery = s.Weeks.Count <= 16 ? 1 : 4;
+            }
+            <div class="bars @(showCounts ? "" : "dense")">
+                @foreach (var w in s.Weeks)
+                {
+                    var h = w.Count * 100.0 / weekMax;
+                    var text = $"Vecka {w.Week}: {Format.Count(w.Count, "larm", "larm")}{(w.InProgress ? " (pågår)" : "")}";
+                    <div class="b @(w.InProgress ? "cur" : "")" title="@text" role="img" aria-label="@text"
+                         style="--h:@Css(h)%">
+                        <em aria-hidden="true">@w.Count</em>
+                        <span style="height:@Css(h)%"></span>
+                    </div>
+                }
+            </div>
+            <div class="axis" aria-hidden="true">
+                @for (var i = 0; i < s.Weeks.Count; i++)
+                {
+                    var w = s.Weeks[i];
+                    <span>@((s.Weeks.Count - 1 - i) % labelEvery == 0 ? $"v{w.Week}" : "")</span>
+                }
+            </div>
+            <p class="foot">Senaste stapeln är veckan som pågår. Håll muspekaren över en stapel för att se antalet.</p>
+        </section>
+
+        @if (s.Current.Total == 0)
+        {
+            <div class="empty-state">
+                <h2>Inga larm har kommit in</h2>
+                <p>Inga larm de senaste @StatisticsFormat.PeriodName(s.Days)@(HasFilter ? " med de här filtren" : "").</p>
+            </div>
+        }
+        else
+        {
+            <section class="panel" aria-labelledby="top-title">
+                <h2 id="top-title">Vanligaste larmen</h2>
+                <p class="panel-why">
+                    De larm som kommer oftast@(s.HasPrevious ? ", med ändringen mot förra perioden" : "").
+                    Här lönar det sig mest att skriva bra åtgärder eller åtgärda grundorsaken.
+                </p>
+                @{ var topMax = Math.Max(1, s.TopAlarms.Max(r => r.Count)); }
+                <div class="table-wrap">
+                    <table class="rank">
+                        <thead>
+                            <tr>
+                                <th scope="col">Enhet · kod</th>
+                                <th scope="col">Larm</th>
+                                <th scope="col">Prioritet</th>
+                                <th scope="col" class="barcell"><span class="visually-hidden">Andel</span></th>
+                                <th scope="col" class="n">Antal</th>
+                                <th scope="col" class="trend">Ändring</th>
+                                <th scope="col">Åtgärder</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in s.TopAlarms)
+                            {
+                                <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
+                                    <td class="unit">@UnitCode(r)</td>
+                                    <td>
+                                        <a class="t" href="larm/@r.AlarmId">@r.Title</a>
+                                        <span class="sub">@(r.EquipmentType ?? r.AreaTitle)</span>
+                                    </td>
+                                    <td>@SeverityText(r.Severity)</td>
+                                    <td class="barcell"><div class="mini"><span style="width:@Css(r.Count * 100.0 / topMax)%"></span></div></td>
+                                    <td class="n">@r.Count</td>
+                                    <td class="trend">
+                                        @if (r.PreviousCount is { } prev)
+                                        {
+                                            var diff = r.Count - prev;
+                                            @if (diff > 0)
+                                            {
+                                                <span class="up" title="+@diff mot förra perioden">▲ @diff</span>
+                                            }
+                                            else if (diff < 0)
+                                            {
+                                                <span class="down" title="−@(-diff) mot förra perioden">▼ @(-diff)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="muted" title="Lika många som förra perioden">±0</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">–</span>
+                                        }
+                                    </td>
+                                    <td class="doc @(r.SolutionCount > 0 ? "ok" : "none")">
+                                        @(r.SolutionCount > 0 ? Format.Count(r.SolutionCount, "åtgärd", "åtgärder") : "Saknar åtgärd")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="foot">Ett larm är alltid enhet + kod: samma kod på två enheter räknas var för sig. Klicka på en rad för att öppna larmet.</p>
+            </section>
+
+            <section class="panel" aria-labelledby="units-title">
+                <h2 id="units-title">Enheter med flest larm</h2>
+                <p class="panel-why">Vilka maskiner som larmar mest, grupperat per enhetstyp så att lika maskiner jämförs med varandra.</p>
+                @{ var unitMax = Math.Max(1, s.UnitGroups.SelectMany(g => g.Units).Select(u => u.Count).DefaultIfEmpty(0).Max()); }
+                <div class="hbars">
+                    @foreach (var g in s.UnitGroups)
+                    {
+                        <div class="group-h">@g.Label</div>
+                        @foreach (var u in g.Units)
+                        {
+                            <div class="lbl" title="@u.Title">@u.Title</div>
+                            <div class="track" title="@u.Title: @Format.Count(u.Count, "larm", "larm")"><span style="width:@Css(u.Count * 100.0 / unitMax)%"></span></div>
+                            <div class="val">@u.Count</div>
+                        }
+                    }
+                </div>
+            </section>
+
+            <section class="panel" aria-labelledby="heat-title">
+                <h2 id="heat-title">Tid på dygnet</h2>
+                <p class="panel-why">När larmen kommer, per veckodag och timme (svensk tid). Visar om larmen hänger ihop med uppstart eller helger.</p>
+                @{ var heatMax = Math.Max(1, s.Heatmap.DefaultIfEmpty(0).Max()); }
+                <div class="heat-wrap">
+                    <div class="heat">
+                        <div></div>
+                        @for (var hour = 0; hour < 24; hour++)
+                        {
+                            <div class="hl" aria-hidden="true">@(hour % 3 == 0 ? hour.ToString("00") : "")</div>
+                        }
+                        @for (var day = 0; day < 7; day++)
+                        {
+                            <div class="rl">@StatisticsFormat.Weekdays[day]</div>
+                            @for (var hour = 0; hour < 24; hour++)
+                            {
+                                var count = s.Heatmap.ElementAtOrDefault(day * 24 + hour);
+                                var text = $"{StatisticsFormat.Weekdays[day]} kl {hour:00}–{(hour + 1) % 24:00}: {Format.Count(count, "larm", "larm")}";
+                                <div class="c" style="--v:@Css(count / (double)heatMax)" title="@text" role="img" aria-label="@text"></div>
+                            }
+                        }
+                    </div>
+                </div>
+                <div class="heat-scale" aria-hidden="true">Färre <i></i> Fler</div>
+            </section>
+
+            <section class="panel" aria-labelledby="missing-title">
+                <h2 id="missing-title">Larm som saknar åtgärd</h2>
+                <p class="panel-why">Larm som faktiskt kom in men inte har någon åtgärd att visa operatören. Underhållets att göra-lista.</p>
+                @if (s.MissingSolution.Count == 0)
+                {
+                    <p class="all-good">Alla larm som kom in har minst en åtgärd.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="rank">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Enhet · kod</th>
+                                    <th scope="col">Larm</th>
+                                    <th scope="col">Prioritet</th>
+                                    <th scope="col" class="n">Antal</th>
+                                    @if (CanEdit)
+                                    {
+                                        <th scope="col"><span class="visually-hidden">Åtgärd</span></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in s.MissingSolution)
+                                {
+                                    <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
+                                        <td class="unit">@UnitCode(r)</td>
+                                        <td><a class="t" href="larm/@r.AlarmId">@r.Title</a></td>
+                                        <td>@SeverityText(r.Severity)</td>
+                                        <td class="n">@r.Count</td>
+                                        @if (CanEdit)
+                                        {
+                                            <td class="write"><a href="larm/@r.AlarmId/losning/ny" @onclick:stopPropagation="true">Skriv åtgärd</a></td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @{ var missingEvents = s.Current.Total - s.Current.WithSolution; }
+                <p class="foot">
+                    @missingEvents av @Format.Count(s.Current.Total, "larm", "larm") (@StatisticsFormat.Share(missingEvents, s.Current.Total)) kom in utan någon åtgärd.
+                    @if (s.MissingSolutionAlarmCount > s.MissingSolution.Count)
+                    {
+                        <text>Visar de @s.MissingSolution.Count vanligaste av @s.MissingSolutionAlarmCount larm. </text>
+                    }
+                    Listan är sorterad på antal, så det som drabbar operatörerna mest kommer först.
+                </p>
+            </section>
+
+            <section class="panel" aria-labelledby="new-title">
+                <h2 id="new-title">Nya och ökande larm</h2>
+                <p class="panel-why">Larm som inte kom alls förra perioden, eller som har ökat mycket. Tidig varning för något som håller på att gå sönder.</p>
+                @if (!s.HasPrevious)
+                {
+                    <p class="all-good">
+                        @if (s.Days >= 365)
+                        {
+                            <text>Larmen sparas ett år, så 12 månader kan inte jämföras med året innan.</text>
+                        }
+                        else
+                        {
+                            <text>Jämförelsen behöver larm från hela förra perioden.</text>
+                            @if (s.DataSince is { } since)
+                            {
+                                <text> Servern har sparat larm sedan @StatisticsFormat.Day(since).</text>
+                            }
+                        }
+                    </p>
+                }
+                else if (s.NewAndRising.Count == 0)
+                {
+                    <p class="all-good">Inga nya eller ökande larm jämfört med förra perioden.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="rank">
+                            <thead class="visually-hidden">
+                                <tr><th scope="col">Enhet · kod</th><th scope="col">Larm</th><th scope="col">Ändring</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in s.NewAndRising)
+                                {
+                                    var isNew = r.Trend == StatisticsAlarm.TrendNew;
+                                    <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
+                                        <td class="unit">@UnitCode(r)</td>
+                                        <td>
+                                            <a class="t" href="larm/@r.AlarmId">@r.Title</a>
+                                            <span class="sub">
+                                                @(isNew
+                                                    ? $"{Format.Count(r.Count, "larm", "larm")} sedan {StatisticsFormat.Day(r.FirstAt)}"
+                                                    : $"{Format.Count(r.Count, "larm", "larm")}, förra perioden {r.PreviousCount}")
+                                            </span>
+                                        </td>
+                                        <td class="trend-label">
+                                            @if (isNew)
+                                            {
+                                                <span class="is-new">● Ny</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="up">▲ Ökar</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="foot">Ny: kom inte alls förra perioden. Ökar: minst 5 fler och minst 50 % fler än förra perioden.</p>
+                }
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private int _days = StatisticsFormat.DefaultDays;
+    private int? _areaId;
+    private int? _typeId;
+
+    private StatisticsReport? _stats;
+    private bool _loading;
+    private string? _problem;
+    private CancellationTokenSource? _cts;
+
+    private bool HasFilter => _areaId is not null || _typeId is not null;
+
+    protected override async Task OnInitializedAsync() => await FetchAsync();
+
+    /// <summary>Called when a sync finishes or the connection changes: try again once the server is back.</summary>
+    protected override void Load()
+    {
+        if (_stats is null && _problem is not null && !_loading && IsOnline) _ = InvokeAsync(FetchAsync);
+    }
+
+    private async Task FetchAsync()
+    {
+        _cts?.Cancel();
+        var cts = _cts = new CancellationTokenSource();
+        _loading = true;
+        StateHasChanged();
+        try
+        {
+            var stats = await Kb.CallApiAsync((api, ct) => api.GetStatisticsAsync(_days, _areaId, _typeId, ct), cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _stats = stats;
+            _problem = null;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (OfflineException)
+        {
+            _problem = "Servern går inte att nå just nu. Statistiken räknas på servern, som sparar larmen i ett år.";
+        }
+        catch (Larmcentralen.Client.Core.Api.ApiException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            _problem = "Servern har ingen statistik än. Den behöver uppdateras.";
+        }
+        catch (Exception ex)
+        {
+            _problem = ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } detail } ? detail : "Något gick fel när statistiken hämtades.";
+        }
+        finally
+        {
+            if (ReferenceEquals(cts, _cts))
+            {
+                _loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private Task SetDaysAsync(int days)
+    {
+        if (days == _days) return Task.CompletedTask;
+        _days = days;
+        return FetchAsync();
+    }
+
+    private Task OnAreaChanged(ChangeEventArgs e)
+    {
+        _areaId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        return FetchAsync();
+    }
+
+    private Task OnTypeChanged(ChangeEventArgs e)
+    {
+        _typeId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        return FetchAsync();
+    }
+
+    private void Open(int alarmId) => Nav.NavigateTo($"larm/{alarmId}");
+
+    /// <summary>"▲ 18 %" (more alarms: worse) or "▼ 9 %"; "förra perioden 0" when there were none to compare with.</summary>
+    private static RenderFragment ChangeFor(int current, int previous) => StatisticsFormat.PercentChange(current, previous) switch
+    {
+        null => @<span>förra perioden 0</span>,
+        > 0 and var pct => @<span class="up">▲ @pct %</span>,
+        < 0 and var pct => @<span class="down">▼ @(-pct) %</span>,
+        _ => @<span>±0 %</span>,
+    };
+
+    /// <summary>The unit and the code: what an alarm is.</summary>
+    private static RenderFragment UnitCode(StatisticsAlarm r) =>
+        @<span class="unit-code"><b>@r.EquipmentTitle</b>@if (r.AlarmCode is { } alarmCode) {<code>@alarmCode</code>}</span>;
+
+    /// <summary>Severity as coloured text with its shape, quieter than the badge for tables.</summary>
+    private static RenderFragment SeverityText(string severity) =>
+        @<span class="sv sv-@SeverityBadge.KeyFor(severity)"><span aria-hidden="true">@SeverityBadge.ShapeFor(severity)</span>@severity</span>;
+
+    /// <summary>A number for CSS, always with a decimal point.</summary>
+    private static string Css(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    public override void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        base.Dispose();
+    }
+}

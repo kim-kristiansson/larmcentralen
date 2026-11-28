@@ -237,6 +237,16 @@ public class LarmApiClient(HttpClient http)
         => await http.GetFromJsonAsync<AlarmEventPage>(after is null ? "api/alarm-events" : $"api/alarm-events?after={after}", ct)
            ?? throw new InvalidOperationException("The API returned an empty answer for api/alarm-events.");
 
+    /// <summary>Statistik for the last <paramref name="days"/> days, optionally for one avdelning and one unit type.</summary>
+    public async Task<StatisticsReport> GetStatisticsAsync(int days, int? areaId, int? equipmentTypeId, CancellationToken ct = default)
+    {
+        var url = $"api/statistics?days={days}";
+        if (areaId is { } area) url += $"&areaId={area}";
+        if (equipmentTypeId is { } type) url += $"&equipmentTypeId={type}";
+        return await http.GetFromJsonAsync<StatisticsReport>(url, ct)
+               ?? throw new InvalidOperationException("The API returned empty statistics.");
+    }
+
     /// <summary>The latest <paramref name="count"/> alarms that came in by SMS (at most 100), newest first.</summary>
     public async Task<AlarmEventPage> GetLatestAlarmEventsAsync(int count, CancellationToken ct = default)
         => await http.GetFromJsonAsync<AlarmEventPage>($"api/alarm-events?latest={count}", ct)

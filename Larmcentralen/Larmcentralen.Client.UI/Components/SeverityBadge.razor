@@ -16,7 +16,10 @@
         _ => "medium"
     };
 
-    private string Shape => Value switch
+    private string Shape => ShapeFor(Value);
+
+    /// <summary>The shape that goes with a severity (● ▲ ◆ ■), so it reads without colour too.</summary>
+    public static string ShapeFor(string? value) => value switch
     {
         Severity.Low => "●",
         Severity.High => "◆",

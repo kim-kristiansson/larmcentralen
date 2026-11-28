@@ -185,3 +185,42 @@ public record AlarmEvent(int Id, int AlarmId, DateTime ReceivedAt, string Severi
 /// latest, newest first.
 /// </summary>
 public record AlarmEventPage(List<AlarmEvent> Events, int LatestId);
+
+/// <summary>
+/// Statistik for one period (GET /api/statistics), counted on the server from the alarm events it keeps a year: the
+/// app keeps only the latest ones. Rows are per alarm (unit + code). Times are UTC; weeks, weekdays and hours are
+/// Swedish time. See the API's StatisticsDto for each field.
+/// </summary>
+public record StatisticsReport(
+    int Days,
+    DateTime From,
+    DateTime To,
+    bool HasPrevious,
+    DateTime? DataSince,
+    StatisticsTotals Current,
+    StatisticsTotals? Previous,
+    List<StatisticsWeek> Weeks,
+    List<int> Heatmap,
+    List<StatisticsAlarm> TopAlarms,
+    List<StatisticsUnitGroup> UnitGroups,
+    List<StatisticsAlarm> MissingSolution,
+    int MissingSolutionAlarmCount,
+    List<StatisticsAlarm> NewAndRising);
+
+/// <summary>Alarm events in a period; of them Hög or Kritisk when they came in, and those whose alarm has an åtgärd.</summary>
+public record StatisticsTotals(int Total, int HighOrCritical, int WithSolution);
+
+public record StatisticsWeek(int Year, int Week, DateTime Start, int Count, bool InProgress);
+
+/// <summary>One alarm and how often it came in. <see cref="Trend"/>: "new", "rising" or null.</summary>
+public record StatisticsAlarm(int AlarmId, string EquipmentTitle, string? AlarmCode, string Title, string Severity,
+    string? EquipmentType, string AreaTitle, int Count, int? PreviousCount, int SolutionCount, DateTime FirstAt, DateTime LastAt,
+    string? Trend)
+{
+    public const string TrendNew = "new";
+    public const string TrendRising = "rising";
+}
+
+public record StatisticsUnitGroup(string EquipmentType, string Label, int Total, List<StatisticsUnit> Units);
+
+public record StatisticsUnit(int EquipmentId, string Title, int Count);

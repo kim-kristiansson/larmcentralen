@@ -1,0 +1,148 @@
+/* Statistik: plain HTML and CSS charts. Bars and heat use the one steel blue (--bar); more alarms reads as worse
+   (--sev-high), fewer as better (--success). */
+.lead { margin: 0 0 var(--space-4); }
+
+/* Filters: period as a segmented group, then avdelning and enhetstyp. */
+.stat-filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-5); }
+.period { display: flex; flex-direction: column; gap: var(--space-1); }
+.filter-label { font-size: var(--text-sm); font-weight: 600; }
+.stat-filters label { display: flex; flex-direction: column; gap: var(--space-1); }
+.stat-filters select {
+  font: inherit; min-height: var(--control-h-sm); min-width: 11rem; padding: 0 12px; color: var(--ink);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
+}
+.stat-filters select:has(option:checked:not([value=""])) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface-2); font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.seg button {
+  font: inherit; font-weight: 600; min-height: var(--control-h-sm); padding: 0 16px; border: 0; border-right: 1px solid var(--border);
+  background: none; color: var(--ink-soft); cursor: pointer; white-space: nowrap;
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover:not([aria-pressed="true"]) { background: var(--surface-hover); color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
+
+/* Loading */
+.loading { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-6); justify-content: center; color: var(--ink-soft); font-size: var(--text-lg); }
+.spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--surface-2); border-top-color: var(--bar); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.blocks[aria-busy="true"] { opacity: 0.55; transition: opacity 0.2s; }
+
+/* Blocks */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); padding: var(--space-5); margin-bottom: var(--space-4); }
+.panel h2 { font-size: var(--text-lg); margin: 0 0 var(--space-1); text-transform: lowercase; }
+.panel-why { margin: 0 0 var(--space-4); color: var(--muted); font-size: var(--text-sm); }
+.foot { font-size: var(--text-sm); color: var(--muted); margin: var(--space-3) 0 0; }
+.all-good { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-2); border-radius: var(--radius); color: var(--ink-soft); }
+.up { color: var(--sev-high); font-weight: 700; }
+.down { color: var(--success); font-weight: 700; }
+
+/* Nyckeltal */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.kpi { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); background: var(--surface); }
+.kpi-label { font-size: var(--text-sm); color: var(--ink-soft); font-weight: 600; }
+.kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi-delta { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Larm per vecka */
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 180px; padding-top: 22px; border-bottom: 1px solid var(--border-strong); }
+.bars .b { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; }
+.bars .b span { display: block; background: var(--bar); border-radius: 4px 4px 0 0; min-height: 2px; }
+.bars .b.cur span { background: color-mix(in srgb, var(--bar) 30%, var(--surface)); outline: 1px dashed var(--bar); outline-offset: -1px; }
+.bars .b:hover span { filter: brightness(1.15); }
+.bars .b em {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--h) + 4px); font-style: normal;
+  font-size: var(--text-xs); color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+}
+/* Many weeks: the count only on hover, or the numbers would run into each other. */
+.bars.dense .b em { display: none; padding: 0 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--ink); z-index: 1; }
+.bars.dense .b:hover em { display: block; }
+.axis { display: flex; gap: 2px; font-size: var(--text-xs); color: var(--muted); margin-top: 4px; }
+.axis span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+
+/* Ranked tables */
+.table-wrap { overflow-x: auto; }
+table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rank th { font-size: var(--text-xs); color: var(--muted); font-weight: 600; text-align: left; padding: 0 8px 6px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+.rank td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.rank .link-row { cursor: pointer; }
+.rank .link-row:hover td { background: var(--surface-hover); }
+.rank .n { text-align: right; font-weight: 700; width: 3.5rem; }
+.rank th.n, .rank th.trend { text-align: right; }
+.unit-code { white-space: nowrap; }
+.unit-code b { font-weight: 600; }
+.unit-code code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-soft); margin-left: 6px; }
+.rank a.t { font-weight: 600; color: var(--ink); text-decoration: none; }
+.rank a.t:hover, .rank .link-row:hover a.t { text-decoration: underline; }
+.rank .sub { display: block; font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
+.rank .barcell { width: 16%; }
+.mini { height: 10px; background: var(--surface-2); border-radius: var(--radius-pill); overflow: hidden; }
+.mini span { display: block; height: 100%; background: var(--bar); border-radius: var(--radius-pill); }
+.rank .trend { font-size: var(--text-sm); white-space: nowrap; text-align: right; width: 5rem; }
+.rank .doc { font-size: var(--text-sm); white-space: nowrap; }
+.rank .doc.none { color: var(--error); font-weight: 700; }
+.rank .doc.ok { color: var(--ink-soft); }
+.rank .write { text-align: right; white-space: nowrap; }
+.rank .write a { display: inline-flex; align-items: center; min-height: var(--control-h-sm); font-weight: 600; }
+.rank .trend-label { text-align: right; white-space: nowrap; font-weight: 700; }
+.is-new { color: var(--ink); }
+.sv { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: var(--text-sm); white-space: nowrap; }
+.sv-low { color: var(--sev-low); }
+.sv-medium { color: var(--sev-medium); }
+.sv-high { color: var(--sev-high); }
+.sv-critical { color: var(--error); }
+
+/* Enheter med flest larm */
+.hbars { display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr 3rem; gap: 6px 10px; align-items: center; font-variant-numeric: tabular-nums; }
+.hbars .lbl { font-weight: 600; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbars .track { height: 18px; background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; }
+.hbars .track span { display: block; height: 100%; background: var(--bar); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.hbars .val { text-align: right; font-weight: 700; }
+.group-h { grid-column: 1 / -1; font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 8px; }
+.group-h:first-child { margin-top: 0; }
+
+/* Tid på dygnet */
+.heat { display: grid; grid-template-columns: 3rem repeat(24, minmax(0, 1fr)); gap: 2px; font-size: var(--text-xs); color: var(--muted); }
+.heat .c { aspect-ratio: 1 / 1; border-radius: 3px; background: color-mix(in oklab, var(--bar) calc(var(--v) * 100%), var(--surface-2)); }
+.heat .rl { display: flex; align-items: center; font-weight: 600; color: var(--ink-soft); }
+.heat .hl { text-align: center; }
+.heat-scale { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--muted); margin-top: 8px; }
+.heat-scale i { display: inline-block; width: 120px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, var(--surface-2), var(--bar)); }
+
+@media (max-width: 720px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rank .barcell { display: none; }
+  .heat { grid-template-columns: 2.2rem repeat(24, minmax(0, 1fr)); gap: 1px; }
+  .heat .hl { font-size: 0.7rem; }
+  .panel { padding: var(--space-4); }
+}
+
+@media (max-width: 480px) {
+  .period, .seg { width: 100%; }
+  .seg button { flex: 1; padding: 0 4px; font-size: var(--text-sm); }
+  .stat-filters label { flex: 1 1 100%; }
+  .stat-filters select { width: 100%; min-width: 0; }
+  .kpi-value { font-size: 1.6rem; }
+  .rank .trend { width: auto; }
+}
+
+@media (forced-colors: active) {
+  .bars .b span, .mini span, .hbars .track span { background: CanvasText; forced-color-adjust: none; }
+  .seg button[aria-pressed="true"] { outline: 2px solid CanvasText; }
+}
+
+/* Phones: each table row becomes a small block. Unit and code first, the alarm on its own line, the numbers under it. */
+@media (max-width: 640px) {
+  .rank thead { display: none; }
+  .rank tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .rank td { padding: 0; border: 0; width: auto; text-align: left; }
+  .rank td:nth-child(2) { flex-basis: 100%; }
+  .rank .n { width: auto; white-space: nowrap; }
+  .rank .n::after { content: " larm"; font-weight: 400; color: var(--ink-soft); }
+  /* Room for every other week label only, and counts on hover. */
+  .bars .b em { display: none; padding: 0 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--ink); z-index: 1; }
+  .bars .b:hover em { display: block; }
+  .axis span:nth-last-child(2n) { visibility: hidden; }
+  .rank .write, .rank .trend-label { margin-left: auto; }
+  .rank .link-row:hover td { background: none; }
+}
