@@ -33,3 +33,19 @@
 .same-code-none { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
 .same-code-solution { margin-top: var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-3); }
 .same-code-solution > summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); cursor: pointer; font-weight: 600; }
+
+/* Kvitteringslarm: what to do first, before any åtgärder. */
+.ack-card {
+  display: flex; gap: var(--space-4); align-items: flex-start; margin-top: var(--space-5); padding: var(--space-5);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.ack-mark {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--action); color: var(--on-action); font-size: var(--text-xl); font-weight: 700;
+}
+.ack-card h2 { font-size: var(--text-xl); margin: 0 0 var(--space-1); }
+.ack-card p { margin: 0; font-size: var(--text-lg); }
+.ack-then { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.ack-then-title { font-size: var(--text-lg); margin: 0; }
+.ack-then p { margin: var(--space-1) 0 0; color: var(--ink-soft); }
+.ack-then + .solutions .section-head { margin-top: var(--space-3); }

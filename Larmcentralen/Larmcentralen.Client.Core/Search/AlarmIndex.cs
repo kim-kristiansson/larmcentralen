@@ -145,6 +145,10 @@ public sealed class AlarmIndex
         return new AlarmDetails(view.Alarm, view.Equipment, view.Area, solutions);
     }
 
+    /// <summary>Kvitteringslarm or not, and how many åtgärder: what the search list shows under "Gör så här".</summary>
+    public AlarmGuidance GuidanceFor(Alarm alarm)
+        => new(alarm.IsAcknowledgeOnly, _solutionsByAlarm[alarm.Id].Count());
+
     public Solution? GetSolution(int solutionId)
         => _solutions.GetValueOrDefault(solutionId);
 

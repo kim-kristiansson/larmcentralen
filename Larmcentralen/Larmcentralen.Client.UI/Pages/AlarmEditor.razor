@@ -77,6 +77,16 @@ else
             <InputTextArea @bind-Value="_form.Description" rows="4" placeholder="Vad larmet betyder, kort" />
         </label>
 
+        @* An on/off switch: a checkbox with role="switch", so screen readers say "på" or "av". *@
+        <div class="switch-field">
+            <label class="switch">
+                <InputCheckbox @bind-Value="_form.IsAcknowledgeOnly" role="switch" aria-describedby="ack-help" />
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Kvitteringslarm</span>
+            </label>
+            <span id="ack-help" class="field-help">Operatören kvitterar först på panelen. Åtgärder visas ändå om de finns.</span>
+        </div>
+
         @if (_error is not null)
         {
             <p class="error" role="alert">@_error</p>
@@ -130,6 +140,7 @@ else
         _form.Severity = details.Alarm.Severity;
         _form.Description = details.Alarm.Description;
         _form.EquipmentId = details.Alarm.EquipmentId;
+        _form.IsAcknowledgeOnly = details.Alarm.IsAcknowledgeOnly;
     }
 
     private void PickCode(AlarmCode? code)
@@ -170,7 +181,8 @@ else
             _form.Severity,
             string.IsNullOrWhiteSpace(_form.Description) ? null : _form.Description.Trim(),
             _form.EquipmentId,
-            Kb.Index.SupportsAlarmCodes ? _form.AlarmCodeId : null);
+            Kb.Index.SupportsAlarmCodes ? _form.AlarmCodeId : null,
+            _form.IsAcknowledgeOnly);
         try
         {
             var id = IsNew
@@ -203,6 +215,9 @@ else
         public string Severity { get; set; } = global::Larmcentralen.Client.Core.Models.Severity.Medium;
 
         public string? Description { get; set; }
+
+        /// <summary>Kvitteringslarm: acknowledged on the panel first.</summary>
+        public bool IsAcknowledgeOnly { get; set; }
 
         [Range(1, int.MaxValue, ErrorMessage = "Välj utrustning.")]
         public int EquipmentId { get; set; }

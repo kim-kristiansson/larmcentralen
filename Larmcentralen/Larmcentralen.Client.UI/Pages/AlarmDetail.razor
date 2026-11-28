@@ -59,6 +59,29 @@ else
             }
         </header>
 
+        @if (alarm.IsAcknowledgeOnly)
+        {
+            @* Kvitteringslarm: pressing Kvittera on the panel comes first; the åtgärder are for when that does not help. *@
+            <section class="ack-card" aria-labelledby="ack-title">
+                <span class="ack-mark" aria-hidden="true">✓</span>
+                <div>
+                    <h2 id="ack-title">Kvitteringslarm: kvittera först</h2>
+                    <p>@(_details.Solutions.Count == 0
+                        ? "Tryck på Kvittera-knappen på panelen. Du behöver inte göra något mer."
+                        : "Tryck på Kvittera-knappen på panelen.")</p>
+                </div>
+            </section>
+            @if (_details.Solutions.Count > 0)
+            {
+                <div class="ack-then">
+                    <h2 class="ack-then-title">Kommer larmet tillbaka?</h2>
+                    <p>Går det inte att kvittera, eller kommer larmet direkt igen: följ åtgärderna.</p>
+                </div>
+            }
+        }
+
+        @if (!alarm.IsAcknowledgeOnly || _details.Solutions.Count > 0 || CanEdit)
+        {
         <section class="solutions">
             <div class="section-head">
                 <h2 class="section-title">Åtgärder</h2>
@@ -68,7 +91,7 @@ else
                 }
             </div>
 
-            @if (_details.Solutions.Count == 0)
+            @if (_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly)
             {
                 <div class="empty-state">
                     <p>Ingen åtgärd är skriven för det här larmet ännu.</p>
@@ -108,6 +131,7 @@ else
                 </section>
             }
         </section>
+        }
 
         @if (Kb.Index.SameCode(Id) is { Count: > 0 } related)
         {

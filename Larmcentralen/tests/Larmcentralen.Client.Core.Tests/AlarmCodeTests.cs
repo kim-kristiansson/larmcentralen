@@ -196,7 +196,7 @@ public sealed class AlarmCodeTests : IDisposable
         var store = new LocalStore(_dbPath);
         await store.InitializeAsync(Ct);
         await store.InitializeAsync(Ct); // Safe to run twice.
-        Assert.Equal("6", await store.GetSettingAsync("SchemaVersion", Ct));
+        Assert.Equal(LocalStore.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), await store.GetSettingAsync("SchemaVersion", Ct));
         Assert.Null(await store.GetSettingAsync("HasDefinitions", Ct));
 
         // Offline, before the next sync: alarms and their solutions are all there, the code list comes with the sync.

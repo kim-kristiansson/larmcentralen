@@ -38,6 +38,7 @@ public record Equipment(int Id, string Title, string? DisplayName, int AreaId, D
 /// <summary>
 /// An alarm on one unit, with its own text. <see cref="AlarmCode"/> is the code as text; <see cref="AlarmCodeId"/> points
 /// to the shared code row (null from older servers, or for rows without a code).
+/// <see cref="IsAcknowledgeOnly"/> marks a kvitteringslarm: acknowledge it on the panel first (false from older servers).
 /// </summary>
 public record Alarm(
     int Id,
@@ -48,7 +49,8 @@ public record Alarm(
     int EquipmentId,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    int? AlarmCodeId = null);
+    int? AlarmCodeId = null,
+    bool IsAcknowledgeOnly = false);
 
 /// <summary>A PLC alarm code, listed once however many units use it.</summary>
 public record AlarmCode(int Id, string Code, string? Description);
@@ -106,10 +108,35 @@ public record AlarmView(Alarm Alarm, Equipment Equipment, Area Area);
 /// <summary>An alarm with everything the detail page needs.</summary>
 public record AlarmDetails(Alarm Alarm, Equipment Equipment, Area Area, IReadOnlyList<Solution> Solutions);
 
+/// <summary>What the operator should do for an alarm, as the search list shows it.</summary>
+public enum GuidanceKind
+{
+    /// <summary>No åtgärd written yet, and not a kvitteringslarm.</summary>
+    None,
+    /// <summary>Follow the åtgärder.</summary>
+    Solutions,
+    /// <summary>Kvitteringslarm without åtgärder: acknowledge on the panel, nothing more.</summary>
+    Acknowledge,
+    /// <summary>Kvitteringslarm with åtgärder: acknowledge first, follow the åtgärder if that does not help.</summary>
+    AcknowledgeThenSolutions
+}
+
+/// <summary>Whether an alarm is a kvitteringslarm and how many åtgärder it has, and what that means for the operator.</summary>
+public readonly record struct AlarmGuidance(bool IsAcknowledgeOnly, int SolutionCount)
+{
+    public GuidanceKind Kind => (IsAcknowledgeOnly, SolutionCount > 0) switch
+    {
+        (true, true) => GuidanceKind.AcknowledgeThenSolutions,
+        (true, false) => GuidanceKind.Acknowledge,
+        (false, true) => GuidanceKind.Solutions,
+        _ => GuidanceKind.None
+    };
+}
+
 // Write contracts, matching the API's Create/Update DTOs.
 /// <summary>Create or change an alarm. The code as <see cref="AlarmCodeId"/> (picked from the list), or as text.</summary>
 public record SaveAlarmRequest(string Title, string? AlarmCode, string Severity, string? Description, int EquipmentId,
-    int? AlarmCodeId = null);
+    int? AlarmCodeId = null, bool? IsAcknowledgeOnly = null);
 
 /// <summary><see cref="AlarmId"/> is for servers that predate shared solutions; newer ones use <see cref="AlarmIds"/>.</summary>
 public record CreateSolutionRequest(string Title, string? Content, int SortOrder, string? EstimatedTime, int AlarmId, List<int>? AlarmIds = null);

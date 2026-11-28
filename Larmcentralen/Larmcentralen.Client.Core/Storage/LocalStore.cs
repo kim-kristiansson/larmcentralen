@@ -15,7 +15,9 @@ public class LocalStore(string databasePath)
     // 1: first version. 2: AlarmSolutions link table (shared solutions) and Equipment.EquipmentType.
     // 3: alarm definitions (an approach that was replaced). 4: AlarmCodes list and Alarms.AlarmCodeId.
     // 5: EquipmentTypes (unit types with their prefix rules). 6: AlarmEvents (the latest incoming alarms, for Aviseringar).
-    private const int SchemaVersion = 6;
+    // 7: Alarms.IsAcknowledgeOnly (kvitteringslarm).
+    /// <summary>The version this app writes. Files from older apps are upgraded in place.</summary>
+    public const int SchemaVersion = 7;
     private const string AlarmEventsFetchedAtSetting = "AlarmEventsFetchedAt";
     private const string HasAlarmLinksSetting = "HasAlarmLinks";
     private const string HasAlarmCodesSetting = "HasAlarmCodes";
@@ -49,7 +51,8 @@ public class LocalStore(string databasePath)
                 EquipmentType TEXT);
             CREATE TABLE IF NOT EXISTS Alarms (
                 Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, AlarmCode TEXT, Severity TEXT NOT NULL,
-                Description TEXT, EquipmentId INTEGER NOT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT);
+                Description TEXT, EquipmentId INTEGER NOT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT,
+                AlarmCodeId INTEGER, IsAcknowledgeOnly INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS Solutions (
                 Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, Content TEXT, SortOrder INTEGER NOT NULL,
                 EstimatedTime TEXT, AlarmId INTEGER NOT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT);
@@ -77,6 +80,8 @@ public class LocalStore(string databasePath)
         var alarmColumns = await QueryAsync(connection, tx, "SELECT name FROM pragma_table_info('Alarms')", r => r.GetString(0), ct);
         if (!alarmColumns.Contains("AlarmCodeId", StringComparer.OrdinalIgnoreCase))
             await ExecuteAsync(connection, tx, "ALTER TABLE Alarms ADD COLUMN AlarmCodeId INTEGER;", ct);
+        if (!alarmColumns.Contains("IsAcknowledgeOnly", StringComparer.OrdinalIgnoreCase))
+            await ExecuteAsync(connection, tx, "ALTER TABLE Alarms ADD COLUMN IsAcknowledgeOnly INTEGER NOT NULL DEFAULT 0;", ct);
 
         // Never lower the version: a newer app may have written this file.
         await SetSettingAsync(connection, tx, "SchemaVersion",
@@ -106,12 +111,12 @@ public class LocalStore(string databasePath)
         foreach (var a in snapshot.Alarms)
             await ExecuteAsync(connection, tx,
                 """
-                INSERT INTO Alarms (Id, Title, AlarmCode, Severity, Description, EquipmentId, CreatedAt, UpdatedAt, AlarmCodeId)
-                VALUES ($id, $title, $code, $severity, $description, $equipment, $created, $updated, $codeId)
+                INSERT INTO Alarms (Id, Title, AlarmCode, Severity, Description, EquipmentId, CreatedAt, UpdatedAt, AlarmCodeId, IsAcknowledgeOnly)
+                VALUES ($id, $title, $code, $severity, $description, $equipment, $created, $updated, $codeId, $ackOnly)
                 """, ct,
                 ("$id", a.Id), ("$title", a.Title), ("$code", a.AlarmCode), ("$severity", a.Severity),
                 ("$description", a.Description), ("$equipment", a.EquipmentId),
-                ("$created", ToText(a.CreatedAt)), ("$updated", ToText(a.UpdatedAt)), ("$codeId", a.AlarmCodeId));
+                ("$created", ToText(a.CreatedAt)), ("$updated", ToText(a.UpdatedAt)), ("$codeId", a.AlarmCodeId), ("$ackOnly", a.IsAcknowledgeOnly ? 1 : 0));
 
         foreach (var s in snapshot.Solutions)
             await ExecuteAsync(connection, tx,
@@ -157,9 +162,9 @@ public class LocalStore(string databasePath)
             new Equipment(r.GetInt32(0), r.GetString(1), NullableString(r, 2), r.GetInt32(3), NullableDate(r, 4), NullableString(r, 5)), ct);
 
         var alarms = await QueryAsync(connection,
-            "SELECT Id, Title, AlarmCode, Severity, Description, EquipmentId, CreatedAt, UpdatedAt, AlarmCodeId FROM Alarms", r =>
+            "SELECT Id, Title, AlarmCode, Severity, Description, EquipmentId, CreatedAt, UpdatedAt, AlarmCodeId, IsAcknowledgeOnly FROM Alarms", r =>
             new Alarm(r.GetInt32(0), r.GetString(1), NullableString(r, 2), r.GetString(3), NullableString(r, 4),
-                r.GetInt32(5), ParseDate(r.GetString(6)), NullableDate(r, 7), r.IsDBNull(8) ? null : r.GetInt32(8)), ct);
+                r.GetInt32(5), ParseDate(r.GetString(6)), NullableDate(r, 7), r.IsDBNull(8) ? null : r.GetInt32(8), r.GetInt64(9) != 0), ct);
 
         var solutions = await QueryAsync(connection,
             "SELECT Id, Title, Content, SortOrder, EstimatedTime, AlarmId, CreatedAt, UpdatedAt FROM Solutions", r =>
