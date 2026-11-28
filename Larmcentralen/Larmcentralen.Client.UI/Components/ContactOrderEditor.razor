@@ -1,0 +1,418 @@
+@* "Vem ringer man?" for one avdelning, unit or alarm. An avdelning's order is the default; a unit or alarm either
+   inherits ("Ärv") or has its own ("Egen ordning"). One way to reorder: the drag handle, which also takes the arrow keys.
+   Every change is saved at once. Admin only; needs a connection. *@
+@inherits KnowledgeBaseComponent
+@using Larmcentralen.Client.Core.Api
+
+<section class="order" aria-labelledby="@(ShowHeading ? HeadingId : null)" aria-label="@(ShowHeading ? null : "Vem ringer man?")">
+    @if (ShowHeading)
+    {
+        <h3 id="@HeadingId" class="order-title">Vem ringer man?</h3>
+    }
+
+    @if (!IsOnline)
+    {
+        <p class="muted order-note">Ordningen kräver anslutning till servern.</p>
+    }
+    else if (_order is null)
+    {
+        <p class="muted order-note">@(_error ?? "Hämtar ordningen…")</p>
+    }
+    else
+    {
+        @if (!IsArea)
+        {
+            <div class="segmented" role="group" aria-label="Ärv eller egen ordning">
+                <button type="button" aria-pressed="@(Own ? "false" : "true")" class="segment @(Own ? "" : "on")"
+                        disabled="@_busy" @onclick="AskInherit">Ärv från @InheritedTitle</button>
+                <button type="button" aria-pressed="@(Own ? "true" : "false")" class="segment @(Own ? "on" : "")"
+                        disabled="@_busy" @onclick="StartOwnAsync">Egen ordning för @OwnTitle</button>
+            </div>
+        }
+
+        @if (!Own)
+        {
+            var source = _order.Inherited;
+            @if (source is null || source.Contacts.Count == 0)
+            {
+                <p class="muted order-note">Ingen ordning vald för @source?.Title. <a href="@EditHref(source)">Välj ordning för @source?.Title</a></p>
+            }
+            else
+            {
+                <ol class="order-list inherited" aria-label="Ärvd ordning från @source.Title">
+                    @foreach (var (person, i) in source.Contacts.Select((p, i) => (p, i)))
+                    {
+                        <li class="order-row" @key="person.ContactId">
+                            <span class="pos">@(i + 1)</span>
+                            <span class="who"><span class="name">@person.Name</span><span class="role">@person.RoleName</span></span>
+                            <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
+                        </li>
+                    }
+                </ol>
+                <p class="order-note"><a href="@EditHref(source)">Ändra ordningen för @source.Title</a></p>
+            }
+        }
+        else
+        {
+            @if (_list.Count == 0 && !_picking)
+            {
+                <div class="order-empty">
+                    <p class="muted">Ingen ordning vald för @OwnTitle.</p>
+                    <OnlineButton Class="btn" Disabled="_busy" OnClick="OpenPicker">Lägg till första kontakten</OnlineButton>
+                </div>
+            }
+            else
+            {
+                @if (_list.Count > 0)
+                {
+                <ol class="order-list" aria-label="Ordning för @OwnTitle">
+                    @foreach (var (person, i) in _list.Select((p, i) => (p, i)))
+                    {
+                        var index = i;
+                        <li class="order-row @(_dragIndex == index ? "dragging" : "") @(_overIndex == index && _dragIndex != index ? "drop-target" : "")"
+                            @key="person.ContactId"
+                            @ondragover="() => _overIndex = index" @ondragover:preventDefault="true"
+                            @ondrop="() => DropAsync(index)" @ondrop:preventDefault="true">
+                            <button type="button" class="handle" draggable="true" @ref="_handles[person.ContactId]"
+                                    aria-label="@($"Flytta {person.Name}, {ContactOrderText.Calls(index + 1)}. Pil upp eller ner flyttar.")"
+                                    title="Dra för att flytta, eller använd pil upp och ner"
+                                    disabled="@(!IsOnline)"
+                                    @ondragstart="() => _dragIndex = index" @ondragend="EndDrag"
+                                    @onkeydown="e => KeyAsync(e, person.ContactId)">
+                                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                                    <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" />
+                                    <circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
+                                </svg>
+                            </button>
+                            <span class="pos">@(index + 1)</span>
+                            <span class="who"><span class="name">@person.Name</span><span class="role">@person.RoleName</span></span>
+                            <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
+                            <button type="button" class="remove" disabled="@(!IsOnline || _busy)"
+                                    aria-label="@($"Ta bort {person.Name} ur ordningen")" title="Ta bort ur ordningen"
+                                    @onclick="() => RemoveAsync(person)">✕</button>
+                        </li>
+                    }
+                </ol>
+                }
+
+                @if (_picking)
+                {
+                    <div class="picker">
+                        <label class="picker-search">
+                            <span class="visually-hidden">Sök kontakt att lägga till</span>
+                            <input type="search" placeholder="Sök namn eller roll" @bind="_search" @bind:event="oninput"
+                                   @onkeydown="PickerKey" @ref="_searchInput" />
+                        </label>
+                        @{ var candidates = Candidates(); }
+                        @if (_contacts is { Count: 0 })
+                        {
+                            <p class="muted order-note">Inga kontakter ännu. Lägg till dem under <a href="installningar/kontakter">Kontakter</a>.</p>
+                        }
+                        else if (candidates.Count == 0)
+                        {
+                            <p class="muted order-note">@(string.IsNullOrWhiteSpace(_search) ? "Alla kontakter finns redan i ordningen." : "Ingen kontakt matchar.")</p>
+                        }
+                        else
+                        {
+                            <ul class="picker-list">
+                                @foreach (var contact in candidates)
+                                {
+                                    <li @key="contact.Id">
+                                        <button type="button" class="pick" disabled="@_busy" @onclick="() => AddAsync(contact)">
+                                            <span class="who"><span class="name">@contact.Name</span><span class="role">@contact.RoleName</span></span>
+                                            <span class="phone">@ContactDisplay.Phone(contact.Phone)</span>
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <button type="button" class="btn btn-small" @onclick="ClosePicker">Klar</button>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="add-row" disabled="@(!IsOnline || _busy)" @onclick="OpenPicker">+ Lägg till kontakt</button>
+                }
+            }
+        }
+
+        <p class="visually-hidden" role="status" aria-live="polite">@_announce</p>
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+    }
+</section>
+
+<ConfirmDialog Open="_confirmInherit"
+               Title="@($"Ärva från {InheritedTitle} igen?")"
+               Message="@($"Den egna ordningen för {OwnTitle} tas bort. Sedan gäller ordningen för {InheritedTitle}.")"
+               ConfirmText="Ärv igen"
+               OnConfirm="InheritAsync" OnCancel="@(() => _confirmInherit = false)" />
+
+@code {
+    /// <summary><see cref="ContactScopes.Areas"/>, <see cref="ContactScopes.Equipment"/> or <see cref="ContactScopes.Alarms"/>.</summary>
+    [Parameter, EditorRequired] public string Scope { get; set; } = ContactScopes.Areas;
+    [Parameter, EditorRequired] public int ScopeId { get; set; }
+
+    /// <summary>What "Egen ordning för …" calls this place: "T101", "larmet". Defaults to the server's title.</summary>
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>False where the page already says "Vem ringer man?" (a button that opened this).</summary>
+    [Parameter] public bool ShowHeading { get; set; } = true;
+
+    private ContactOrder? _order;
+    private List<ContactInOrder> _list = [];
+    private List<Contact>? _contacts;
+    /// <summary>"Egen ordning" chosen but nobody added yet: nothing is saved until someone is.</summary>
+    private bool _ownChosen;
+    private bool _busy;
+    private bool _picking;
+    private bool _confirmInherit;
+    private string? _search;
+    private string? _error;
+    private string? _announce;
+    private int? _dragIndex;
+    private int? _overIndex;
+    private int? _focusContactId;
+    private bool _focusSearch;
+    private bool _loadedOnline;
+    private int _version;
+    private (string Scope, int Id)? _loadedFor;
+    private readonly Dictionary<int, ElementReference> _handles = [];
+    private ElementReference _searchInput;
+
+    private bool IsArea => Scope == ContactScopes.Areas;
+    private bool Own => IsArea || _list.Count > 0 || _ownChosen;
+    private string OwnTitle => Label ?? _order?.Title ?? "";
+    private string InheritedTitle => _order?.Inherited?.Title ?? "";
+    private string HeadingId => $"order-{Scope}-{ScopeId}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == (Scope, ScopeId)) return;
+        _loadedFor = (Scope, ScopeId);
+        _order = null;
+        _list = [];
+        _ownChosen = _picking = false;
+        _error = null;
+        await LoadAsync();
+    }
+
+    /// <summary>Loads when the server can first be reached (the page may open offline).</summary>
+    protected override void Load()
+    {
+        if (CanEdit && IsOnline && !_loadedOnline && !_busy && _loadedFor is not null) _ = InvokeAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!CanEdit || !IsOnline) return;
+        // A slow answer must not land under another place, or undo a change made while it was on its way.
+        var key = (Scope, ScopeId);
+        var version = _version;
+        try
+        {
+            var order = await Kb.CallApiAsync((api, ct) => api.GetContactOrderAsync(key.Scope, key.ScopeId, ct));
+            if (_loadedFor != key || version != _version) return;
+            Apply(order);
+            _loadedOnline = true;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Ordningen kunde inte hämtas. {Reason(ex)}";
+        }
+        StateHasChanged();
+    }
+
+    private void Apply(ContactOrder order)
+    {
+        _order = order;
+        _list = order.Contacts.ToList();
+        if (_list.Count > 0) _ownChosen = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusContactId is { } id && _handles.TryGetValue(id, out var handle))
+        {
+            _focusContactId = null;
+            try { await handle.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+        if (_focusSearch)
+        {
+            _focusSearch = false;
+            try { await _searchInput.FocusAsync(); } catch (InvalidOperationException) { }
+        }
+    }
+
+    /// <summary>Saves the new list. The screen shows it at once; an older answer never overwrites a newer change.</summary>
+    /// <summary>
+    /// Saves the new list. The screen shows it at once. Saves go one at a time, and each sends the newest list, so quick
+    /// arrow presses can't reach the server out of order; a save overtaken by a newer change sends nothing.
+    /// </summary>
+    private async Task SaveAsync(List<ContactInOrder> list, string? announce = null)
+    {
+        _list = list;
+        _announce = announce;
+        _error = null;
+        var version = ++_version;
+        await _saveLock.WaitAsync();
+        try
+        {
+            if (version != _version) return;
+            var ids = _list.Select(p => p.ContactId).ToList();
+            var saved = await Kb.CallApiAsync((api, ct) => api.SetContactOrderAsync(Scope, ScopeId, ids, ct));
+            if (version == _version) Apply(saved);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Ordningen kunde inte sparas. {Reason(ex)}";
+            if (version == _version) { _version++; _ = InvokeAsync(LoadAsync); }
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    // Reordering: drag the handle onto another row, or arrow up and down on it.
+
+    private async Task DropAsync(int to)
+    {
+        var from = _dragIndex;
+        EndDrag();
+        if (from is not { } f || f == to) return;
+        var person = _list[f];
+        await SaveAsync(ContactOrderText.Moved(_list, f, to), $"{person.Name} {ContactOrderText.Calls(to + 1)}.");
+    }
+
+    private void EndDrag()
+    {
+        _dragIndex = null;
+        _overIndex = null;
+    }
+
+    /// <summary>By contact, not by row: quick presses can come before the list is redrawn.</summary>
+    private async Task KeyAsync(KeyboardEventArgs e, int contactId)
+    {
+        var index = _list.FindIndex(p => p.ContactId == contactId);
+        if (index < 0) return;
+        var to = e.Key switch
+        {
+            "ArrowUp" => index - 1,
+            "ArrowDown" => index + 1,
+            "Home" => 0,
+            "End" => _list.Count - 1,
+            _ => index
+        };
+        if (to == index || to < 0 || to >= _list.Count) return;
+        var person = _list[index];
+        _focusContactId = person.ContactId;
+        await SaveAsync(ContactOrderText.Moved(_list, index, to), $"{person.Name} {ContactOrderText.Calls(to + 1)}.");
+    }
+
+    private async Task RemoveAsync(ContactInOrder person)
+    {
+        _busy = true;
+        // Taking out the last person keeps "Egen ordning" chosen; only the Ärv button goes back to inheriting.
+        if (!IsArea && _list.Count == 1) _ownChosen = true;
+        await SaveAsync(_list.Where(p => p.ContactId != person.ContactId).ToList(), $"{person.Name} är borttagen ur ordningen.");
+        _busy = false;
+    }
+
+    // Adding: a search over the contacts not in the list yet.
+
+    private async Task OpenPicker()
+    {
+        _picking = true;
+        _search = null;
+        _focusSearch = true;
+        if (_contacts is null)
+        {
+            try
+            {
+                _contacts = await Kb.CallApiAsync((api, ct) => api.GetContactsAsync(ct));
+            }
+            catch (Exception ex)
+            {
+                _error = $"Kontakterna kunde inte hämtas. {Reason(ex)}";
+            }
+        }
+    }
+
+    private void ClosePicker()
+    {
+        _picking = false;
+        _search = null;
+    }
+
+    private void PickerKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") ClosePicker();
+    }
+
+    private IReadOnlyList<Contact> Candidates()
+    {
+        var taken = _list.Select(p => p.ContactId).ToHashSet();
+        return ContactDisplay.Filter((_contacts ?? []).Where(c => !taken.Contains(c.Id)), _search, null);
+    }
+
+    private async Task AddAsync(Contact contact)
+    {
+        _busy = true;
+        var person = new ContactInOrder(contact.Id, contact.Name, contact.RoleName, contact.Phone, contact.Note);
+        var list = _list.Append(person).ToList();
+        await SaveAsync(list, $"{contact.Name} {ContactOrderText.Calls(list.Count)}.");
+        _busy = false;
+        _focusSearch = _picking;
+    }
+
+    // Ärv or Egen ordning (units and alarms).
+
+    /// <summary>Egen ordning starts as a copy of what it inherits, so the admin only changes what differs.</summary>
+    private async Task StartOwnAsync()
+    {
+        if (Own) return;
+        var inherited = _order?.Inherited?.Contacts ?? [];
+        if (inherited.Count == 0)
+        {
+            _ownChosen = true;
+            await OpenPicker();
+            return;
+        }
+        _busy = true;
+        await SaveAsync(inherited.ToList(), $"Egen ordning för {OwnTitle}, en kopia av ordningen för {InheritedTitle}.");
+        _busy = false;
+    }
+
+    private void AskInherit()
+    {
+        if (!Own) return;
+        if (_list.Count == 0) { _ownChosen = false; ClosePicker(); return; }
+        _confirmInherit = true;
+    }
+
+    private async Task InheritAsync()
+    {
+        _confirmInherit = false;
+        _busy = true;
+        ClosePicker();
+        await SaveAsync([], $"{OwnTitle} ärver ordningen för {InheritedTitle} igen.");
+        _ownChosen = false;
+        _busy = false;
+    }
+
+    /// <summary>Where the inherited order is edited: the avdelning or unit on the Utrustning page.</summary>
+    private static string EditHref(ContactOrderSource? source) => source switch
+    {
+        { Scope: "Equipment" } => $"installningar/utrustning?enhet={source.ScopeId}",
+        { } => $"installningar/utrustning?avdelning={source.ScopeId}",
+        _ => "installningar/utrustning"
+    };
+
+    private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+}

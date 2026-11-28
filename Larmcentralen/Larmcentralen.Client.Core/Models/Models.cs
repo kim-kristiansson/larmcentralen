@@ -254,3 +254,34 @@ public record StatisticsUnitAlarm(StatisticsAlarm Alarm, List<int> LastWeeks);
 
 /// <summary>The unit's top codes (rows) on each unit of its type (columns): Counts[row][column].</summary>
 public record StatisticsCodeMatrix(List<string> Codes, List<StatisticsUnit> Units, List<List<int>> Counts);
+
+/// <summary>Where a "Vem ringer man?" order belongs, as the API's address names it.</summary>
+public static class ContactScopes
+{
+    public const string Areas = "areas";
+    public const string Equipment = "equipment";
+    public const string Alarms = "alarms";
+
+    /// <summary>The address name for a scope as the API reports it ("Area", "Equipment", "Alarm").</summary>
+    public static string FromApi(string scope) => scope switch
+    {
+        "Area" => Areas,
+        "Equipment" => Equipment,
+        _ => Alarms
+    };
+}
+
+/// <summary>A person in a "Vem ringer man?" order (admin only, not synced). <see cref="Phone"/> is in +46 form.</summary>
+public record ContactInOrder(int ContactId, string Name, string RoleName, string Phone, string? Note);
+
+/// <summary>Where an inherited order comes from ("Area" or "Equipment") and who is in it (may be nobody).</summary>
+public record ContactOrderSource(string Scope, int ScopeId, string Title, List<ContactInOrder> Contacts);
+
+/// <summary>
+/// The order of an avdelning, unit or alarm. <see cref="Contacts"/> is its own (empty: it inherits
+/// <see cref="Inherited"/>, which is null for an avdelning).
+/// </summary>
+public record ContactOrder(string Scope, int ScopeId, string Title, List<ContactInOrder> Contacts, ContactOrderSource? Inherited);
+
+/// <summary>One place a contact is called from: <see cref="Position"/> 1 is first; <see cref="NextName"/> moves up if it goes.</summary>
+public record ContactUsage(string Scope, int ScopeId, string Title, int Position, string? NextName, string? UnitTitle);

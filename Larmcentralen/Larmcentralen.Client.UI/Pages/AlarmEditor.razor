@@ -87,6 +87,14 @@ else
             <a class="btn" href="@BackHref">Avbryt</a>
         </div>
     </EditForm>
+
+    @if (!IsNew && Id is { } alarmId)
+    {
+        @* Who to call for this alarm: inherits the unit's or avdelning's order unless it has its own. *@
+        <div class="alarm-order">
+            <ContactOrderEditor Scope="@ContactScopes.Alarms" ScopeId="alarmId" Label="larmet" />
+        </div>
+    }
 }
 
 @code {

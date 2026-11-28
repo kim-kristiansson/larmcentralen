@@ -284,6 +284,38 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    /// <summary>"Vem ringer man?" for an avdelning, unit or alarm (<paramref name="scope"/> from <see cref="ContactScopes"/>).</summary>
+    public async Task<ContactOrder> GetContactOrderAsync(string scope, int id, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<ContactOrder>($"api/contact-orders/{scope}/{id}", ct)
+           ?? throw new InvalidOperationException("The API returned an empty order.");
+
+    /// <summary>Replaces the order, first called first. Empty makes a unit or alarm inherit again.</summary>
+    public async Task<ContactOrder> SetContactOrderAsync(string scope, int id, IReadOnlyList<int> contactIds, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"api/contact-orders/{scope}/{id}", new { contactIds }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ContactOrder>(ct)
+               ?? throw new InvalidOperationException("The API returned an empty order.");
+    }
+
+    /// <summary>Puts the contact last in the order (nothing changes if it is there already).</summary>
+    public async Task AddToContactOrderAsync(string scope, int id, int contactId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/contact-orders/{scope}/{id}/contacts/{contactId}", null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Takes the contact out of the order; those after it move up.</summary>
+    public async Task RemoveFromContactOrderAsync(string scope, int id, int contactId, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"api/contact-orders/{scope}/{id}/contacts/{contactId}", ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Every avdelning, unit and alarm the contact is called from, with the position there.</summary>
+    public async Task<List<ContactUsage>> GetContactUsageAsync(int contactId, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<List<ContactUsage>>($"api/contact-orders/contacts/{contactId}", ct) ?? [];
+
     /// <summary>Roles for contact people (admin only), with how many people have each.</summary>
     public async Task<List<ContactRole>> GetContactRolesAsync(CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<ContactRole>>("api/contact-roles", ct) ?? [];

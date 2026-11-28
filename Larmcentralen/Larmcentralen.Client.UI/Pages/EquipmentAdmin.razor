@@ -104,6 +104,12 @@ else
                 <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
             </div>
         </EditForm>
+        @if (_mode == Mode.EditUnit && _editingId is { } unitId)
+        {
+            <div class="unit-order">
+                <ContactOrderEditor Scope="@ContactScopes.Equipment" ScopeId="unitId" Label="@_editingTitle" />
+            </div>
+        }
         </div>
     }
 
@@ -139,6 +145,17 @@ else
                 <OnlineButton Class="btn btn-small" OnClick="@(() => StartEditArea(area))">Byt namn</OnlineButton>
                 <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => AskDeleteArea(area))">Ta bort</OnlineButton>
             </header>
+            @{ var orderOpen = _openOrders.Contains(area.Id); }
+            <button type="button" class="disclosure" aria-expanded="@(orderOpen ? "true" : "false")" aria-controls="order-area-@area.Id"
+                    @onclick="() => ToggleOrder(area.Id)">
+                <span class="disclosure-mark" aria-hidden="true">@(orderOpen ? "▾" : "▸")</span> Vem ringer man?
+            </button>
+            @if (orderOpen)
+            {
+                <div class="area-order" id="order-area-@area.Id">
+                    <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="area.Id" ShowHeading="false" />
+                </div>
+            }
             @if (units.Count == 0)
             {
                 <p class="muted empty">Inga enheter på avdelningen.</p>
@@ -183,6 +200,36 @@ else
     /// <summary>For a new unit: the type follows the designation (the prefix rules) until the admin picks one.</summary>
     private bool _typeFromRule;
     private string? _typedTitle;
+
+    /// <summary>"Ändra ordningen för …" links here: ?avdelning=3 opens that avdelning's order, ?enhet=7 that unit.</summary>
+    [SupplyParameterFromQuery(Name = "avdelning")] public int? OpenArea { get; set; }
+    [SupplyParameterFromQuery(Name = "enhet")] public int? OpenUnit { get; set; }
+    private (int? Area, int? Unit) _openedFromQuery;
+
+    /// <summary>Avdelningar whose "Vem ringer man?" is open.</summary>
+    private readonly HashSet<int> _openOrders = [];
+
+    private void ToggleOrder(int areaId)
+    {
+        if (!_openOrders.Remove(areaId)) _openOrders.Add(areaId);
+    }
+
+    protected override void OnParametersSet() => OpenFromQuery();
+
+    /// <summary>Tried again after each sync: on a cold start the unit may not be in the local copy yet.</summary>
+    protected override void Load() => OpenFromQuery();
+
+    private void OpenFromQuery()
+    {
+        if (_openedFromQuery == (OpenArea, OpenUnit)) return;
+        if (OpenUnit is { } unitId)
+        {
+            if (Kb.Index.Equipment.FirstOrDefault(e => e.Id == unitId) is not { } unit) return;
+            StartEditUnit(unit);
+        }
+        if (OpenArea is { } area) _openOrders.Add(area);
+        _openedFromQuery = (OpenArea, OpenUnit);
+    }
 
     private enum Mode { None, NewArea, EditArea, NewUnit, EditUnit }
 

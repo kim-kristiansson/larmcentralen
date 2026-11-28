@@ -172,10 +172,48 @@ else
                                         <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_busy">@(_busy ? "Sparar…" : "Spara")</OnlineButton>
                                         <button type="button" class="btn" disabled="@_busy" @onclick="CloseContact">Avbryt</button>
                                     </div>
+                                    <fieldset class="contact-for">
+                                        <legend>Kontakt för</legend>
+                                        @if (_form.Id is null)
+                                        {
+                                            <p class="field-help">Spara kontakten först. Sedan kan du välja avdelningar.</p>
+                                        }
+                                        else if (Kb.Index.Areas.Count == 0)
+                                        {
+                                            <p class="field-help">Inga avdelningar ännu.</p>
+                                        }
+                                        else
+                                        {
+                                            <p class="field-help">Personen hamnar sist i avdelningens ordning. Ändra ordningen under Utrustning.</p>
+                                            <ul class="area-checks">
+                                                @foreach (var area in Kb.Index.Areas)
+                                                {
+                                                    var position = AreaPosition(area.Id);
+                                                    var areaId = area.Id;
+                                                    <li @key="area.Id">
+                                                        <label class="check">
+                                                            @* Keyed on the saved state: when a change fails, the box is redrawn as it really is. *@
+                                                            <input type="checkbox" @key="@($"{area.Id}-{position}-{_usageVersion}")" checked="@(position is not null)" disabled="@(_usage is null || _areaBusy is not null || !IsOnline)"
+                                                                   @onchange="e => ToggleAreaAsync(areaId, e.Value is true)" />
+                                                            <span class="check-name">@area.Name</span>
+                                                            @if (position is { } p)
+                                                            {
+                                                                <a class="check-pos" href="installningar/utrustning?avdelning=@area.Id">@ContactOrderText.Calls(p)</a>
+                                                            }
+                                                        </label>
+                                                    </li>
+                                                }
+                                            </ul>
+                                            @if (_usageError is not null)
+                                            {
+                                                <p class="error" role="alert">@_usageError</p>
+                                            }
+                                        }
+                                    </fieldset>
                                     @if (_form.Id is not null)
                                     {
                                         <div class="danger-zone">
-                                            <OnlineButton Class="btn btn-link btn-quiet-danger" Disabled="_busy" OnClick="@(() => _confirmDeleteContact = true)">Ta bort kontakt…</OnlineButton>
+                                            <OnlineButton Class="btn btn-link btn-quiet-danger" Disabled="_busy" OnClick="AskDeleteContactAsync">Ta bort kontakt…</OnlineButton>
                                         </div>
                                     }
                                 </EditForm>
@@ -239,7 +277,7 @@ else
 
     <ConfirmDialog Open="_confirmDeleteContact"
                    Title="@($"Ta bort {_form?.OriginalName}?")"
-                   Message="Kontakten tas bort för gott. Det går inte att ångra."
+                   Message="@DeleteMessage"
                    ConfirmText="Ta bort kontakt"
                    OnConfirm="DeleteContactAsync" OnCancel="@(() => _confirmDeleteContact = false)" />
 
@@ -348,12 +386,16 @@ else
             Id = contact.Id, OriginalName = contact.Name, Name = contact.Name, RoleId = contact.RoleId,
             Phone = ContactDisplay.Phone(contact.Phone), Note = contact.Note
         });
+        _ = InvokeAsync(() => LoadUsageAsync(contact.Id));
     }
 
     private void OpenForm(ContactForm form)
     {
         _form = form;
         _formError = null;
+        _usage = form.Id is null ? [] : null;
+        _usageFor = form.Id;
+        _usageError = null;
         // Reasons from the server go in the form's own validation, so they show under their field and mark it invalid.
         _editContext = new EditContext(form);
         var serverErrors = _serverErrors = new ValidationMessageStore(_editContext);
@@ -417,6 +459,84 @@ else
         }
         _serverErrors.Add(_editContext.Field(field), reason);
         _editContext.NotifyValidationStateChanged();
+    }
+
+    // "Kontakt för": the avdelningar whose order the contact is in, and the place there. Saved at once.
+
+    private List<ContactUsage>? _usage;
+    private int? _usageFor;
+    private int _usageVersion;
+    private int? _areaBusy;
+    private string? _usageError;
+
+    private async Task LoadUsageAsync(int contactId)
+    {
+        if (!IsOnline) return;
+        try
+        {
+            var usage = await Kb.CallApiAsync((api, ct) => api.GetContactUsageAsync(contactId, ct));
+            if (_usageFor == contactId) _usage = usage;
+        }
+        catch (Exception ex)
+        {
+            if (_usageFor == contactId) _usageError = $"Avdelningarna kunde inte hämtas. {Reason(ex)}";
+        }
+        StateHasChanged();
+    }
+
+    private int? AreaPosition(int areaId) => _usage?.FirstOrDefault(u => u.Scope == "Area" && u.ScopeId == areaId)?.Position;
+
+    /// <summary>Ticked: the contact goes last in the avdelning's order. Unticked: out of it, and those after move up.</summary>
+    private async Task ToggleAreaAsync(int areaId, bool on)
+    {
+        if (_form?.Id is not { } contactId) return;
+        _areaBusy = areaId;
+        _usageError = null;
+        try
+        {
+            await Kb.CallApiAsync(async (api, ct) =>
+            {
+                if (on) await api.AddToContactOrderAsync(ContactScopes.Areas, areaId, contactId, ct);
+                else await api.RemoveFromContactOrderAsync(ContactScopes.Areas, areaId, contactId, ct);
+                return true;
+            });
+        }
+        catch (Exception ex)
+        {
+            _usageError = $"Avdelningen kunde inte ändras. {Reason(ex)}";
+            _usageVersion++;
+        }
+        finally
+        {
+            _areaBusy = null;
+        }
+        await LoadUsageAsync(contactId);
+    }
+
+    /// <summary>Asks where the contact is called from first, so the confirmation can say what changes.</summary>
+    private async Task AskDeleteContactAsync()
+    {
+        if (_form?.Id is not { } id) return;
+        _usageFor = id;
+        // Never confirm with an old list of places: if this fetch fails, the message says it couldn't tell.
+        _usage = null;
+        await LoadUsageAsync(id);
+        _confirmDeleteContact = true;
+    }
+
+    private string DeleteMessage
+    {
+        get
+        {
+            var name = _form?.OriginalName ?? "Kontakten";
+            var usage = _usage ?? [];
+            var text = $"{name} tas bort för gott.";
+            if (ContactOrderText.Where(usage) is { } where)
+                text += $" {name} rings nu som {where}, och tas bort ur de ordningarna.";
+            if (ContactOrderText.WhatMovesUp(usage) is { } moves) text += " " + moves;
+            if (_usage is null) text += " Det gick inte att se vilka ordningar personen står i.";
+            return text + " Det går inte att ångra.";
+        }
     }
 
     private async Task DeleteContactAsync()

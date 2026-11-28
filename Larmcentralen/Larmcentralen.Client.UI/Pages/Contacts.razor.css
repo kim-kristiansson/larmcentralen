@@ -92,3 +92,17 @@
 ::deep .edit-panel .form-actions, .role-edit ::deep .form-actions {
   position: static; margin: 0; padding: 0; border: none; background: none; display: flex; gap: var(--space-3); flex-wrap: wrap;
 }
+
+/* "Kontakt för": avdelningar as a checklist, the place in each order beside the ticked ones. */
+.contact-for { margin: 0; padding: var(--space-3) 0 0; border: none; border-top: 1px solid var(--border); display: grid; gap: var(--space-2); }
+.contact-for legend { padding: 0; font-weight: 600; float: left; width: 100%; margin-bottom: var(--space-1); }
+.contact-for .field-help { margin: 0; }
+.area-checks { list-style: none; margin: 0; padding: 0; }
+.area-checks > li + li { border-top: 1px solid var(--border); }
+.check { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); cursor: pointer; }
+.check input { width: 22px; height: 22px; margin: 0; flex: none; }
+.check-name { flex: 1; }
+.check-pos { font-size: var(--text-sm); color: var(--ink-soft); white-space: nowrap; }
+/* The panel's labels stack label over field; these are one line each. */
+.contact-for label.check { flex-direction: row; align-items: center; }
+.contact-for label.check > span:first-of-type { font-weight: 400; }

@@ -1,0 +1,2 @@
+/* "Vem ringer man?" under the alarm's own form, as a section of its own. */
+.alarm-order { margin-top: var(--space-5); padding: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
