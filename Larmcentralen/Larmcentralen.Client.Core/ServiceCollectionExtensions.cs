@@ -12,7 +12,8 @@ public static class ServiceCollectionExtensions
     public const string ApiKeyHeader = "X-Api-Key";
 
     /// <summary>
-    /// Registers the API client, local store, recent alarms and the knowledge base.
+    /// Registers the API client, local store, recent alarms, the knowledge base, the incoming alarms (Aviseringar)
+    /// and this device's own choices.
     /// A host can register its own <see cref="INetworkStatus"/>; the default assumes the network is up.
     /// </summary>
     public static IServiceCollection AddLarmcentralenClient(
@@ -37,6 +38,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<RecentAlarms>();
         services.TryAddSingleton<INetworkStatus, AlwaysOnlineNetworkStatus>();
         services.TryAddSingleton<KnowledgeBase>();
+        services.TryAddSingleton<AlarmFeed>();
+        services.TryAddSingleton<DevicePreferences>();
         return services;
     }
 }

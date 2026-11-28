@@ -127,7 +127,7 @@ public sealed class EquipmentTypeTests : IDisposable
         await store.InitializeAsync(Ct);
         await store.ReplaceAllAsync(Snapshot(), DateTimeOffset.UtcNow, Ct);
         Assert.Equal(Types.Count, (await store.LoadAllAsync(Ct)).EquipmentTypes!.Count);
-        Assert.Equal("5", await store.GetSettingAsync("SchemaVersion", Ct));
+        Assert.Equal("6", await store.GetSettingAsync("SchemaVersion", Ct));
     }
 
     public void Dispose()

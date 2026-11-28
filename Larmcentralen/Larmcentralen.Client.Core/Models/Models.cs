@@ -175,3 +175,13 @@ public record SaveContactRequest(string Name, string Phone, int RoleId, string? 
 
 /// <summary>An SMS from the alarm system that didn't match the alarm format, word for word (admin only).</summary>
 public record UnrecognisedSms(int Id, DateTime ReceivedAt, string? From, string Message);
+
+/// <summary>An alarm that came in by SMS, as it was then (GET /api/alarm-events). Listed under Aviseringar.</summary>
+public record AlarmEvent(int Id, int AlarmId, DateTime ReceivedAt, string Severity, string EquipmentTitle, string AlarmCode,
+    string Title, string? Description);
+
+/// <summary>
+/// Alarm events and the highest event id the server has handed out. After an id they come oldest first; as the
+/// latest, newest first.
+/// </summary>
+public record AlarmEventPage(List<AlarmEvent> Events, int LatestId);

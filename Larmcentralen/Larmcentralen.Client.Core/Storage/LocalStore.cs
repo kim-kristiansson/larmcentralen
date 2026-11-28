@@ -14,8 +14,9 @@ public class LocalStore(string databasePath)
 {
     // 1: first version. 2: AlarmSolutions link table (shared solutions) and Equipment.EquipmentType.
     // 3: alarm definitions (an approach that was replaced). 4: AlarmCodes list and Alarms.AlarmCodeId.
-    // 5: EquipmentTypes (unit types with their prefix rules).
-    private const int SchemaVersion = 5;
+    // 5: EquipmentTypes (unit types with their prefix rules). 6: AlarmEvents (the latest incoming alarms, for Aviseringar).
+    private const int SchemaVersion = 6;
+    private const string AlarmEventsFetchedAtSetting = "AlarmEventsFetchedAt";
     private const string HasAlarmLinksSetting = "HasAlarmLinks";
     private const string HasAlarmCodesSetting = "HasAlarmCodes";
     private const string HasEquipmentTypesSetting = "HasEquipmentTypes";
@@ -58,6 +59,9 @@ public class LocalStore(string databasePath)
             CREATE INDEX IF NOT EXISTS IX_AlarmSolutions_SolutionId ON AlarmSolutions (SolutionId);
             CREATE TABLE IF NOT EXISTS AlarmCodes (Id INTEGER PRIMARY KEY, Code TEXT NOT NULL, Description TEXT);
             CREATE TABLE IF NOT EXISTS EquipmentTypes (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, PluralName TEXT, Prefix TEXT);
+            CREATE TABLE IF NOT EXISTS AlarmEvents (
+                Id INTEGER PRIMARY KEY, AlarmId INTEGER NOT NULL, ReceivedAt TEXT NOT NULL, Severity TEXT NOT NULL,
+                EquipmentTitle TEXT NOT NULL, AlarmCode TEXT NOT NULL, Title TEXT NOT NULL, Description TEXT);
             -- Left by version 3 (alarm definitions); the server no longer sends them.
             DROP TABLE IF EXISTS DefinitionSolutions;
             DROP TABLE IF EXISTS AlarmDefinitions;
@@ -181,6 +185,39 @@ public class LocalStore(string databasePath)
                 new EquipmentType(r.GetInt32(0), r.GetString(1), NullableString(r, 2), NullableString(r, 3)), ct);
 
         return new SyncSnapshot(DateTime.MinValue, areas, equipment, alarms, solutions, links, codes, types);
+    }
+
+    /// <summary>
+    /// Replaces the kept incoming alarms (Aviseringar) with the latest from the API, so the page works offline.
+    /// Not part of the knowledge base snapshot: <see cref="ReplaceAllAsync"/> leaves them alone.
+    /// </summary>
+    public async Task ReplaceAlarmEventsAsync(IReadOnlyList<AlarmEvent> events, DateTimeOffset fetchedAt, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await ExecuteAsync(connection, tx, "DELETE FROM AlarmEvents;", ct);
+        foreach (var e in events)
+            await ExecuteAsync(connection, tx,
+                """
+                INSERT OR REPLACE INTO AlarmEvents (Id, AlarmId, ReceivedAt, Severity, EquipmentTitle, AlarmCode, Title, Description)
+                VALUES ($id, $alarm, $received, $severity, $unit, $code, $title, $description)
+                """, ct,
+                ("$id", e.Id), ("$alarm", e.AlarmId), ("$received", ToText(e.ReceivedAt)), ("$severity", e.Severity),
+                ("$unit", e.EquipmentTitle), ("$code", e.AlarmCode), ("$title", e.Title), ("$description", e.Description));
+        await SetSettingAsync(connection, tx, AlarmEventsFetchedAtSetting, fetchedAt.ToString("O", CultureInfo.InvariantCulture), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>The kept incoming alarms, newest first, and when they were fetched (null: never).</summary>
+    public async Task<(List<AlarmEvent> Events, DateTimeOffset? FetchedAt)> LoadAlarmEventsAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        var events = await QueryAsync(connection,
+            "SELECT Id, AlarmId, ReceivedAt, Severity, EquipmentTitle, AlarmCode, Title, Description FROM AlarmEvents ORDER BY Id DESC", r =>
+            new AlarmEvent(r.GetInt32(0), r.GetInt32(1), ParseDate(r.GetString(2)), r.GetString(3), r.GetString(4), r.GetString(5),
+                r.GetString(6), NullableString(r, 7)), ct);
+        var fetched = await ScalarAsync(connection, null, $"SELECT Value FROM Settings WHERE Key = '{AlarmEventsFetchedAtSetting}'", ct);
+        return (events, DateTimeOffset.TryParse(fetched, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null);
     }
 
     public async Task<DateTimeOffset?> GetLastSyncedAtAsync(CancellationToken ct = default)

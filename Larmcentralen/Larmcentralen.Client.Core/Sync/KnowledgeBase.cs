@@ -27,6 +27,9 @@ public sealed class KnowledgeBase(
     /// <summary>Raised on the thread that made the change. UI components must marshal with InvokeAsync.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Raised after each successful sync, on the syncing thread. The incoming alarms (AlarmFeed) refresh then too.</summary>
+    public event EventHandler? Synced;
+
     public AlarmIndex Index { get; private set; } = AlarmIndex.Empty;
     public DateTimeOffset? LastSyncedAt { get; private set; }
     public bool IsSyncing { get; private set; }
@@ -102,6 +105,7 @@ public sealed class KnowledgeBase(
             _apiReachable = true;
             LastSyncError = null;
             logger.LogInformation("Synced {Alarms} alarms and {Solutions} solutions", snapshot.Alarms.Count, snapshot.Solutions.Count);
+            RaiseSynced();
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -309,6 +313,18 @@ public sealed class KnowledgeBase(
         _apiReachable = reachable;
         if (!reachable) LastSyncError = error;
         RaiseChanged();
+    }
+
+    private void RaiseSynced()
+    {
+        try
+        {
+            Synced?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "A KnowledgeBase.Synced handler failed");
+        }
     }
 
     private void RaiseChanged()

@@ -229,6 +229,19 @@ public class LarmApiClient(HttpClient http)
                ?? throw new InvalidOperationException("The API returned an empty test result.");
     }
 
+    /// <summary>
+    /// Alarms that came in by SMS after event <paramref name="after"/>, oldest first (a page at most). Null gives no
+    /// events, only the latest id. Any key may read.
+    /// </summary>
+    public async Task<AlarmEventPage> GetAlarmEventsAsync(int? after, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<AlarmEventPage>(after is null ? "api/alarm-events" : $"api/alarm-events?after={after}", ct)
+           ?? throw new InvalidOperationException("The API returned an empty answer for api/alarm-events.");
+
+    /// <summary>The latest <paramref name="count"/> alarms that came in by SMS (at most 100), newest first.</summary>
+    public async Task<AlarmEventPage> GetLatestAlarmEventsAsync(int count, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<AlarmEventPage>($"api/alarm-events?latest={count}", ct)
+           ?? throw new InvalidOperationException("The API returned an empty answer for api/alarm-events.");
+
     /// <summary>Contact people (admin only). Not part of the sync: it needs a connection.</summary>
     public async Task<List<Contact>> GetContactsAsync(CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<Contact>>("api/contacts", ct) ?? [];
