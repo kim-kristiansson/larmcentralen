@@ -1,4 +1,5 @@
 using System.Globalization;
+using Larmcentralen.Client.Core.Models;
 
 namespace Larmcentralen.Client.UI.Services;
 
@@ -26,6 +27,18 @@ public static class Format
 
     /// <summary>"1 enhet", "3 enheter": the count with the right form of the word.</summary>
     public static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+
+    /// <summary>
+    /// "Gör så här" in the search list: "Kvittera", "Kvittera · 2 åtgärder", "1 åtgärd" or "Ingen åtgärd ännu".
+    /// Kvittera always comes first. The icons are added by the list.
+    /// </summary>
+    public static string Guidance(AlarmGuidance guidance) => guidance.Kind switch
+    {
+        GuidanceKind.Acknowledge => "Kvittera",
+        GuidanceKind.AcknowledgeThenSolutions => $"Kvittera · {Count(guidance.SolutionCount, "åtgärd", "åtgärder")}",
+        GuidanceKind.Solutions => Count(guidance.SolutionCount, "åtgärd", "åtgärder"),
+        _ => "Ingen åtgärd ännu"
+    };
 
     /// <summary>
     /// What a removal takes with it, as a list: "2 enheter, 14 larm och 3 åtgärder". Leaves out what is zero;

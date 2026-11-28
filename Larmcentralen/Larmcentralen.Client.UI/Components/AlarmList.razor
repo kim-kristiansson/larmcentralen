@@ -1,29 +1,66 @@
-<ul class="alarm-list">
-    @foreach (var item in Items)
-    {
-        <li @key="item.Alarm.Id">
-            <a class="alarm-row sev-@SeverityBadge.KeyFor(item.Alarm.Severity)" href="larm/@item.Alarm.Id">
-                <SeverityBadge Value="@item.Alarm.Severity" />
-                <span class="alarm-main">
-                    <span class="alarm-title">@item.Alarm.Title</span>
-                    <span class="alarm-meta">
-                        @if (!string.IsNullOrEmpty(item.Alarm.AlarmCode))
-                        {
-                            <code class="alarm-code">@item.Alarm.AlarmCode</code>
-                        }
-                        <span>@item.Equipment.Title</span>
-                        @if (!string.IsNullOrWhiteSpace(item.Equipment.DisplayName))
-                        {
-                            <span class="muted">· @item.Equipment.DisplayName</span>
-                        }
-                        <span class="muted">· @item.Area.Name</span>
+@* Search results as a quiet table: one row per alarm, thin dividers, the whole row is the link.
+   Prioritet shows a coloured shape and the word (not colour alone). "Gör så här" says at a glance whether to
+   kvittera on the panel, follow åtgärder, or both (Kvittera always first). *@
+@inject KnowledgeBase Kb
+
+<div class="alarm-table">
+    <div class="alarm-table-head" aria-hidden="true">
+        <span>Prioritet</span>
+        <span>Enhet · kod</span>
+        <span>Larm</span>
+        <span class="col-guidance">Gör så här</span>
+    </div>
+    <ul class="alarm-list">
+        @foreach (var item in Items)
+        {
+            var alarm = item.Alarm;
+            var guidance = Kb.Index.GuidanceFor(alarm);
+            <li @key="alarm.Id">
+                <a class="alarm-row" href="larm/@alarm.Id" title="@Tooltip(item)">
+                    <span class="col-severity sev-@SeverityBadge.KeyFor(alarm.Severity)">
+                        <span class="sev-shape" aria-hidden="true">@SeverityBadge.ShapeFor(alarm.Severity)</span>
+                        <span class="visually-hidden">Prioritet </span>@alarm.Severity
                     </span>
-                </span>
-            </a>
-        </li>
-    }
-</ul>
+                    <span class="col-unit">
+                        <span class="unit-title">@item.Equipment.Title</span>
+                        @if (!string.IsNullOrEmpty(alarm.AlarmCode))
+                        {
+                            <code class="unit-code">@alarm.AlarmCode</code>
+                        }
+                    </span>
+                    <span class="col-title">@alarm.Title</span>
+                    <span class="col-guidance guidance-@guidance.Kind.ToString().ToLowerInvariant()">
+                        @switch (guidance.Kind)
+                        {
+                            case GuidanceKind.Acknowledge:
+                            case GuidanceKind.AcknowledgeThenSolutions:
+                                <span class="guidance-icon" aria-hidden="true">✓</span>
+                                break;
+                            case GuidanceKind.Solutions:
+                                <svg class="guidance-icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                    <path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
+                                </svg>
+                                break;
+                        }
+                        <span>@Format.Guidance(guidance)</span>
+                    </span>
+                </a>
+            </li>
+        }
+    </ul>
+</div>
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<AlarmView> Items { get; set; } = [];
+
+    /// <summary>Everyday unit name, avdelning and unit type, on hover.</summary>
+    private static string Tooltip(AlarmView item)
+    {
+        var unit = string.IsNullOrWhiteSpace(item.Equipment.DisplayName)
+            ? item.Equipment.Title
+            : $"{item.Equipment.Title} ({item.Equipment.DisplayName})";
+        var parts = new List<string> { unit, $"Avdelning: {item.Area.Name}" };
+        if (AlarmIndex.TypeOf(item.Equipment) is { } type) parts.Add($"Typ: {type}");
+        return string.Join(" · ", parts);
+    }
 }
