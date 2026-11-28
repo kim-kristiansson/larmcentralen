@@ -19,6 +19,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ContactRole> ContactRoles => Set<ContactRole>();
     public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
     public DbSet<AlarmEvent> AlarmEvents => Set<AlarmEvent>();
+    public DbSet<ContactOrderEntry> ContactOrderEntries => Set<ContactOrderEntry>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -61,6 +62,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(c => c.Phone).HasMaxLength(20);
             e.Property(c => c.Note).HasMaxLength(200);
             e.HasOne(c => c.Role).WithMany(r => r.Contacts).HasForeignKey(c => c.RoleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // "Vem ringer man?": a contact's place in the order of one avdelning, unit or alarm (exactly one is set).
+        // Real foreign keys with cascade: erasing any of them, or the contact, removes the place. Binning leaves it, so a
+        // restore brings the order back. No navigations to the filtered entities, so their query filters don't apply here.
+        modelBuilder.Entity<ContactOrderEntry>(e =>
+        {
+            e.ToTable("ContactOrderEntries", t => t.HasCheckConstraint("CK_ContactOrderEntries_OneScope",
+                "(\"AreaId\" IS NOT NULL) + (\"EquipmentId\" IS NOT NULL) + (\"AlarmId\" IS NOT NULL) = 1"));
+            e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Area>().WithMany().HasForeignKey(x => x.AreaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Equipment>().WithMany().HasForeignKey(x => x.EquipmentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Alarm>().WithMany().HasForeignKey(x => x.AlarmId).OnDelete(DeleteBehavior.Cascade);
+            // A person once per order. SQLite treats NULLs as distinct, so each index only limits its own scope.
+            e.HasIndex(x => new { x.AreaId, x.ContactId }).IsUnique();
+            e.HasIndex(x => new { x.EquipmentId, x.ContactId }).IsUnique();
+            e.HasIndex(x => new { x.AlarmId, x.ContactId }).IsUnique();
+            e.HasIndex(x => x.ContactId);
         });
 
         // Unit types (Enhetstyper). Units point to one by name (Equipment.EquipmentType), not by key, so older apps that

@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128210107_AddAlarmEvents";
+    public override string LastMigrationId => "20261128231852_AddContactOrders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -224,6 +224,46 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RoleId");
 
                 b.ToTable("Contacts");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.ContactOrderEntry", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("AlarmId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("AreaId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ContactId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("EquipmentId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ContactId");
+
+                b.HasIndex("AlarmId", "ContactId")
+                    .IsUnique();
+
+                b.HasIndex("AreaId", "ContactId")
+                    .IsUnique();
+
+                b.HasIndex("EquipmentId", "ContactId")
+                    .IsUnique();
+
+                b.ToTable("ContactOrderEntries", t =>
+                    {
+                        t.HasCheckConstraint("CK_ContactOrderEntries_OneScope", "(\"AreaId\" IS NOT NULL) + (\"EquipmentId\" IS NOT NULL) + (\"AlarmId\" IS NOT NULL) = 1");
+                    });
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.ContactRole", b =>
@@ -554,6 +594,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Role");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.ContactOrderEntry", b =>
+            {
+                b.HasOne("Larmcentralen.Domain.Entities.Alarm", null)
+                    .WithMany()
+                    .HasForeignKey("AlarmId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Larmcentralen.Domain.Entities.Area", null)
+                    .WithMany()
+                    .HasForeignKey("AreaId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Larmcentralen.Domain.Entities.Contact", "Contact")
+                    .WithMany()
+                    .HasForeignKey("ContactId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Larmcentralen.Domain.Entities.Equipment", null)
+                    .WithMany()
+                    .HasForeignKey("EquipmentId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.Navigation("Contact");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.Equipment", b =>

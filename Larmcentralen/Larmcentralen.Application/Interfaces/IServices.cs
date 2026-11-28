@@ -179,3 +179,24 @@ public interface IStatisticsService
     /// </summary>
     Task<UnitStatisticsDto?> GetUnitAsync(int equipmentId, int days, DateTime? now = null);
 }
+
+/// <summary>"Vem ringer man?" orders per avdelning, unit and alarm. Admin only.</summary>
+public interface IContactOrderService
+{
+    /// <summary>The place's own order and what it would inherit; null when the place doesn't exist (or is in the bin).</summary>
+    Task<ContactOrderDto?> GetAsync(Domain.Entities.ContactScope scope, int scopeId);
+
+    /// <summary>Replaces the order. Empty removes a unit's or alarm's own order, so it inherits again.</summary>
+    Task<WriteResult<ContactOrderDto>> SetAsync(Domain.Entities.ContactScope scope, int scopeId, IReadOnlyList<int> contactIds);
+
+    /// <summary>Puts the contact last; nothing changes when the contact is already there.</summary>
+    Task<WriteResult<ContactOrderDto>> AddAsync(Domain.Entities.ContactScope scope, int scopeId, int contactId);
+
+    Task<WriteResult<ContactOrderDto>> RemoveAsync(Domain.Entities.ContactScope scope, int scopeId, int contactId);
+
+    /// <summary>Every place the contact has (not in the bin), for "Kontakt för" and the delete confirmation; null for no such contact.</summary>
+    Task<List<ContactUsageDto>?> GetUsageAsync(int contactId);
+
+    /// <summary>Who to call for the alarm: its own order, else its unit's, else its avdelning's. Null for no such alarm.</summary>
+    Task<ResolvedContactsDto?> ResolveForAlarmAsync(int alarmId);
+}
