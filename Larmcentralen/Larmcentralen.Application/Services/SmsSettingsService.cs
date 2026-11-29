@@ -94,14 +94,49 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
         return new SmsCheck(true, null);
     }
 
-    public async Task RecordAsync(string? from, bool accepted, string result, DateTime? now = null)
+    public async Task RecordAsync(SmsReceived sms, DateTime? now = null)
     {
+        var at = now ?? DateTime.UtcNow;
         var settings = await repo.GetAsync();
-        settings.LastSmsAt = now ?? DateTime.UtcNow;
-        settings.LastSmsFrom = Truncate(from, 50);
-        settings.LastSmsAccepted = accepted;
-        settings.LastSmsResult = Truncate(result, 500);
+        settings.LastSmsAt = at;
+        settings.LastSmsFrom = Truncate(sms.From, 50);
+        settings.LastSmsAccepted = sms.Result != IncomingSmsResult.Rejected;
+        settings.LastSmsResult = Truncate(sms.ResultText, 500);
         await repo.SaveChangesAsync();
+
+        await repo.AddIncomingAsync(new IncomingSms
+        {
+            ReceivedAt = at,
+            From = Truncate(sms.From, 50),
+            Message = Truncate(sms.Message ?? "", 2000)!,
+            Result = sms.Result,
+            ResultText = Truncate(sms.ResultText, 500)!,
+            AlarmId = sms.AlarmId,
+            EquipmentTitle = Truncate(sms.EquipmentTitle, 200),
+            AlarmCode = Truncate(sms.AlarmCode, 50),
+            AlarmTitle = Truncate(sms.AlarmTitle, 300),
+        }, at - IncomingSms.KeptFor);
+    }
+
+    /// <summary>The most one call returns.</summary>
+    public const int IncomingPageSize = 200;
+
+    public async Task<IncomingSmsListDto?> GetIncomingAsync(int latest, string? result = null)
+    {
+        IncomingSmsResult? only = null;
+        if (!string.IsNullOrWhiteSpace(result))
+        {
+            if (!Enum.TryParse<IncomingSmsResult>(result, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed)) return null;
+            only = parsed;
+        }
+        var items = await repo.GetIncomingAsync(Math.Clamp(latest, 1, IncomingPageSize), only);
+        var counts = await repo.CountIncomingAsync();
+        return new IncomingSmsListDto(
+            items.Select(s => new IncomingSmsDto(s.Id, s.ReceivedAt, s.From, s.Message, s.Result.ToString(), s.ResultText,
+                s.AlarmId, s.EquipmentTitle, s.AlarmCode, s.AlarmTitle)).ToList(),
+            counts.GetValueOrDefault(IncomingSmsResult.Accepted),
+            counts.GetValueOrDefault(IncomingSmsResult.Unrecognised),
+            counts.GetValueOrDefault(IncomingSmsResult.Rejected));
     }
 
     public async Task<ElksLogin?> GetElksLoginAsync()
@@ -132,16 +167,9 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
         await repo.SaveChangesAsync();
     }
 
-    public async Task AddUnrecognisedAsync(string? from, string message, DateTime? now = null)
-        => await repo.AddUnrecognisedAsync(new UnrecognisedSms
-        {
-            ReceivedAt = now ?? DateTime.UtcNow,
-            From = Truncate(from, 50),
-            Message = Truncate(message, 2000)!,
-        });
-
     public async Task<List<UnrecognisedSmsDto>> GetUnrecognisedAsync()
-        => (await repo.GetUnrecognisedAsync()).Select(s => new UnrecognisedSmsDto(s.Id, s.ReceivedAt, s.From, s.Message)).ToList();
+        => (await repo.GetIncomingAsync(IncomingSms.MaxUnrecognised, IncomingSmsResult.Unrecognised))
+            .Select(s => new UnrecognisedSmsDto(s.Id, s.ReceivedAt, s.From, s.Message)).ToList();
 
     public Task<bool> DeleteUnrecognisedAsync(int? id) => repo.DeleteUnrecognisedAsync(id);
 

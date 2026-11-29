@@ -145,7 +145,7 @@ public sealed class SmsNewAlarmTests : IClassFixture<ApiFactory>
         await SmsAsync(first);
         await SmsAsync(second);
 
-        Assert.Contains("Okända SMS", await LastResultAsync(c));
+        Assert.Contains("Okänt format", await LastResultAsync(c));
         var kept = await UnknownAsync(c);
         Assert.Equal([second, first], kept.Select(k => k.Message));
         Assert.All(kept, k => Assert.Equal(Sender, k.From));

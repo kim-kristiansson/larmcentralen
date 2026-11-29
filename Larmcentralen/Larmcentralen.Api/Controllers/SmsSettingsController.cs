@@ -4,6 +4,7 @@ using Larmcentralen.Application.DTOs;
 using Larmcentralen.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace Larmcentralen.Api.Controllers;
 
@@ -14,11 +15,21 @@ namespace Larmcentralen.Api.Controllers;
 [ApiController]
 [Route("api/settings/sms")]
 [Authorize(Policy = Policies.Edit)]
-public class SmsSettingsController(ISmsSettingsService service, ElksAccount account) : ControllerBase
+public class SmsSettingsController(ISmsSettingsService service, ElksAccount account, IOptions<ElksOptions> elks) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<SmsSettingsDto>> Get()
-        => Ok(await service.GetAsync());
+        => Ok(await service.GetAsync() with { FetchIntervalSeconds = Math.Max(0, elks.Value.FetchIntervalSeconds) });
+
+    /// <summary>
+    /// Every SMS that reached the server (kept a year), newest first: <c>?latest=100</c> (1 to 200, default 100) and
+    /// optionally <c>?result=Accepted|Unrecognised|Rejected</c>, with how many are kept of each. 400 for another result.
+    /// </summary>
+    [HttpGet("incoming")]
+    public async Task<ActionResult<IncomingSmsListDto>> GetIncoming([FromQuery] int latest = 100, [FromQuery] string? result = null)
+        => await service.GetIncomingAsync(latest, result) is { } list
+            ? Ok(list)
+            : Problem(statusCode: 400, detail: "Resultatet ska vara Accepted, Unrecognised eller Rejected.");
 
     /// <summary>400 (with a Swedish reason) when a number isn't a Swedish phone number, or the login is half filled in.</summary>
     [HttpPut]
@@ -26,7 +37,7 @@ public class SmsSettingsController(ISmsSettingsService service, ElksAccount acco
     {
         var result = await service.UpdateAsync(dto);
         return result.Status == WriteStatus.Ok
-            ? Ok(result.Value)
+            ? Ok(result.Value! with { FetchIntervalSeconds = Math.Max(0, elks.Value.FetchIntervalSeconds) })
             : this.ToError(result.Status, result.Error);
     }
 

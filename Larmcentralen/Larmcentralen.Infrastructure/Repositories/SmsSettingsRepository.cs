@@ -29,22 +29,36 @@ public class SmsSettingsRepository(AppDbContext db) : ISmsSettingsRepository
 
     public async Task SaveChangesAsync() => await db.SaveChangesAsync();
 
-    public async Task AddUnrecognisedAsync(UnrecognisedSms sms)
+    public async Task AddIncomingAsync(IncomingSms sms, DateTime keepFrom)
     {
-        db.UnrecognisedSms.Add(sms);
+        db.IncomingSms.Add(sms);
         await db.SaveChangesAsync();
-        await db.UnrecognisedSms
-            .OrderByDescending(s => s.ReceivedAt).ThenByDescending(s => s.Id)
-            .Skip(UnrecognisedSms.MaxKept)
-            .ExecuteDeleteAsync();
+        await db.IncomingSms.Where(s => s.ReceivedAt < keepFrom && s.Id != sms.Id).ExecuteDeleteAsync();
+        if (sms.Result == IncomingSmsResult.Unrecognised)
+        {
+            await db.IncomingSms
+                .Where(s => s.Result == IncomingSmsResult.Unrecognised)
+                .OrderByDescending(s => s.ReceivedAt).ThenByDescending(s => s.Id)
+                .Skip(IncomingSms.MaxUnrecognised)
+                .ExecuteDeleteAsync();
+        }
     }
 
-    public async Task<List<UnrecognisedSms>> GetUnrecognisedAsync()
-        => await db.UnrecognisedSms.AsNoTracking().OrderByDescending(s => s.ReceivedAt).ThenByDescending(s => s.Id).ToListAsync();
+    public async Task<List<IncomingSms>> GetIncomingAsync(int max, IncomingSmsResult? result)
+        => await (result is { } only ? db.IncomingSms.Where(s => s.Result == only) : db.IncomingSms)
+            .AsNoTracking()
+            .OrderByDescending(s => s.ReceivedAt).ThenByDescending(s => s.Id)
+            .Take(max)
+            .ToListAsync();
+
+    public async Task<Dictionary<IncomingSmsResult, int>> CountIncomingAsync()
+        => await db.IncomingSms.GroupBy(s => s.Result).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count);
 
     public async Task<bool> DeleteUnrecognisedAsync(int? id)
     {
-        var query = id is null ? db.UnrecognisedSms : db.UnrecognisedSms.Where(s => s.Id == id);
+        var unknown = db.IncomingSms.Where(s => s.Result == IncomingSmsResult.Unrecognised);
+        var query = id is null ? unknown : unknown.Where(s => s.Id == id);
         return await query.ExecuteDeleteAsync() > 0 || id is null;
     }
 }

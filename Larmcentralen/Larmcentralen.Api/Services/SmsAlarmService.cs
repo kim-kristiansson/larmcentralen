@@ -11,7 +11,7 @@ namespace Larmcentralen.Api.Services;
 /// to the configured 46elks number count (Inställningar, SMS-larm). The alarm is looked up in the knowledge base by
 /// unit and code. One that isn't documented yet is added, like the import adds alarms: the unit too if needed
 /// (beside the other OCSS units), the shared code, and the SMS text as the unit's own text, priority Låg. An SMS
-/// that doesn't look like an alarm is kept word for word under Okända SMS.
+/// that doesn't look like an alarm is kept word for word in the incoming log (Okänt format).
 /// Every alarm that is found or added is also kept a year as an AlarmEvent, for Aviseringar and Statistik in the apps.
 /// What happened to the last SMS is kept for the admin page.
 /// </summary>
@@ -38,29 +38,31 @@ public partial class SmsAlarmService(
         if (!check.Accepted)
         {
             logger.LogWarning("SMS from {From} to {To} turned away: {Reason}", from, to, check.Reason);
-            await settings.RecordAsync(from, false, check.Reason!);
+            await settings.RecordAsync(new SmsReceived(from, message, IncomingSmsResult.Rejected, check.Reason!));
             return;
         }
 
         logger.LogInformation("SMS received from {From}: {Message}", from, message);
-        await settings.RecordAsync(from, true, await HandleAsync(from, message));
+        await settings.RecordAsync(await HandleAsync(from, message));
     }
 
 
-    /// <summary>What happened, in Swedish, for the admin page.</summary>
-    private async Task<string> HandleAsync(string? from, string? message)
+    /// <summary>What became of it, with a Swedish text for the admin page.</summary>
+    private async Task<SmsReceived> HandleAsync(string? from, string? message)
     {
+        SmsReceived Done(string text) => new(from, message, IncomingSmsResult.Accepted, text);
+
         if (ParseSms(message) is not var (equipment, alarmCode, description))
         {
             // Kept word for word, so a format we don't know yet can be added later.
             logger.LogWarning("Could not parse SMS: {Message}", message);
-            await settings.AddUnrecognisedAsync(from, message ?? "");
-            return "Texten känns inte igen som ett larm (väntade \"… Line : T102 : M206.6 …\"). SMS:et finns under Okända SMS.";
+            return new SmsReceived(from, message, IncomingSmsResult.Unrecognised,
+                "Texten känns inte igen som ett larm (väntade \"… Line : T102 : M206.6 …\"). SMS:et sparas ord för ord under Inkomna SMS, Okänt format.");
         }
 
         var units = await equipmentRepo.FindByTitleAsync(equipment, null);
         if (units.Count > 1)
-            return $"Enheten {equipment} finns på flera avdelningar, så det går inte att veta vilken som menas.";
+            return Done($"Enheten {equipment} finns på flera avdelningar, så det går inte att veta vilken som menas.");
 
         string? added = null;
         var unitId = units.SingleOrDefault()?.Id;
@@ -68,10 +70,10 @@ public partial class SmsAlarmService(
         {
             // Not documented yet: add the unit the way the import does, beside the alarm system's other units.
             if (await OcssAreaAsync() is not { } areaId)
-                return $"Enheten {equipment} finns inte, och larmsystemets enheter (kategori OCSS) finns inte på en enda avdelning att lägga den på.";
+                return Done($"Enheten {equipment} finns inte, och larmsystemets enheter (kategori OCSS) finns inte på en enda avdelning att lägga den på.");
             var created = await equipmentService.CreateAsync(new CreateEquipmentDto(equipment, null, OcssCategory, null, areaId));
             if (created.Status != WriteStatus.Ok)
-                return $"Enheten {equipment} finns inte och kunde inte läggas till: {created.Error ?? created.Status.ToString()}";
+                return Done($"Enheten {equipment} finns inte och kunde inte läggas till: {created.Error ?? created.Status.ToString()}");
             unitId = created.Value!.Id;
             added = $"Enheten {equipment} och larmet";
             logger.LogInformation("Unit {Equipment} added from an alarm SMS", equipment);
@@ -88,7 +90,7 @@ public partial class SmsAlarmService(
                 $"Lades till automatiskt från ett SMS-larm {DateTime.Now:yyyy-MM-dd HH:mm}. Saknar åtgärder.", unitId.Value));
             alarm = await alarmRepo.FindByCodeAsync(unitId.Value, alarmCode); // another SMS may have added it meanwhile
             if (alarm is null)
-                return $"{alarmCode} på {equipment} finns inte och kunde inte läggas till: {result.Error ?? result.Status.ToString()}";
+                return Done($"{alarmCode} på {equipment} finns inte och kunde inte läggas till: {result.Error ?? result.Status.ToString()}");
             if (result.Status == WriteStatus.Ok) added ??= "Larmet";
             logger.LogInformation("Alarm {Code} on {Equipment} added from an alarm SMS", alarmCode, equipment);
         }
@@ -98,7 +100,8 @@ public partial class SmsAlarmService(
         await RecordEventAsync(alarm, code, unit, description);
         var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till åtgärder i larmcentralen.";
         logger.LogInformation("Alarm {Code} on {Equipment} ({Severity}) received", code, unit, alarm.Severity);
-        return $"{code} på {unit} ({alarm.Severity}).{addedText}";
+        return new SmsReceived(from, message, IncomingSmsResult.Accepted, $"{code} på {unit} ({alarm.Severity}).{addedText}",
+            alarm.Id, unit, code, alarm.Title);
     }
 
     /// <summary>

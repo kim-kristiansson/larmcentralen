@@ -258,4 +258,90 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("känns inte igen", (await GetSettingsAsync(c)).LastSms!.Result);
     }
+
+    private record Incoming(int Id, DateTime ReceivedAt, string? From, string Message, string Result, string ResultText,
+        int? AlarmId, string? EquipmentTitle, string? AlarmCode, string? AlarmTitle);
+    private record IncomingList(List<Incoming> Items, int Accepted, int Unrecognised, int Rejected);
+
+    private static async Task<IncomingList> IncomingAsync(HttpClient c, string query = "latest=200")
+        => (await c.GetFromJsonAsync<IncomingList>($"api/settings/sms/incoming?{query}", Json, Ct))!;
+
+    [Fact]
+    public async Task Every_incoming_SMS_is_logged_with_what_became_of_it()
+    {
+        using var c = Admin();
+        var unit = await SeedUnitAsync(c);
+        await PutSettingsAsync(c, new { elksNumber = ElksNumber, senderNumbers = new[] { Sender } });
+        var alarmText = $"06:56 / T10-T7 Line : {unit} : M206.6 Ingen svarssignal {Unique("")}";
+        var unknownText = $"OCSS omstartad {Unique("")}";
+        var strangerText = $"Hej {Unique("")}";
+
+        (await SmsAsync(Sender, ElksNumber, alarmText)).Dispose();
+        (await SmsAsync(Sender, ElksNumber, unknownText)).Dispose();
+        (await SmsAsync("+46709990000", ElksNumber, strangerText)).Dispose();
+
+        var log = await IncomingAsync(c);
+        var alarm = Assert.Single(log.Items, i => i.Message == alarmText);
+        Assert.Equal(("Accepted", unit, "M206.6", "Ingen svarssignal tändbrännare"), (alarm.Result, alarm.EquipmentTitle, alarm.AlarmCode, alarm.AlarmTitle));
+        Assert.NotNull(alarm.AlarmId);
+        Assert.Equal(Sender, alarm.From);
+        Assert.Equal($"M206.6 på {unit} (Hög).", alarm.ResultText);
+        var unknown = Assert.Single(log.Items, i => i.Message == unknownText);
+        Assert.Equal("Unrecognised", unknown.Result);
+        Assert.Null(unknown.AlarmId);
+        var stranger = Assert.Single(log.Items, i => i.Message == strangerText);
+        Assert.Equal("Rejected", stranger.Result);
+        Assert.Contains("inte en godkänd avsändare", stranger.ResultText);
+        // Newest first, and counted per result.
+        Assert.True(log.Items.IndexOf(stranger) < log.Items.IndexOf(alarm));
+        Assert.True(log.Accepted >= 1 && log.Unrecognised >= 1 && log.Rejected >= 1);
+
+        // One result only; the unknown one is also in the old "Okända SMS" list.
+        Assert.All((await IncomingAsync(c, "latest=200&result=rejected")).Items, i => Assert.Equal("Rejected", i.Result));
+        Assert.Contains((await IncomingAsync(c, "latest=200&result=Rejected")).Items, i => i.Message == strangerText);
+        using (var bad = await c.GetAsync("api/settings/sms/incoming?result=Alla", Ct))
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_same_SMS_through_the_webhook_twice_is_logged_once()
+    {
+        using var c = Admin();
+        var unit = await SeedUnitAsync(c);
+        await PutSettingsAsync(c, new { elksNumber = ElksNumber, senderNumbers = new[] { Sender } });
+        var text = $"07:01 / T10-T7 Line : {unit} : M200.0 Batteribortfall {Unique("")}";
+        using var client = Client(null);
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await client.PostAsync($"api/webhooks/sms?secret={ApiFactory.WebhookSecret}", new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["from"] = Sender, ["to"] = ElksNumber, ["message"] = text, ["id"] = "s-twice-" + unit }), Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        Assert.Single((await IncomingAsync(c)).Items, i => i.Message == text);
+    }
+
+    [Fact]
+    public async Task The_incoming_log_keeps_a_year()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var sms = scope.ServiceProvider.GetRequiredService<Larmcentralen.Application.Interfaces.ISmsSettingsService>();
+        var old = $"Gammalt {Unique("")}";
+        var kept = $"Nästan ett år {Unique("")}";
+        await sms.RecordAsync(new(Sender, old, IncomingSmsResult.Rejected, "-"), DateTime.UtcNow - IncomingSms.KeptFor - TimeSpan.FromHours(1));
+        await sms.RecordAsync(new(Sender, kept, IncomingSmsResult.Rejected, "-"), DateTime.UtcNow - IncomingSms.KeptFor + TimeSpan.FromHours(1));
+        await sms.RecordAsync(new(Sender, "Nu", IncomingSmsResult.Rejected, "-"), DateTime.UtcNow);
+
+        var all = (await sms.GetIncomingAsync(200, "Rejected"))!.Items;
+        Assert.DoesNotContain(all, i => i.Message == old);
+        Assert.Contains(all, i => i.Message == kept);
+    }
+
+    [Fact]
+    public async Task The_incoming_log_is_admin_only()
+    {
+        using var reader = Client(ApiFactory.ReadKey);
+        using var response = await reader.GetAsync("api/settings/sms/incoming", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

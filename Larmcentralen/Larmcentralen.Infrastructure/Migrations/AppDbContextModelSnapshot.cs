@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129050621_RemoveSmsAlertRecipient";
+    public override string LastMigrationId => "20261129051817_AddIncomingSmsLog";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -381,6 +381,58 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("EquipmentTypes");
             });
 
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.IncomingSms", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AlarmCode")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("AlarmId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AlarmTitle")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("EquipmentTitle")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("From")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Message")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ReceivedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Result")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ResultText")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReceivedAt");
+
+                b.HasIndex("Result", "ReceivedAt");
+
+                b.ToTable("IncomingSms");
+            });
+
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SmsSettings", b =>
             {
                 b.Property<int>("Id")
@@ -509,31 +561,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("TrashBatches");
-            });
-
-        modelBuilder.Entity("Larmcentralen.Domain.Entities.UnrecognisedSms", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("From")
-                    .HasMaxLength(50)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Message")
-                    .IsRequired()
-                    .HasMaxLength(2000)
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("ReceivedAt")
-                    .HasColumnType("TEXT");
-
-                b.HasKey("Id");
-
-                b.HasIndex("ReceivedAt");
-
-                b.ToTable("UnrecognisedSms");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.Alarm", b =>

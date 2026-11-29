@@ -154,8 +154,9 @@ An alarm that isn't documented yet is added like the import adds alarms: the sha
 unit's own text, priority Låg, and a note that it has no åtgärder yet. A missing unit is added too, in the
 avdelning the alarm system's other units (category OCSS) are in, today SQ-linan. Everything on the number comes
 from that line now; if another line ever shares it, the "T10-T7 Line" in the SMS is how to tell them apart.
-An SMS that doesn't match the format is kept word for word (the latest 200) and listed under "Okända SMS" on
-the SMS-larm page, so a new format can be added later. The API sends no SMS
+An SMS that doesn't match the format is kept word for word (the latest 200) and listed under "Inkomna SMS" (Okänt format) on
+the SMS-larm page, so a new format can be added later. Every incoming SMS (alarm, unknown format or turned away) is
+logged there for a year (`GET api/settings/sms/incoming?latest=100&result=…`, admin only). The API sends no SMS
 of its own: every alarm that comes in is kept as an alarm event and shows under Aviseringar in the apps.
 After a failed fetch the API waits longer each time (up to 5 minutes). The page shows the last SMS,
 what happened to it and the last fetch (or why it failed); nothing else is logged. The webhook always

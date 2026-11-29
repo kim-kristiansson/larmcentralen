@@ -88,8 +88,14 @@ public interface ISmsSettingsService
     /// <summary>Accepted only from a configured sender to the configured 46elks number.</summary>
     Task<SmsCheck> CheckIncomingAsync(string? from, string? to);
 
-    /// <summary>Keeps what happened to the last SMS, for the admin page.</summary>
-    Task RecordAsync(string? from, bool accepted, string result, DateTime? now = null);
+    /// <summary>Keeps what happened to the SMS: as the last SMS, and in the incoming log (Inkomna SMS).</summary>
+    Task RecordAsync(SmsReceived sms, DateTime? now = null);
+
+    /// <summary>
+    /// The latest <paramref name="latest"/> incoming SMS (1 to <c>IncomingPageSize</c>), newest first, optionally of one result
+    /// ("Accepted", "Unrecognised", "Rejected"); null when <paramref name="result"/> is none of them.
+    /// </summary>
+    Task<IncomingSmsListDto?> GetIncomingAsync(int latest, string? result = null);
 
     /// <summary>The 46elks number and where fetching from 46elks' SMS history stopped last time.</summary>
     /// <summary>
@@ -102,9 +108,6 @@ public interface ISmsSettingsService
 
     /// <summary>Keeps when 46elks was last asked and how it went; moves the fetch mark forward (never back).</summary>
     Task RecordFetchAsync(DateTime at, DateTime? fetchedUntil, string? error);
-
-    /// <summary>Keeps an SMS that didn't match the alarm format, word for word.</summary>
-    Task AddUnrecognisedAsync(string? from, string message, DateTime? now = null);
 
     /// <summary>The kept SMS that didn't match, newest first.</summary>
     Task<List<UnrecognisedSmsDto>> GetUnrecognisedAsync();

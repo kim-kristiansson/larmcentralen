@@ -4,9 +4,10 @@ namespace Larmcentralen.Application.DTOs;
 /// Settings for incoming alarm SMS (admin only). Numbers are in international form (+46…).
 /// <see cref="LastSms"/> is null until the first SMS has come in.
 /// The 46elks password is write-only: only <see cref="HasElksPassword"/> says whether one is saved.
+/// <see cref="FetchIntervalSeconds"/>: how often the API fetches new SMS from 46elks (0: it doesn't, webhook only).
 /// </summary>
 public record SmsSettingsDto(string? ElksNumber, List<string> SenderNumbers, LastSmsDto? LastSms, DateTime? UpdatedAt,
-    LastFetchDto? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false);
+    LastFetchDto? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null);
 
 /// <summary>The last SMS that came in, and what happened to it (Swedish).</summary>
 public record LastSmsDto(DateTime ReceivedAt, string? From, bool Accepted, string Result);
@@ -36,3 +37,17 @@ public record SmsConnectionTestDto(bool Ok, List<string> Messages);
 
 /// <summary>An SMS from the alarm system that didn't match the alarm format, word for word.</summary>
 public record UnrecognisedSmsDto(int Id, DateTime ReceivedAt, string? From, string Message);
+
+/// <summary>An SMS that reached the server and what became of it, to be logged (see IncomingSms).</summary>
+public record SmsReceived(string? From, string? Message, Larmcentralen.Domain.Entities.IncomingSmsResult Result, string ResultText,
+    int? AlarmId = null, string? EquipmentTitle = null, string? AlarmCode = null, string? AlarmTitle = null);
+
+/// <summary>
+/// One incoming SMS for "Inkomna SMS". <see cref="Result"/> is "Accepted" (an alarm), "Unrecognised" (not in the alarm
+/// format) or "Rejected" (turned away). For an alarm, the unit, code and title are set.
+/// </summary>
+public record IncomingSmsDto(int Id, DateTime ReceivedAt, string? From, string Message, string Result, string ResultText,
+    int? AlarmId, string? EquipmentTitle, string? AlarmCode, string? AlarmTitle);
+
+/// <summary>The latest incoming SMS (newest first) and how many are kept of each result.</summary>
+public record IncomingSmsListDto(List<IncomingSmsDto> Items, int Accepted, int Unrecognised, int Rejected);

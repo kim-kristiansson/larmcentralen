@@ -46,12 +46,12 @@ public sealed class DemoOverlayTests
         var solution = (await services.GetRequiredService<ISolutionService>().CreateAsync(
             new CreateSolutionDto("Påhittad åtgärd", "1. Gör så här", 10, null, AlarmIds: [alarms[0]]))).Solution!.Id;
         await services.GetRequiredService<ISmsSettingsService>()
-            .UpdateAsync(new("070-174 06 19", ["070-174 06 20"], ElksUsername: "u-demo"));
+            .UpdateAsync(new("070-174 06 19", ["070-174 06 20"]));
         return new Plant(area, unit, alarms, solution);
     }
 
     [Fact]
-    public async Task It_adds_events_contacts_and_kvitteringslarm_keeps_the_atgarder_and_clears_the_sms_settings()
+    public async Task It_adds_events_contacts_and_kvitteringslarm_keeps_the_atgarder_and_sets_invented_sms_numbers()
     {
         await using var factory = new ApiFactory();
         using var scope = factory.Services.CreateScope();
@@ -69,7 +69,10 @@ public sealed class DemoOverlayTests
         Assert.Equal(("Påhittad åtgärd", "1. Gör så här"), (solution!.Title, solution.Content));
 
         var sms = await s.GetRequiredService<ISmsSettingsService>().GetAsync();
-        Assert.Equal((null, 0, null), (sms.ElksNumber, sms.SenderNumbers.Count, sms.ElksUsername));
+        Assert.Equal(("+46701740690", 1, (string?)null), (sms.ElksNumber, sms.SenderNumbers.Count, sms.ElksUsername));
+        var incoming = (await s.GetRequiredService<ISmsSettingsService>().GetIncomingAsync(200))!;
+        Assert.True(incoming.Accepted > 0);
+        Assert.Equal("Accepted", incoming.Items[0].Result);
 
         var orders = s.GetRequiredService<IContactOrderService>();
         Assert.NotEmpty((await orders.GetAsync(ContactScope.Area, plant.Area))!.Contacts);

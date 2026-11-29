@@ -10,7 +10,7 @@ namespace Larmcentralen.Application.Services;
 /// alarms that are there, marks some alarms as kvitteringslarm (unless some already are), and, when the copy has no
 /// contacts, invented people (070-174 06 xx, the range set aside for fiction) with a Kontaktordning per avdelning
 /// and a unit and an alarm with their own order. It never writes åtgärder, and keeps contacts and orders that exist.
-/// It clears the SMS settings so the demo can never send anything. Everything goes through the normal services.
+// SMS-larm gets invented numbers (no 46elks login, so nothing is ever fetched) and a few days of incoming SMS. Everything goes through the normal services.
 /// Nothing real is in this file: it only works with what it finds in the copy. Whether the target is a copy is
 /// checked by <see cref="DemoGuard"/> before this runs.
 /// </summary>
@@ -43,9 +43,9 @@ public class DemoOverlay(
         var at = now ?? DateTime.UtcNow;
         var random = new Random(RandomSeed);
 
-        // Never send anything from the demo: no 46elks login, no numbers.
-        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto("", [], ElksUsername: ""));
-        if (cleared.Status != WriteStatus.Ok) return new Result(false, $"SMS-inställningarna kunde inte tömmas: {cleared.Error}");
+        // Invented numbers and no 46elks login: the demo never reaches 46elks.
+        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto(DemoElksNumber, [DemoSender], ElksUsername: ""));
+        if (cleared.Status != WriteStatus.Ok) return new Result(false, $"SMS-inställningarna kunde inte ställas in: {cleared.Error}");
 
         var snapshot = await sync.GetSnapshotAsync();
         if (snapshot.Alarms.Count == 0) return new Result(false, "Kopian har inga larm att lägga demodata på.");
@@ -54,10 +54,11 @@ public class DemoOverlay(
         var acknowledge = await MarkAcknowledgeAsync(snapshot, random);
         var people = await AddContactsAsync(snapshot, random);
         var eventCount = await AddEventsAsync(snapshot, units, random, at);
+        await AddIncomingSmsAsync(snapshot, units, random, at);
 
         return new Result(true,
             $"Demodata ovanpå kopian: {eventCount} larmhändelser, {acknowledge} nya kvitteringslarm, {people} påhittade kontakter. "
-            + "SMS-inställningarna är tömda.", eventCount, acknowledge, people);
+            + "SMS-larm har påhittade nummer och inkomna SMS, ingen inloggning.", eventCount, acknowledge, people);
     }
 
     /// <summary>About one alarm in eight becomes a kvitteringslarm, mostly lower priorities. Skipped if the copy has any already.</summary>
@@ -139,6 +140,46 @@ public class DemoOverlay(
             }
         }
         return count;
+    }
+
+    /// <summary>Invented numbers for SMS-larm, from the range set aside for fiction.</summary>
+    public const string DemoElksNumber = "070-174 06 90";
+    public const string DemoSender = "070-174 06 91";
+    private const string DemoStranger = "+46701740699";
+
+    /// <summary>Three days of incoming SMS for "Inkomna SMS": mostly alarms, a few in an unknown format, a few turned away.</summary>
+    private async Task AddIncomingSmsAsync(SyncSnapshotDto snapshot, Dictionary<int, SyncEquipmentDto> units, Random random, DateTime now)
+    {
+        var sender = "+46701740691";
+        var candidates = snapshot.Alarms.Where(a => !string.IsNullOrWhiteSpace(a.AlarmCode)).OrderBy(a => a.Id).ToList();
+        if (candidates.Count == 0) return;
+        var times = Enumerable.Range(0, 40).Select(_ => now.AddMinutes(-random.Next(5, 3 * 24 * 60))).Order().ToList();
+        times.Add(now.AddMinutes(-2));
+        for (var i = 0; i < times.Count; i++)
+        {
+            var t = times[i];
+            var local = StatisticsService.ToLocal(t);
+            var kind = i == times.Count - 1 ? 0 : random.Next(100);
+            if (kind is >= 88 and < 94)
+            {
+                var text = random.Next(2) == 0 ? $"{local:HH:mm} / OCSS omstartad efter strömavbrott" : $"{local:HH:mm} / T10-T7 Line : Kvittens från operatör";
+                await sms.RecordAsync(new SmsReceived(sender, text, IncomingSmsResult.Unrecognised,
+                    "Texten känns inte igen som ett larm (väntade \"… Line : T102 : M206.6 …\"). SMS:et sparas ord för ord under Inkomna SMS, Okänt format."), t);
+            }
+            else if (kind >= 94)
+            {
+                await sms.RecordAsync(new SmsReceived(DemoStranger, "Hej! Är det här numret till jouren?", IncomingSmsResult.Rejected,
+                    $"{DemoStranger} är inte en godkänd avsändare."), t);
+            }
+            else
+            {
+                var a = candidates[random.Next(candidates.Count)];
+                var unit = units.GetValueOrDefault(a.EquipmentId)?.Title ?? "";
+                var text = $"{local:HH:mm} / T10-T7 Line : {unit} : {a.AlarmCode} {a.Title}";
+                await sms.RecordAsync(new SmsReceived(sender, text, IncomingSmsResult.Accepted, $"{a.AlarmCode} på {unit} ({a.Severity}).",
+                    a.Id, unit, a.AlarmCode, a.Title), t);
+            }
+        }
     }
 
     private static int Rank(string severity) => severity switch { "Låg" => 0, "Medel" => 1, "Hög" => 2, "Kritisk" => 3, _ => 1 };
