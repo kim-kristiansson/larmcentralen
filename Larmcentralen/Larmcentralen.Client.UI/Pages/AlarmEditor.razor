@@ -5,6 +5,7 @@
 
 <PageTitle>@(IsNew ? "Nytt larm" : "Redigera larm") · Larmcentralen</PageTitle>
 
+<AdminSettingsShell Enabled="IsNew">
 <p class="back"><a href="@BackHref">← @(IsNew ? (FromUnit is null ? "Tillbaka till inställningar" : "Tillbaka till utrustning") : "Tillbaka till larmet")</a></p>
 <h1 class="page-title">@(IsNew ? "Nytt larm" : "Redigera larm")</h1>
 
@@ -141,6 +142,8 @@ else
         </div>
     }
 }
+
+</AdminSettingsShell>
 
 @code {
     [Parameter] public int? Id { get; set; }

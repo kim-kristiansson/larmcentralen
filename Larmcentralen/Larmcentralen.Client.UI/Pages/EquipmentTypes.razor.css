@@ -1,17 +1,5 @@
-.intro { margin: 0 0 var(--space-4); max-width: 72ch; }
-.toolbar { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }
-.editor { margin-bottom: var(--space-4); }
-.form-title { font-size: var(--text-lg); margin: 0; }
+.intro { max-width: 90ch; }
 .optional { font-weight: 400; color: var(--muted); }
 .field-help { font-size: var(--text-sm); color: var(--muted); font-weight: 400; }
-.prefix-field { max-width: 48ch; }
 ::deep .prefix-input { max-width: 12ch; font-family: var(--font-mono); text-transform: uppercase; }
-
-.types { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); padding: var(--space-4); margin-top: var(--space-4); }
-.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-2); flex-wrap: wrap; }
-.type-name { font-weight: 600; min-width: 14ch; }
-.rule { color: var(--ink-soft); font-size: var(--text-md); }
 .prefix { font-family: var(--font-mono); font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 0 6px; }
-.count { color: var(--muted); font-size: var(--text-md); }
-.spacer { flex: 1; }

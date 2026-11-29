@@ -1,9 +1,11 @@
 @page "/installningar/kontakter"
 @inherits KnowledgeBaseComponent
 @using Larmcentralen.Client.Core.Api
+@inject NavigationManager Nav
 
 <PageTitle>Kontakter · Larmcentralen</PageTitle>
 
+<AdminSettingsShell>
 <p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
 <h1 class="page-title">Kontakter</h1>
 
@@ -315,6 +317,8 @@ else
                    OnConfirm="DeleteRoleAsync" OnCancel="@(() => _roleToDelete = null)" />
 }
 
+</AdminSettingsShell>
+
 @code {
     private enum Tab { Contacts, Roles, Order }
 
@@ -409,6 +413,15 @@ else
         _highlightArea = null;
         // The same link followed again later must work again.
         _linkApplied = null;
+        // The address follows the tab, so the side menu in Inställningar marks the right one.
+        var href = tab switch
+        {
+            Tab.Order => ContactLinks.Kontaktordning(),
+            Tab.Roles => $"{ContactLinks.ContactsPage}?flik=roller",
+            _ => ContactLinks.ContactsPage
+        };
+        if (!string.Equals(Nav.ToBaseRelativePath(Nav.Uri), href, StringComparison.OrdinalIgnoreCase))
+            Nav.NavigateTo(href, replace: true);
     }
 
     /// <summary>Left and right arrows move between the tabs, Home and End to the first and last, as in any tab list.</summary>

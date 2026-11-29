@@ -4,16 +4,20 @@
 
 <PageTitle>Papperskorg · Larmcentralen</PageTitle>
 
+<AdminSettingsShell>
 <p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
-<h1 class="page-title">Papperskorg</h1>
 
 @if (!CanEdit)
 {
+    <h1 class="page-title">Papperskorg</h1>
     <NoEditAccess />
 }
 else
 {
-    <p class="muted intro">
+    <div class="admin-head">
+        <h1>Papperskorg</h1>
+    </div>
+    <p class="admin-sub intro">
         Borttagna avdelningar och enheter ligger här med allt som hörde till dem: enheter, larm och åtgärder.
         Återställ för att få tillbaka allt som det var. Efter 30 dagar raderas de för gott.
     </p>
@@ -37,37 +41,62 @@ else
     }
     else if (_items.Count == 0)
     {
-        <p class="muted">Papperskorgen är tom.</p>
+        <div class="empty-state">
+            <h2>Papperskorgen är tom</h2>
+            <p>Det du tar bort under Utrustning hamnar här i 30 dagar.</p>
+        </div>
     }
     else
     {
-        <ul class="trash">
-            @foreach (var item in _items)
-            {
-                var along = Format.Contents(item.IsArea ? item.EquipmentCount : 0, item.AlarmCount, item.SolutionCount);
-                var daysLeft = DaysLeft(item);
-                <li class="trash-item">
-                    <div class="trash-text">
-                        <span class="trash-title">
-                            @item.Title
-                            <span class="kind">@(item.IsArea ? "Avdelning" : "Enhet")</span>
-                        </span>
-                        <span class="muted">
-                            @if (!item.IsArea && item.AreaTitle is not null) { <text>@item.AreaTitle · </text> }
-                            @(along is null ? "inget mer" : $"med {along}")
-                            · borttagen @Format.When(new DateTimeOffset(item.DeletedAt, TimeSpan.Zero))
-                        </span>
-                        <span class="days @(daysLeft <= 3 ? "soon" : "")">
-                            @(daysLeft <= 0 ? "Raderas i dag" : $"Raderas om {Format.Count(daysLeft, "dag", "dagar")}")
-                        </span>
-                    </div>
-                    <div class="trash-actions">
-                        <OnlineButton Class="btn btn-small" Disabled="_busy" OnClick="@(() => RestoreAsync(item))">Återställ</OnlineButton>
-                        <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_busy" OnClick="@(() => _confirm = item)">Radera nu</OnlineButton>
-                    </div>
-                </li>
-            }
-        </ul>
+        <div class="table-wrap">
+            <table class="admin-table" aria-label="Papperskorg">
+                <thead>
+                    <tr>
+                        <th scope="col">Namn</th>
+                        <th scope="col">Sort</th>
+                        <th scope="col">Innehåll</th>
+                        <th scope="col">Borttagen</th>
+                        <th scope="col">Raderas</th>
+                        <th scope="col" class="actions-col"><span class="visually-hidden">Åtgärder</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _items)
+                    {
+                        var along = Format.Contents(item.IsArea ? item.EquipmentCount : 0, item.AlarmCount, item.SolutionCount);
+                        var daysLeft = DaysLeft(item);
+                        <tr @key="item.Id">
+                            <td>
+                                <span class="cell-main">@item.Title</span>
+                                @if (!item.IsArea && item.AreaTitle is not null)
+                                {
+                                    <span class="cell-sub">@item.AreaTitle</span>
+                                }
+                            </td>
+                            <td><span class="chip">@(item.IsArea ? "Avdelning" : "Enhet")</span></td>
+                            <td class="@(along is null ? "muted" : "")">@(along ?? "inget mer")</td>
+                            <td class="when">@Format.When(new DateTimeOffset(item.DeletedAt, TimeSpan.Zero))</td>
+                            <td>
+                                @if (daysLeft <= 3)
+                                {
+                                    <span class="pill pill-warn">@DaysText(daysLeft)</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">@DaysText(daysLeft)</span>
+                                }
+                            </td>
+                            <td class="actions-col">
+                                <span class="trash-actions">
+                                    <OnlineButton Class="btn btn-small" Disabled="_busy" AriaLabel="@($"Återställ {item.Title}")" OnClick="@(() => RestoreAsync(item))">Återställ</OnlineButton>
+                                    <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" Disabled="_busy" AriaLabel="@($"Radera {item.Title} nu")" OnClick="@(() => _confirm = item)">Radera nu</OnlineButton>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 
     <ConfirmDialog Open="@(_confirm is not null)"
@@ -77,6 +106,7 @@ else
                    OnConfirm="EraseAsync"
                    OnCancel="@(() => _confirm = null)" />
 }
+</AdminSettingsShell>
 
 @code {
     private List<TrashItem>? _items;
@@ -161,6 +191,8 @@ else
     /// <summary>Days left before the server erases it, rounded up: 30 right after removal, 1 on the last day.</summary>
     private static int DaysLeft(TrashItem item)
         => Math.Max(0, (int)Math.Ceiling((DateTime.SpecifyKind(item.EraseAt, DateTimeKind.Utc) - DateTime.UtcNow).TotalDays));
+
+    private static string DaysText(int daysLeft) => daysLeft <= 0 ? "I dag" : $"Om {Format.Count(daysLeft, "dag", "dagar")}";
 
     private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
 }
