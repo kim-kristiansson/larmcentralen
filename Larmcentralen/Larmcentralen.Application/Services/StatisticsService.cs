@@ -284,10 +284,10 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
         _ => 1
     };
 
-    private static DateTime ToLocal(DateTime utc)
+    internal static DateTime ToLocal(DateTime utc)
         => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Swedish);
 
-    private static DateTime ToUtc(DateTime local)
+    internal static DateTime ToUtc(DateTime local)
         => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Swedish);
 
     private static TimeZoneInfo FindSwedishTimeZone()

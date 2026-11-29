@@ -52,6 +52,8 @@ builder.Services.AddScoped<ITrashService, TrashService>();
 builder.Services.AddScoped<ISmsSettingsService, SmsSettingsService>();
 builder.Services.AddScoped<IContactService, ContactService>();
 builder.Services.AddScoped<IContactOrderService, ContactOrderService>();
+// Invented demo data for an empty test database (--seed-demo, see scripts/demo.ps1). Never in Production.
+builder.Services.AddScoped<DemoSeeder>();
 builder.Services.AddScoped<IEquipmentTypeService, EquipmentTypeService>();
 builder.Services.AddScoped<IAlarmEventService, AlarmEventService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
@@ -88,10 +90,28 @@ builder.Services.AddApiKeySecurity(builder.Configuration);
 
 var app = builder.Build();
 
+// "--seed-demo" is for a throwaway test database only: refuse before anything (even a migration) touches the database.
+var seedDemo = args.Contains("--seed-demo");
+if (seedDemo && !app.Environment.IsDevelopment())
+{
+    Console.Error.WriteLine("--seed-demo körs bara med ASPNETCORE_ENVIRONMENT=Development, mot en testdatabas.");
+    Environment.Exit(2);
+}
+
 // Create the database file if needed and bring it up to date.
 using (var scope = app.Services.CreateScope())
 {
     await SqliteSetup.InitialiseAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
+
+// "--seed-demo": fill an EMPTY database with the invented demo plant, then exit (scripts/demo.ps1 uses it).
+// Exit code 0 seeded, 3 the database already has data (left untouched), 2 refused (not Development), 1 failed.
+if (seedDemo)
+{
+    using var seedScope = app.Services.CreateScope();
+    var seeded = await seedScope.ServiceProvider.GetRequiredService<DemoSeeder>().SeedAsync();
+    Console.WriteLine(seeded.Message);
+    Environment.Exit(seeded.Outcome switch { DemoSeeder.Outcome.Seeded => 0, DemoSeeder.Outcome.NotEmpty => 3, _ => 1 });
 }
 
 if (app.Environment.IsDevelopment())
