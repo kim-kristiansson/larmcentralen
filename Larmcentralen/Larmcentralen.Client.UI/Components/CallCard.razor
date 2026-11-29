@@ -45,7 +45,7 @@
                 }
             </ol>
         }
-        <p class="visually-hidden" role="status" aria-live="polite">@(_copied is null ? "" : $"Numret {ContactDisplay.Phone(_copied)} är kopierat.")</p>
+        <p class="@(_copyFailed ? "copy-error" : "visually-hidden")" role="status" aria-live="polite">@_status</p>
     </section>
 }
 
@@ -57,6 +57,13 @@
     [Parameter] public string Heading { get; set; } = "Ring";
 
     private string? _copied;
+    private string? _status;
+    private bool _copyFailed;
+    private int _copies;
+
+    /// <summary>"Hjälper inget? Ring" when there are åtgärder or Kvittera to try first; just "Ring" when there is nothing else.</summary>
+    public static string HeadingFor(int solutionCount, bool isAcknowledgeOnly)
+        => solutionCount == 0 && !isAcknowledgeOnly ? "Ring" : "Hjälper inget? Ring";
 
     /// <summary>"Teamledare · vardagar 07–16", or the role alone.</summary>
     public static string RoleAndNote(Contact contact)
@@ -65,14 +72,23 @@
     /// <summary>Copies the number the way it is written in Sweden, for pasting into a softphone or a message.</summary>
     private async Task CopyAsync(string phone)
     {
+        var copy = ++_copies;
         try
         {
             await Js.InvokeVoidAsync("navigator.clipboard.writeText", ContactDisplay.Phone(phone));
             _copied = phone;
+            _copyFailed = false;
+            // Said again on every copy (the number of times keeps the text new), so a second copy is heard too.
+            _status = $"Numret {ContactDisplay.Phone(phone)} är kopierat." + new string('​', copy % 2);
         }
         catch (JSException)
         {
             _copied = null;
+            _copyFailed = true;
+            _status = "Numret kunde inte kopieras. Skriv av det.";
         }
+        // "Kopierat" goes back to "Kopiera" after a while, unless another copy came in between.
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        if (copy == _copies) { _copied = null; if (!_copyFailed) _status = null; }
     }
 }

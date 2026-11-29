@@ -1,13 +1,13 @@
-@* A small "Kopiera" button beside a number, for PCs without a phone: shows "Kopierat" after a copy. *@
-<button type="button" class="copy" @onclick="() => OnCopy.InvokeAsync(Phone)"
-        aria-label="@($"Kopiera numret till {Name}")" title="Kopiera numret">
-    @(Copied == Phone ? "Kopierat" : "Kopiera")
+@* A small "Kopiera" button beside a number, for PCs without a phone: shows "Kopierat" for a moment after a copy.
+   The visible word is part of the button's name, so screen readers hear the change too. *@
+<button type="button" class="copy" @onclick="() => OnCopy.InvokeAsync(Phone)" title="Kopiera numret">
+    @(Copied == Phone ? "Kopierat" : "Kopiera")<span class="visually-hidden"> numret till @Name</span>
 </button>
 
 @code {
     [Parameter, EditorRequired] public string Phone { get; set; } = "";
     [Parameter, EditorRequired] public string Name { get; set; } = "";
-    /// <summary>The number copied last, if any.</summary>
+    /// <summary>The number copied just now, if any.</summary>
     [Parameter] public string? Copied { get; set; }
     [Parameter] public EventCallback<string> OnCopy { get; set; }
 }

@@ -8,7 +8,7 @@ namespace Larmcentralen.Infrastructure.Repositories;
 public class ContactRepository(AppDbContext db) : Repository<Contact>(db), IContactRepository
 {
     public Task<List<Contact>> GetAllWithRoleAsync()
-        => Db.Contacts.Include(c => c.Role).OrderBy(c => c.Name).ToListAsync();
+        => Db.Contacts.AsNoTracking().Include(c => c.Role).OrderBy(c => c.Name).ToListAsync();
 
     public Task<Contact?> GetByIdWithRoleAsync(int id)
         => Db.Contacts.Include(c => c.Role).FirstOrDefaultAsync(c => c.Id == id);
