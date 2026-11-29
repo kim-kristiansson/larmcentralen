@@ -27,20 +27,11 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
     private record LastSms(DateTime ReceivedAt, string? From, bool Accepted, string Result);
     private record LastFetch(DateTime At, string? Error);
     private record Settings(string? ElksNumber, List<string> SenderNumbers, LastSms? LastSms, DateTime? UpdatedAt, LastFetch? LastFetch,
-        string? ElksUsername, bool HasElksPassword, string? AlertRecipient);
+        string? ElksUsername, bool HasElksPassword);
+    private record EventRow(int AlarmId, string? Description);
+    private record EventsWire(List<EventRow> Events, int LatestId);
     private record ConnectionTest(bool Ok, List<string> Messages);
     private record Problem(string? Detail);
-
-    private sealed class FakeAlertSender : IAlertSmsSender
-    {
-        public ConcurrentQueue<string> Sent { get; } = new();
-
-        public Task<bool> SendAsync(string message, CancellationToken ct = default)
-        {
-            Sent.Enqueue(message);
-            return Task.FromResult(true);
-        }
-    }
 
     private sealed class FakeElks : IElksApi
     {
@@ -64,18 +55,8 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
             if (Failure is not null) throw Failure;
             return Task.FromResult(Numbers.ToList());
         }
-
-        public List<(ElksLogin Login, string From, string To, string Message)> Sent { get; } = [];
-
-        /// <summary>Records the SMS; nothing leaves the test.</summary>
-        public Task<string?> SendSmsAsync(ElksLogin login, string from, string to, string message, CancellationToken ct)
-        {
-            Sent.Add((login, from, to, message));
-            return Task.FromResult<string?>("s-sent");
-        }
     }
 
-    private readonly FakeAlertSender _alerts = new();
     private readonly FakeElks _history = new();
     private readonly WebApplicationFactory<Program> _factory;
 
@@ -87,7 +68,6 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
             b.UseSetting("Elks:FetchIntervalSeconds", "0");
             b.ConfigureTestServices(s =>
             {
-                s.AddSingleton<IAlertSmsSender>(_alerts);
                 s.AddSingleton<IElksApi>(_history);
             });
         });
@@ -112,6 +92,10 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
     private static async Task<Settings> GetSettingsAsync(HttpClient c)
         => (await c.GetFromJsonAsync<Settings>("api/settings/sms", Json, Ct))!;
 
+    /// <summary>The alarm events recorded for one alarm (the newest 100 are enough here).</summary>
+    private static async Task<List<EventRow>> EventsForAsync(HttpClient c, int alarmId)
+        => (await c.GetFromJsonAsync<EventsWire>("api/alarm-events?latest=100", Json, Ct))!.Events.Where(e => e.AlarmId == alarmId).ToList();
+
     private static ElksSms Sms(string id, DateTime created, string message, string from = Sender, string to = ElksNumber)
         => new(id, created, from, to, message);
 
@@ -121,7 +105,7 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         using var c = Admin();
         var area = await PostAsync(c, "api/areas", new { title = "SQ-linjen" });
         var unit = await PostAsync(c, "api/equipment", new { title = "T102", areaId = area });
-        await PostAsync(c, "api/alarms", new { title = "Ingen svarssignal tändbrännare", alarmCode = "M206.6", severity = "Kritisk", equipmentId = unit });
+        var alarm = await PostAsync(c, "api/alarms", new { title = "Ingen svarssignal tändbrännare", alarmCode = "M206.6", severity = "Kritisk", equipmentId = unit });
         using (var put = await c.PutAsJsonAsync("api/settings/sms", new { elksNumber = ElksNumber, senderNumbers = new[] { Sender }, elksUsername = "u-test", elksPassword = "test-password" }, Ct))
             Assert.True(put.IsSuccessStatusCode);
 
@@ -129,7 +113,6 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         var start = DateTime.UtcNow;
         _history.Messages.Add(Sms("s-old", start.AddHours(-2), "05:00 / T10-T7 Line : T102 : M206.6 Gammalt larm"));
         Assert.Equal(0, await FetchAsync());
-        Assert.Empty(_alerts.Sent);
 
         // Came in since: handled, oldest first, and SMS to other numbers are left out by the history.
         _history.Messages.Add(Sms("s-new", start.AddMinutes(1), "06:56 / T10-T7 Line : T102 : M206.6 Ingen svarssignal ytterlucka"));
@@ -137,9 +120,8 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         _history.Messages.Add(Sms("s-other-number", start.AddMinutes(3), "06:57 / T10-T7 Line : T102 : M206.6", to: "+46766869999"));
         Assert.Equal(2, await FetchAsync());
 
-        var alert = Assert.Single(_alerts.Sent);
-        Assert.Contains("Kritisk: M206.6 på T102", alert);
-        Assert.Contains("ytterlucka", alert);
+        var recorded = Assert.Single(await EventsForAsync(c, alarm));
+        Assert.Equal("Ingen svarssignal ytterlucka", recorded.Description);
         var settings = await GetSettingsAsync(c);
         Assert.False(settings.LastSms!.Accepted); // the stranger came last
         Assert.Null(settings.LastFetch!.Error);
@@ -148,12 +130,12 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         Assert.Equal(0, await FetchAsync());
         Assert.Equal(start.AddMinutes(2), _history.AskedAfter[^1], TimeSpan.FromMilliseconds(1));
 
-        // The same SMS through the webhook as well (46elks id "s-new"): not a second alert.
+        // The same SMS through the webhook as well (46elks id "s-new"): not handled a second time.
         using var client = _factory.CreateClient();
         using var webhook = await client.PostAsync($"api/webhooks/sms?secret={ApiFactory.WebhookSecret}", new FormUrlEncodedContent(
             new Dictionary<string, string> { ["id"] = "s-new", ["from"] = Sender, ["to"] = ElksNumber, ["message"] = "06:56 / T10-T7 Line : T102 : M206.6 Ingen svarssignal" }), Ct);
         Assert.Equal(HttpStatusCode.OK, webhook.StatusCode);
-        Assert.Single(_alerts.Sent);
+        Assert.Single(await EventsForAsync(c, alarm));
     }
 
     [Fact]
@@ -246,40 +228,5 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         using var test = await reader.PostAsync("api/settings/sms/test", null, Ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, test.StatusCode);
-    }
-
-    [Fact]
-    public async Task Alerts_go_to_the_saved_number_through_the_saved_login()
-    {
-        // The real alert sender, with only 46elks itself faked.
-        var elks = new FakeElks();
-        using var factory = _factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-        {
-            s.AddScoped<IAlertSmsSender, ElksAlertSmsSender>();
-            s.AddSingleton<IElksApi>(elks);
-        }));
-        using var c = factory.CreateClient();
-        c.DefaultRequestHeaders.Add("X-Api-Key", ApiFactory.AdminKey);
-
-        using (var bad = await c.PutAsJsonAsync("api/settings/sms", new { alertRecipient = "112" }, Ct))
-            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        using (var put = await c.PutAsJsonAsync("api/settings/sms", new { elksUsername = "u-alerts", elksPassword = "alerts-password", alertRecipient = "070-333 00 00" }, Ct))
-            Assert.True(put.IsSuccessStatusCode);
-        Assert.Equal("+46703330000", (await GetSettingsAsync(c)).AlertRecipient);
-
-        using var scope = factory.Services.CreateScope();
-        Assert.True(await scope.ServiceProvider.GetRequiredService<IAlertSmsSender>().SendAsync("Testlarm", Ct));
-
-        var sent = Assert.Single(elks.Sent);
-        Assert.Equal(new ElksLogin("u-alerts", "alerts-password"), sent.Login);
-        Assert.Equal("+46703330000", sent.To);
-        Assert.Equal("Larmcentral", sent.From);
-
-        // No number: no alert.
-        using (var cleared = await c.PutAsJsonAsync("api/settings/sms", new { alertRecipient = "" }, Ct))
-            Assert.True(cleared.IsSuccessStatusCode);
-        using var scope2 = factory.Services.CreateScope();
-        Assert.False(await scope2.ServiceProvider.GetRequiredService<IAlertSmsSender>().SendAsync("Testlarm", Ct));
-        Assert.Single(elks.Sent);
     }
 }

@@ -11,7 +11,7 @@ namespace Larmcentralen.Api.Services;
 /// to the configured 46elks number count (Inställningar, SMS-larm). The alarm is looked up in the knowledge base by
 /// unit and code. One that isn't documented yet is added, like the import adds alarms: the unit too if needed
 /// (beside the other OCSS units), the shared code, and the SMS text as the unit's own text, priority Låg. An SMS
-/// that doesn't look like an alarm is kept word for word under Okända SMS. For a Hög or Kritisk alarm an alert SMS goes to the alert number set under SMS-larm.
+/// that doesn't look like an alarm is kept word for word under Okända SMS.
 /// Every alarm that is found or added is also kept a year as an AlarmEvent, for Aviseringar and Statistik in the apps.
 /// What happened to the last SMS is kept for the admin page.
 /// </summary>
@@ -21,7 +21,6 @@ public partial class SmsAlarmService(
     IEquipmentService equipmentService,
     IAlarmService alarmService,
     ISmsSettingsService settings,
-    IAlertSmsSender alertSender,
     IAlarmEventService events,
     HandledSmsIds handled,
     ILogger<SmsAlarmService> logger)
@@ -98,22 +97,12 @@ public partial class SmsAlarmService(
         var unit = alarm.Equipment.Title;
         await RecordEventAsync(alarm, code, unit, description);
         var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till åtgärder i larmcentralen.";
-        if (AlarmText.SeverityRank(alarm.Severity) < AlarmText.SeverityRank("Hög"))
-        {
-            logger.LogInformation("Alarm {Code} on {Equipment} is {Severity}, no alert", code, unit, alarm.Severity);
-            return $"{code} på {unit} ({alarm.Severity}).{addedText} Ingen avisering för den prioriteten.";
-        }
-
-        var text = $"🚨 {alarm.Severity}: {code} på {unit}\n{alarm.Title}\n{description}".TrimEnd();
-        var sent = await alertSender.SendAsync(text);
-        logger.LogInformation("Alert for {Severity} alarm {Code} on {Equipment} sent: {Sent}", alarm.Severity, code, unit, sent);
-        return sent
-            ? $"{code} på {unit} ({alarm.Severity}). Avisering skickad."
-            : $"{code} på {unit} ({alarm.Severity}). Aviseringen kunde inte skickas, se serverns logg.";
+        logger.LogInformation("Alarm {Code} on {Equipment} ({Severity}) received", code, unit, alarm.Severity);
+        return $"{code} på {unit} ({alarm.Severity}).{addedText}";
     }
 
     /// <summary>
-    /// Keeps that the alarm came in (Aviseringar, Statistik). A failure here is logged and doesn't stop the alert SMS.
+    /// Keeps that the alarm came in (Aviseringar, Statistik). A failure here is only logged.
     /// </summary>
     private async Task RecordEventAsync(Alarm alarm, string code, string unit, string description)
     {

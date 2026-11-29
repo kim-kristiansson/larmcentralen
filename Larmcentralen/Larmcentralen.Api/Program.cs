@@ -66,7 +66,6 @@ builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<SmsAlarmService>();
 builder.Services.AddHttpClient<IElksApi, ElksApi>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<ElksAccount>();
-builder.Services.AddScoped<IAlertSmsSender, ElksAlertSmsSender>();
 // The company's own 46elks password (SMS-larm) is kept encrypted in the database.
 var dataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(
     builder.Configuration.GetConnectionString("DefaultConnection")).DataSource;

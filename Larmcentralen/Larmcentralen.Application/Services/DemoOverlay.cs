@@ -43,8 +43,8 @@ public class DemoOverlay(
         var at = now ?? DateTime.UtcNow;
         var random = new Random(RandomSeed);
 
-        // Never send anything from the demo: no 46elks login, no numbers, no alert recipient.
-        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto("", [], ElksUsername: "", AlertRecipient: ""));
+        // Never send anything from the demo: no 46elks login, no numbers.
+        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto("", [], ElksUsername: ""));
         if (cleared.Status != WriteStatus.Ok) return new Result(false, $"SMS-inställningarna kunde inte tömmas: {cleared.Error}");
 
         var snapshot = await sync.GetSnapshotAsync();

@@ -40,8 +40,7 @@ public class DemoSeeder(
         if ((await contacts.GetContactsAsync()).Count > 0 || (await contacts.GetRolesAsync()).Count > 0) return false;
         if ((await events.GetLatestAsync(1)).Events.Count > 0) return false;
         var smsSettings = await sms.GetAsync();
-        return smsSettings.ElksNumber is null && smsSettings.SenderNumbers.Count == 0 && smsSettings.ElksUsername is null
-               && smsSettings.AlertRecipient is null;
+        return smsSettings.ElksNumber is null && smsSettings.SenderNumbers.Count == 0 && smsSettings.ElksUsername is null;
     }
 
     public async Task<Result> SeedAsync(DateTime? now = null)

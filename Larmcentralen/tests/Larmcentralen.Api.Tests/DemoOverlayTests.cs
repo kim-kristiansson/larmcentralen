@@ -46,7 +46,7 @@ public sealed class DemoOverlayTests
         var solution = (await services.GetRequiredService<ISolutionService>().CreateAsync(
             new CreateSolutionDto("Påhittad åtgärd", "1. Gör så här", 10, null, AlarmIds: [alarms[0]]))).Solution!.Id;
         await services.GetRequiredService<ISmsSettingsService>()
-            .UpdateAsync(new("070-174 06 19", ["070-174 06 20"], AlertRecipient: "070-174 06 21"));
+            .UpdateAsync(new("070-174 06 19", ["070-174 06 20"], ElksUsername: "u-demo"));
         return new Plant(area, unit, alarms, solution);
     }
 
@@ -69,7 +69,7 @@ public sealed class DemoOverlayTests
         Assert.Equal(("Påhittad åtgärd", "1. Gör så här"), (solution!.Title, solution.Content));
 
         var sms = await s.GetRequiredService<ISmsSettingsService>().GetAsync();
-        Assert.Equal((null, 0, null, null), (sms.ElksNumber, sms.SenderNumbers.Count, sms.ElksUsername, sms.AlertRecipient));
+        Assert.Equal((null, 0, null), (sms.ElksNumber, sms.SenderNumbers.Count, sms.ElksUsername));
 
         var orders = s.GetRequiredService<IContactOrderService>();
         Assert.NotEmpty((await orders.GetAsync(ContactScope.Area, plant.Area))!.Contacts);

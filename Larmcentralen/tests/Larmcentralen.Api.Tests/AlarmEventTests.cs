@@ -29,18 +29,6 @@ public sealed class AlarmEventTests : IClassFixture<ApiFactory>
     private record Events(List<Event> Items, int LatestId);
     private record EventsWire(List<Event> Events, int LatestId);
 
-    private sealed class FakeAlertSender : IAlertSmsSender
-    {
-        public ConcurrentQueue<string> Sent { get; } = new();
-
-        public Task<bool> SendAsync(string message, CancellationToken ct = default)
-        {
-            Sent.Enqueue(message);
-            return Task.FromResult(true);
-        }
-    }
-
-    private readonly FakeAlertSender _alerts = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public AlarmEventTests(ApiFactory factory)
@@ -48,7 +36,6 @@ public sealed class AlarmEventTests : IClassFixture<ApiFactory>
         _factory = factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("Elks:FetchIntervalSeconds", "0");
-            b.ConfigureTestServices(s => s.AddSingleton<IAlertSmsSender>(_alerts));
         });
     }
 
@@ -117,8 +104,6 @@ public sealed class AlarmEventTests : IClassFixture<ApiFactory>
         Assert.Equal("Ingen svarssignal tändbrännare ytterlucka", e.Description);
         Assert.Equal(e.Id, events.LatestId);
         Assert.True(DateTime.UtcNow - e.ReceivedAt < TimeSpan.FromMinutes(1));
-        // The alert SMS still goes out as before.
-        Assert.Single(_alerts.Sent);
     }
 
     [Fact]

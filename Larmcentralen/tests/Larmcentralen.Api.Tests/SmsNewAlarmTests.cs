@@ -29,18 +29,6 @@ public sealed class SmsNewAlarmTests : IClassFixture<ApiFactory>
     private record AlarmRow(int Id, string Title, string? AlarmCode, string Severity, string EquipmentTitle, string AreaTitle);
     private record Unit(int Id, string Title, string? Category, int AreaId);
 
-    private sealed class FakeAlertSender : IAlertSmsSender
-    {
-        public ConcurrentQueue<string> Sent { get; } = new();
-
-        public Task<bool> SendAsync(string message, CancellationToken ct = default)
-        {
-            Sent.Enqueue(message);
-            return Task.FromResult(true);
-        }
-    }
-
-    private readonly FakeAlertSender _alerts = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public SmsNewAlarmTests(ApiFactory factory)
@@ -48,7 +36,6 @@ public sealed class SmsNewAlarmTests : IClassFixture<ApiFactory>
         _factory = factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("Elks:FetchIntervalSeconds", "0");
-            b.ConfigureTestServices(s => s.AddSingleton<IAlertSmsSender>(_alerts));
         });
     }
 
@@ -124,7 +111,6 @@ public sealed class SmsNewAlarmTests : IClassFixture<ApiFactory>
         Assert.Equal("M777.1", alarm.AlarmCode);
         Assert.Equal("Ny givare saknar signal", alarm.Title);
         Assert.Equal("Låg", alarm.Severity);
-        Assert.Empty(_alerts.Sent);
         // The second SMS found the alarm the first one added.
         Assert.DoesNotContain("har lagts till", await LastResultAsync(c));
     }

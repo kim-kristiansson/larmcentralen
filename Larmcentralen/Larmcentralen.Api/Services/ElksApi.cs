@@ -32,9 +32,6 @@ public interface IElksApi
 
     /// <summary>The numbers on the account.</summary>
     Task<List<ElksNumber>> GetNumbersAsync(ElksLogin login, CancellationToken ct);
-
-    /// <summary>Sends an SMS. Returns 46elks' id for it.</summary>
-    Task<string?> SendSmsAsync(ElksLogin login, string from, string to, string message, CancellationToken ct);
 }
 
 public sealed class ElksApi(HttpClient http) : IElksApi
@@ -77,19 +74,6 @@ public sealed class ElksApi(HttpClient http) : IElksApi
             .Where(n => n.Number is not null)
             .Select(n => new ElksNumber(n.Number!, n.Active == "yes", n.Capabilities ?? [], n.SmsUrl))
             .ToList();
-    }
-
-    public async Task<string?> SendSmsAsync(ElksLogin login, string from, string to, string message, CancellationToken ct)
-    {
-        using var request = Request(login, HttpMethod.Post, "sms");
-        request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["from"] = from,
-            ["to"] = to,
-            ["message"] = message,
-        });
-        using var response = await SendAsync(request, ct);
-        return (await response.Content.ReadFromJsonAsync<SentSms>(ct))?.Id;
     }
 
     /// <summary>46elks writes "2018-07-13T13:57:23.741000", in UTC without a zone.</summary>
@@ -172,11 +156,6 @@ public sealed class ElksApi(HttpClient http) : IElksApi
         [JsonPropertyName("active")] public string? Active { get; set; }
         [JsonPropertyName("capabilities")] public List<string>? Capabilities { get; set; }
         [JsonPropertyName("sms_url")] public string? SmsUrl { get; set; }
-    }
-
-    private sealed class SentSms
-    {
-        [JsonPropertyName("id")] public string? Id { get; set; }
     }
 }
 

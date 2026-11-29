@@ -22,7 +22,7 @@ public class SmsSettings
 
     /// <summary>
     /// The company's own 46elks API username (best a subaccount's). The only 46elks login: until it is set, nothing
-    /// is fetched from 46elks and no alert is sent.
+    /// is fetched from 46elks.
     /// </summary>
     public string? ElksUsername { get; set; }
 
@@ -30,9 +30,6 @@ public class SmsSettings
     /// Its API password, encrypted by the API (ASP.NET Data Protection). Never sent to the app, never synced.
     /// </summary>
     public string? ElksPasswordProtected { get; set; }
-
-    /// <summary>Who gets an alert SMS for Hög and Kritisk alarms (+46…). Null: no alerts are sent.</summary>
-    public string? AlertRecipient { get; set; }
 
     public DateTime? UpdatedAt { get; set; }
 

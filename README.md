@@ -145,7 +145,7 @@ password is never handed out and costs are capped. The password is write-only: t
 ASP.NET Data Protection and never returns it, and it is not part of the sync. The Data Protection keys
 live in `data/keys/` next to the database (DPAPI-protected on Windows, git-ignored); back them up with
 the database, or the saved password has to be typed in again. This is the only place for the login:
-nothing about 46elks goes in appsettings or user-secrets. Without it nothing is fetched or sent.
+nothing about 46elks goes in appsettings or user-secrets. Without it nothing is fetched.
 **Testa anslutningen** logs in (`GET /a1/numbers`) and checks that the 46elks number is on the account,
 active and able to take SMS. It sends nothing.
 
@@ -155,9 +155,8 @@ unit's own text, priority Låg, and a note that it has no åtgärder yet. A miss
 avdelning the alarm system's other units (category OCSS) are in, today SQ-linan. Everything on the number comes
 from that line now; if another line ever shares it, the "T10-T7 Line" in the SMS is how to tell them apart.
 An SMS that doesn't match the format is kept word for word (the latest 200) and listed under "Okända SMS" on
-the SMS-larm page, so a new format can be added later. For a Hög or
-Kritisk alarm an alert SMS goes to the alert number set on the same page (none if empty), from the text sender `Larmcentral`
-(46elks allows at most 11 letters and digits). Sending is retried on 5xx or no answer, never on 4xx.
+the SMS-larm page, so a new format can be added later. The API sends no SMS
+of its own: every alarm that comes in is kept as an alarm event and shows under Aviseringar in the apps.
 After a failed fetch the API waits longer each time (up to 5 minutes). The page shows the last SMS,
 what happened to it and the last fetch (or why it failed); nothing else is logged. The webhook always
 answers an empty 200, because 46elks sends any text in the response back to the sender as a reply.

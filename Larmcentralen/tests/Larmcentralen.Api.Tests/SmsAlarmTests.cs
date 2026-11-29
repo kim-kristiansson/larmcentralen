@@ -28,23 +28,11 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
     private record LastSms(DateTime ReceivedAt, string? From, bool Accepted, string Result);
     private record Settings(string? ElksNumber, List<string> SenderNumbers, LastSms? LastSms, DateTime? UpdatedAt);
 
-    private sealed class FakeAlertSender : IAlertSmsSender
-    {
-        public ConcurrentQueue<string> Sent { get; } = new();
-
-        public Task<bool> SendAsync(string message, CancellationToken ct = default)
-        {
-            Sent.Enqueue(message);
-            return Task.FromResult(true);
-        }
-    }
-
-    private readonly FakeAlertSender _alerts = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public SmsAlarmTests(ApiFactory factory)
     {
-        _factory = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IAlertSmsSender>(_alerts)));
+        _factory = factory.WithWebHostBuilder(b => b.UseSetting("Elks:FetchIntervalSeconds", "0"));
     }
 
     private HttpClient Client(string? key)
@@ -187,7 +175,7 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task A_serious_alarm_from_the_alarm_system_sends_an_alert()
+    public async Task A_serious_alarm_from_the_alarm_system_is_received_without_an_SMS_back()
     {
         using var c = Admin();
         var unit = await SeedUnitAsync(c);
@@ -198,17 +186,14 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         // 46elks would send any text in the response back to the alarm system as a reply SMS.
         Assert.Equal("", await response.Content.ReadAsStringAsync(Ct));
-        var alert = Assert.Single(_alerts.Sent);
-        Assert.Contains($"Hög: M206.6 på {unit}", alert);
-        Assert.Contains("ytterlucka", alert);
         var last = (await GetSettingsAsync(c)).LastSms!;
         Assert.True(last.Accepted);
         Assert.Equal(Sender, last.From);
-        Assert.Contains("Avisering skickad", last.Result);
+        Assert.Equal($"M206.6 på {unit} (Hög).", last.Result);
     }
 
     [Fact]
-    public async Task A_minor_alarm_is_received_without_an_alert()
+    public async Task A_minor_alarm_is_received()
     {
         using var c = Admin();
         var unit = await SeedUnitAsync(c);
@@ -217,10 +202,9 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         using var response = await SmsAsync(Sender, ElksNumber, $"07:01 / T10-T7 Line : {unit} : M200.0 Batteribortfall PLC");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty(_alerts.Sent);
         var last = (await GetSettingsAsync(c)).LastSms!;
         Assert.True(last.Accepted);
-        Assert.Contains("Ingen avisering", last.Result);
+        Assert.StartsWith($"M200.0 på {unit} (", last.Result);
     }
 
     [Theory]
@@ -237,7 +221,6 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("", await response.Content.ReadAsStringAsync(Ct));
-        Assert.Empty(_alerts.Sent);
         var last = (await GetSettingsAsync(c)).LastSms!;
         Assert.False(last.Accepted);
         Assert.Contains(reason, last.Result);
@@ -253,7 +236,6 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         using var response = await SmsAsync(Sender, ElksNumber, $"06:56 / T10-T7 Line : {unit} : M206.6 Ingen svarssignal");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty(_alerts.Sent);
         Assert.False((await GetSettingsAsync(c)).LastSms!.Accepted);
     }
 
@@ -274,7 +256,6 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         using var response = await SmsAsync(Sender, ElksNumber, "Test från OCSS");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty(_alerts.Sent);
         Assert.Contains("känns inte igen", (await GetSettingsAsync(c)).LastSms!.Result);
     }
 }
