@@ -2,117 +2,39 @@
 @inherits KnowledgeBaseComponent
 @using Larmcentralen.Client.Core.Api
 @inject NavigationManager Nav
+@inject SearchState Search
 
 <PageTitle>Utrustning · Larmcentralen</PageTitle>
 
+<AdminSettingsShell>
 <p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
-<h1 class="page-title">Utrustning</h1>
 
 @if (!CanEdit)
 {
+    <h1 class="page-title">Utrustning</h1>
     <NoEditAccess />
 }
 else
 {
+    <div class="admin-head">
+        <h1>Utrustning</h1>
+        <div class="admin-head-actions">
+            <OnlineButton Class="btn" OnClick="StartNewArea">Ny avdelning</OnlineButton>
+            <OnlineButton Class="btn btn-primary" Disabled="@(Kb.Index.Areas.Count == 0)"
+                          Title="@(Kb.Index.Areas.Count == 0 ? "Lägg till en avdelning först" : null)"
+                          OnClick="@(() => StartNewUnit(null))">+ Ny enhet</OnlineButton>
+        </div>
+    </div>
+    <p class="admin-sub">
+        @Format.Count(Kb.Index.Areas.Count, "avdelning", "avdelningar") · @Format.Count(Kb.Index.Equipment.Count, "enhet", "enheter").
+        Borttaget hamnar i <a href="installningar/papperskorg">papperskorgen</a> i 30 dagar.
+        Typerna och vilken typ en ny enhet får bestämmer du under <a href="installningar/enhetstyper">Enhetstyper</a>.
+    </p>
+
     @if (!IsOnline)
     {
         <p class="notice">Du är offline. Ändringar kan sparas när anslutningen är tillbaka.</p>
     }
-
-    <p class="muted intro">Lägg till, ändra och ta bort avdelningar och enheter. Det du tar bort hamnar i <a href="installningar/papperskorg">papperskorgen</a> med allt som hör till, och kan återställas där i 30 dagar. Vilka typer enheterna kan ha, och vilken typ en ny enhet får, bestämmer du under <a href="installningar/enhetstyper">Enhetstyper</a>.</p>
-
-    @if (_mode == Mode.None)
-    {
-        <div class="toolbar">
-            <OnlineButton Class="btn btn-primary" Disabled="@(Kb.Index.Areas.Count == 0)"
-                          Title="@(Kb.Index.Areas.Count == 0 ? "Lägg till en avdelning först" : null)"
-                          OnClick="@(() => StartNewUnit(null))">Ny enhet</OnlineButton>
-            <OnlineButton Class="btn" OnClick="StartNewArea">Ny avdelning</OnlineButton>
-        </div>
-    }
-    else if (_mode is Mode.NewArea or Mode.EditArea)
-    {
-        <div class="editor">
-        <EditForm Model="_area" OnValidSubmit="SaveAreaAsync" class="form">
-            <DataAnnotationsValidator />
-            <h2 class="form-title">@(_mode == Mode.NewArea ? "Ny avdelning" : "Byt namn på avdelningen")</h2>
-            <label>
-                <span>Namn</span>
-                <InputText @bind-Value="_area.Title" placeholder="t.ex. SQ-linjen (OCSS)" />
-                <ValidationMessage For="() => _area.Title" />
-            </label>
-            @if (_error is not null)
-            {
-                <p class="error" role="alert">@_error</p>
-            }
-            <div class="form-actions">
-                <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
-                <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
-            </div>
-        </EditForm>
-        </div>
-    }
-    else
-    {
-        <div class="editor">
-        <EditForm Model="_unit" OnValidSubmit="SaveUnitAsync" class="form">
-            <DataAnnotationsValidator />
-            <h2 class="form-title">@(_mode == Mode.NewUnit ? "Ny enhet" : $"Ändra {_editingTitle}")</h2>
-            <div class="form-row">
-                <label>
-                    <span>Beteckning</span>
-                    <InputText @bind-Value="_unit.Title" placeholder="t.ex. T101" @oninput="OnTitleInput" autocomplete="off" />
-                    <ValidationMessage For="() => _unit.Title" />
-                </label>
-                <label>
-                    <span>Namn i vardagslag <span class="optional">(valfritt)</span></span>
-                    <InputText @bind-Value="_unit.DisplayName" placeholder="t.ex. Härdugn 1" />
-                </label>
-            </div>
-            <div class="form-row">
-                <label>
-                    <span>Typ</span>
-                    <InputSelect @bind-Value="_unit.EquipmentType" @bind-Value:after="TypePickedByHand">
-                        @foreach (var type in TypeOptions)
-                        {
-                            <option value="@type">@type</option>
-                        }
-                    </InputSelect>
-                    @if (TypeHelp is { } help)
-                    {
-                        <span class="field-help">@help</span>
-                    }
-                </label>
-                <label>
-                    <span>Avdelning</span>
-                    <InputSelect @bind-Value="_unit.AreaId">
-                        <option value="0">Välj avdelning…</option>
-                        @foreach (var area in Kb.Index.Areas)
-                        {
-                            <option value="@area.Id">@area.Name</option>
-                        }
-                    </InputSelect>
-                    <ValidationMessage For="() => _unit.AreaId" />
-                </label>
-            </div>
-            @if (_error is not null)
-            {
-                <p class="error" role="alert">@_error</p>
-            }
-            <div class="form-actions">
-                <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
-                <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
-            </div>
-        </EditForm>
-        @if (_mode == Mode.EditUnit && _editingId is { } unitId)
-        {
-            <div class="unit-order">
-                <ContactOrderEditor Scope="@ContactScopes.Equipment" ScopeId="unitId" Label="@_editingTitle" />
-            </div>
-        }
-        </div>
-    }
-
     @if (_message is not null)
     {
         <p class="success" role="status">
@@ -128,69 +50,317 @@ else
         <p class="error" role="alert">@_listError</p>
     }
 
-    @if (Kb.Index.Areas.Count == 0)
-    {
-        <p class="muted">Inga avdelningar ännu.</p>
-    }
+    <div class="admin-split">
+        <div class="list-side">
+            <div class="admin-toolbar">
+                <label>
+                    <span class="visually-hidden">Filtrera enheter</span>
+                    <input type="search" class="admin-input" placeholder="Filtrera enheter…" autocomplete="off"
+                           @bind="_filter" @bind:event="oninput" />
+                </label>
+                <label>
+                    <span class="visually-hidden">Typ</span>
+                    <select class="admin-input" @bind="_typeFilter">
+                        <option value="">Alla typer</option>
+                        @foreach (var type in TypesInList)
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </label>
+                @if (Filtering)
+                {
+                    <button type="button" class="btn btn-small btn-ghost" @onclick="ClearFilter">Rensa filter</button>
+                }
+            </div>
 
-    @foreach (var area in Kb.Index.Areas)
-    {
-        var units = Kb.Index.EquipmentInArea(area.Id).OrderBy(e => e.Title, AlarmIndex.NaturalOrder).ToList();
-        <section class="area" aria-labelledby="area-@area.Id">
-            <header class="area-head">
-                <h2 id="area-@area.Id">@area.Name</h2>
-                <span class="count">@(units.Count == 1 ? "1 enhet" : $"{units.Count} enheter")</span>
-                <span class="spacer"></span>
-                <OnlineButton Class="btn btn-small" OnClick="@(() => StartNewUnit(area.Id))">Ny enhet här</OnlineButton>
-                <OnlineButton Class="btn btn-small" OnClick="@(() => StartEditArea(area))">Byt namn</OnlineButton>
-                <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => AskDeleteArea(area))">Ta bort</OnlineButton>
-            </header>
-            @* The avdelning's Kontaktordning is edited under Kontakter; here only who it is, and the way there. *@
-            @if (Kb.Index.SupportsContacts)
+            @if (Kb.Index.Areas.Count == 0)
             {
-                var summary = ContactLinks.Summary(Kb.Index.AreaOrder(area.Id).Select(c => c.Name).ToList());
-                <p class="order-summary">
-                    @if (summary is null)
-                    {
-                        <span class="muted">Ingen kontaktordning</span>
-                        <span aria-hidden="true" class="muted"> · </span>
-                        <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Välj kontaktordning för {area.Name}")">Välj</a>
-                    }
-                    else
-                    {
-                        <span>@summary</span>
-                        <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Ändra kontaktordning för {area.Name}")">Ändra</a>
-                    }
-                </p>
-            }
-            @if (units.Count == 0)
-            {
-                <p class="muted empty">Inga enheter på avdelningen.</p>
+                <div class="empty-state">
+                    <h2>Inga avdelningar ännu</h2>
+                    <p>Börja med en avdelning, till exempel en linje. Sedan lägger du till enheterna på den.</p>
+                    <OnlineButton Class="btn btn-primary" OnClick="StartNewArea">Ny avdelning</OnlineButton>
+                </div>
             }
             else
             {
-                <ul class="units">
-                    @foreach (var unit in units)
+                var shownAny = false;
+                <div class="table-wrap">
+                    <table class="admin-table units-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Enhet</th>
+                                <th scope="col">Typ</th>
+                                <th scope="col" class="num">Larm</th>
+                                <th scope="col" class="num">Utan åtgärd</th>
+                                @if (ShowOrders)
+                                {
+                                    <th scope="col">Kontaktordning</th>
+                                }
+                                <th scope="col" class="actions-col"><span class="visually-hidden">Åtgärder</span></th>
+                            </tr>
+                        </thead>
+                        @foreach (var area in Kb.Index.Areas)
+                        {
+                            var all = Kb.Index.EquipmentInArea(area.Id).ToList();
+                            var units = all.Where(Matches).OrderBy(e => e.Title, AlarmIndex.NaturalOrder).ToList();
+                            if (Filtering && units.Count == 0) continue;
+                            shownAny = true;
+                            var areaSelected = _mode == Mode.EditArea && _editingId == area.Id;
+                            <tbody @key="area.Id">
+                                <tr class="group-row @(areaSelected ? "selected" : "")">
+                                    <th scope="colgroup" colspan="4">
+                                        <span class="group-name">@area.Name</span>
+                                        <span class="group-count">· @Format.Count(all.Count, "enhet", "enheter")</span>
+                                    </th>
+                                    @if (ShowOrders)
+                                    {
+                                        var areaOrder = Kb.Index.AreaOrder(area.Id);
+                                        <td class="order-cell">
+                                            @if (areaOrder.Count == 0)
+                                            {
+                                                <span class="pill pill-warn">Saknas</span>
+                                                <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Välj kontaktordning för {area.Name}")">Välj</a>
+                                            }
+                                            else
+                                            {
+                                                <a href="@ContactLinks.Kontaktordning(area.Id)" title="@string.Join(", ", areaOrder.Select(c => c.Name))"
+                                                   aria-label="@($"Kontaktordning för {area.Name}: {Format.Count(areaOrder.Count, "person", "personer")}. Ändra")">@Format.Count(areaOrder.Count, "person", "personer")</a>
+                                            }
+                                        </td>
+                                    }
+                                    <td class="actions-col">
+                                        <span class="row-actions">
+                                            <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Ny enhet på {area.Name}")" OnClick="@(() => StartNewUnit(area.Id))">+ Enhet</OnlineButton>
+                                            <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Byt namn på {area.Name}")" OnClick="@(() => StartEditArea(area))">Byt namn</OnlineButton>
+                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" AriaLabel="@($"Ta bort {area.Name}")" OnClick="@(() => AskDeleteArea(area))">Ta bort</OnlineButton>
+                                        </span>
+                                    </td>
+                                </tr>
+                                @if (all.Count == 0)
+                                {
+                                    <tr><td colspan="@Columns" class="muted empty-row">Inga enheter på avdelningen.</td></tr>
+                                }
+                                @foreach (var unit in units)
+                                {
+                                    var stats = StatsFor(unit.Id);
+                                    var selected = _mode == Mode.EditUnit && _editingId == unit.Id;
+                                    <tr @key="unit.Id" class="data-row @(selected ? "selected" : "")" aria-selected="@(selected ? "true" : "false")"
+                                        @onclick="() => StartEditUnit(unit)">
+                                        <td>
+                                            <button type="button" class="row-button" aria-label="@($"Ändra {unit.Title}")"
+                                                    @onclick="() => StartEditUnit(unit)" @onclick:stopPropagation="true">@unit.Title</button>
+                                            @if (!string.IsNullOrWhiteSpace(unit.DisplayName))
+                                            {
+                                                <span class="cell-sub">@unit.DisplayName</span>
+                                            }
+                                        </td>
+                                        <td><span class="chip">@(AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType)</span></td>
+                                        <td class="num">@stats.Alarms</td>
+                                        <td class="num">
+                                            @if (stats.Without > 0)
+                                            {
+                                                <span class="pill pill-warn">@stats.Without</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="muted">0</span>
+                                            }
+                                        </td>
+                                        @if (ShowOrders)
+                                        {
+                                            <td class="order-cell">
+                                                @if (stats.OwnOrder > 0)
+                                                {
+                                                    <span class="pill pill-info">Egen · @Format.Count(stats.OwnOrder, "person", "personer")</span>
+                                                }
+                                                else if (Kb.Index.AreaOrder(area.Id).Count > 0)
+                                                {
+                                                    <span class="muted">Ärvs från avdelningen</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="pill pill-warn">Saknas</span>
+                                                }
+                                            </td>
+                                        }
+                                        <td class="actions-col">
+                                            <span class="row-actions">
+                                                <OnlineButton Class="btn btn-small btn-ghost" StopPropagation="true" AriaLabel="@($"Ändra {unit.Title}")" OnClick="@(() => StartEditUnit(unit))">Ändra</OnlineButton>
+                                                <OnlineButton Class="btn btn-small btn-ghost" StopPropagation="true" AriaLabel="@($"Nytt larm på {unit.Title}")" OnClick="@(() => Nav.NavigateTo($"larm/ny?enhet={unit.Id}"))">Nytt larm</OnlineButton>
+                                                <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" StopPropagation="true" AriaLabel="@($"Ta bort {unit.Title}")" OnClick="@(() => AskDeleteUnit(unit))">Ta bort</OnlineButton>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        }
+                    </table>
+                    @if (!shownAny)
                     {
-                        var alarms = Kb.Index.AlarmCountFor(unit.Id);
-                        <li class="unit">
-                            <span class="unit-title">@unit.Title</span>
-                            @if (!string.IsNullOrWhiteSpace(unit.DisplayName))
-                            {
-                                <span class="unit-name">@unit.DisplayName</span>
-                            }
-                            <span class="unit-type">@(AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType)</span>
-                            <span class="unit-alarms">@(alarms == 1 ? "1 larm" : $"{alarms} larm")</span>
-                            <span class="spacer"></span>
-                            <OnlineButton Class="btn btn-small" OnClick="@(() => Nav.NavigateTo($"larm/ny?enhet={unit.Id}"))">Nytt larm</OnlineButton>
-                            <OnlineButton Class="btn btn-small" OnClick="@(() => StartEditUnit(unit))">Ändra</OnlineButton>
-                            <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => AskDeleteUnit(unit))">Ta bort</OnlineButton>
-                        </li>
+                        <p class="muted no-match">Inga enheter matchar filtret.</p>
                     }
-                </ul>
+                </div>
             }
-        </section>
-    }
+        </div>
+
+        <aside class="side-panel" aria-label="@PanelLabel">
+            @if (_mode == Mode.None)
+            {
+                <p class="panel-hint">Välj en enhet i listan för att ändra den, eller lägg till en med Ny enhet.</p>
+            }
+            else if (_mode is Mode.NewArea or Mode.EditArea)
+            {
+                <div class="panel-body">
+                    <EditForm Model="_area" OnValidSubmit="SaveAreaAsync" class="form" id="panel-form" @key="(_mode, _editingId)">
+                        <DataAnnotationsValidator />
+                        <h2 class="panel-title">@(_mode == Mode.NewArea ? "Ny avdelning" : _editingTitle)</h2>
+                        @if (_mode == Mode.EditArea)
+                        {
+                            <p class="panel-sub">Avdelning · @Format.Count(Kb.Index.EquipmentInArea(_editingId).Count(), "enhet", "enheter")</p>
+                        }
+                        <label>
+                            <span>Namn</span>
+                            <InputText @bind-Value="_area.Title" placeholder="t.ex. SQ-linjen (OCSS)" />
+                            <ValidationMessage For="() => _area.Title" />
+                        </label>
+                        @if (_error is not null)
+                        {
+                            <p class="error" role="alert">@_error</p>
+                        }
+                    </EditForm>
+                    @if (_mode == Mode.EditArea && _editingId is { } areaId && Kb.Index.SupportsContacts)
+                    {
+                        var areaOrder = Kb.Index.AreaOrder(areaId);
+                        <section class="panel-section" aria-labelledby="panel-order-title">
+                            <h3 id="panel-order-title">Kontaktordning</h3>
+                            <p>
+                                @if (areaOrder.Count == 0)
+                                {
+                                    <span class="muted">Ingen kontaktordning.</span>
+                                }
+                                else
+                                {
+                                    @string.Join(", ", areaOrder.Select(c => c.Name))
+                                }
+                            </p>
+                            <p><a href="@ContactLinks.Kontaktordning(areaId)">@(areaOrder.Count == 0 ? "Välj kontaktordning" : "Ändra kontaktordningen") →</a></p>
+                        </section>
+                    }
+                </div>
+                <div class="panel-footer">
+                    <OnlineButton Type="submit" Form="panel-form" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
+                    <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
+                    @if (_mode == Mode.EditArea && Kb.Index.Areas.FirstOrDefault(a => a.Id == _editingId) is { } editingArea)
+                    {
+                        <OnlineButton Class="btn btn-danger-outline push" Disabled="_saving" OnClick="@(() => AskDeleteArea(editingArea))">Ta bort</OnlineButton>
+                    }
+                </div>
+            }
+            else
+            {
+                var editingUnit = _mode == Mode.EditUnit ? Kb.Index.Equipment.FirstOrDefault(e => e.Id == _editingId) : null;
+                <div class="panel-body">
+                    <EditForm Model="_unit" OnValidSubmit="SaveUnitAsync" class="form" id="panel-form" @key="(_mode, _editingId)">
+                        <DataAnnotationsValidator />
+                        <h2 class="panel-title">@(_mode == Mode.NewUnit ? "Ny enhet" : _editingTitle)</h2>
+                        @if (editingUnit is not null)
+                        {
+                            <p class="panel-sub">@(AlarmIndex.TypeOf(editingUnit) ?? AlarmIndex.OtherType) · @(Kb.Index.Areas.FirstOrDefault(a => a.Id == editingUnit.AreaId)?.Name)</p>
+                        }
+                        <label>
+                            <span>Beteckning</span>
+                            <InputText @bind-Value="_unit.Title" placeholder="t.ex. T101" @oninput="OnTitleInput" autocomplete="off" />
+                            <ValidationMessage For="() => _unit.Title" />
+                        </label>
+                        <label>
+                            <span>Namn i vardagslag <span class="optional">(valfritt)</span></span>
+                            <InputText @bind-Value="_unit.DisplayName" placeholder="t.ex. Härdugn 1" />
+                        </label>
+                        <label>
+                            <span>Typ</span>
+                            <InputSelect @bind-Value="_unit.EquipmentType" @bind-Value:after="TypePickedByHand">
+                                @foreach (var type in TypeOptions)
+                                {
+                                    <option value="@type">@type</option>
+                                }
+                            </InputSelect>
+                            @if (TypeHelp is { } help)
+                            {
+                                <span class="field-help">@help</span>
+                            }
+                        </label>
+                        <label>
+                            <span>Avdelning</span>
+                            <InputSelect @bind-Value="_unit.AreaId">
+                                <option value="0">Välj avdelning…</option>
+                                @foreach (var area in Kb.Index.Areas)
+                                {
+                                    <option value="@area.Id">@area.Name</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => _unit.AreaId" />
+                        </label>
+                        @if (_error is not null)
+                        {
+                            <p class="error" role="alert">@_error</p>
+                        }
+                    </EditForm>
+
+                    @if (editingUnit is not null)
+                    {
+                        var without = Kb.Index.AlarmsWithoutSolution(editingUnit.Id);
+                        var shown = _showAllWithout ? without : without.Take(WithoutShown).ToList();
+                        <section class="panel-section" aria-labelledby="panel-without-title">
+                            <h3 id="panel-without-title">Larm utan åtgärd</h3>
+                            @if (without.Count == 0)
+                            {
+                                <p class="muted">@(StatsFor(editingUnit.Id).Alarms == 0 ? "Enheten har inga larm ännu." : "Alla larm på enheten har en åtgärd.")</p>
+                            }
+                            else
+                            {
+                                <ul class="without-list">
+                                    @foreach (var view in shown)
+                                    {
+                                        <li>
+                                            <a href="larm/@view.Alarm.Id/losning/ny" title="Skriv en åtgärd">
+                                                @if (!string.IsNullOrWhiteSpace(view.Alarm.AlarmCode))
+                                                {
+                                                    <span class="alarm-code">@view.Alarm.AlarmCode</span>
+                                                }
+                                                <span>@view.Alarm.Title</span>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                                @if (without.Count > shown.Count)
+                                {
+                                    <p><button type="button" class="btn-link show-all" @onclick="() => _showAllWithout = true">Visa alla @without.Count →</button></p>
+                                }
+                            }
+                            @if (StatsFor(editingUnit.Id).Alarms > 0)
+                            {
+                                <p><button type="button" class="btn-link show-all" @onclick="() => OpenUnitInSearch(editingUnit)">Alla larm på @editingUnit.Title i sökningen →</button></p>
+                            }
+                        </section>
+
+                        <section class="panel-section" aria-labelledby="panel-unit-order-title">
+                            <h3 id="panel-unit-order-title">Kontaktordning</h3>
+                            <ContactOrderEditor Scope="@ContactScopes.Equipment" ScopeId="editingUnit.Id" Label="@editingUnit.Title" ShowHeading="false" />
+                        </section>
+                    }
+                </div>
+                <div class="panel-footer">
+                    <OnlineButton Type="submit" Form="panel-form" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
+                    <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
+                    @if (editingUnit is not null)
+                    {
+                        <OnlineButton Class="btn btn-danger-outline push" Disabled="_saving" OnClick="@(() => AskDeleteUnit(editingUnit))">Ta bort</OnlineButton>
+                    }
+                </div>
+            }
+        </aside>
+    </div>
 
     <ConfirmDialog Open="@(_confirm is not null)"
                    Title="@(_confirm?.Title ?? "")"
@@ -199,6 +369,7 @@ else
                    OnConfirm="DeleteAsync"
                    OnCancel="@(() => _confirm = null)" />
 }
+</AdminSettingsShell>
 
 @code {
     /// <summary>Offered when the server has no list of unit types yet (older server). Types in use are added after them.</summary>
@@ -253,6 +424,82 @@ else
 
     private sealed record PendingDelete(string Title, string Message, Func<Task> Delete, string Done);
 
+    // The list: filter, columns and the numbers per unit.
+
+    /// <summary>How many "Larm utan åtgärd" the panel lists before "Visa alla".</summary>
+    private const int WithoutShown = 5;
+    private bool _showAllWithout;
+    private string? _filter;
+    private string _typeFilter = "";
+
+    private bool Filtering => !string.IsNullOrWhiteSpace(_filter) || _typeFilter != "";
+    private bool ShowOrders => Kb.Index.SupportsContacts;
+    private int Columns => ShowOrders ? 6 : 5;
+
+    private string PanelLabel => _mode switch
+    {
+        Mode.NewArea => "Ny avdelning",
+        Mode.EditArea => $"Avdelningen {_editingTitle}",
+        Mode.NewUnit => "Ny enhet",
+        Mode.EditUnit => $"Enheten {_editingTitle}",
+        _ => "Ändra"
+    };
+
+    /// <summary>The types the units in the list have, for the Typ filter.</summary>
+    private IEnumerable<string> TypesInList
+        => Kb.Index.Equipment.Select(e => AlarmIndex.TypeOf(e) ?? AlarmIndex.OtherType)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .Order(StringComparer.CurrentCultureIgnoreCase);
+
+    private bool Matches(Equipment unit)
+    {
+        if (_typeFilter != "" && !string.Equals(AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType, _typeFilter, StringComparison.CurrentCultureIgnoreCase))
+            return false;
+        var text = _filter?.Trim();
+        return string.IsNullOrEmpty(text)
+               || unit.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase)
+               || (unit.DisplayName?.Contains(text, StringComparison.CurrentCultureIgnoreCase) ?? false);
+    }
+
+    private void ClearFilter()
+    {
+        _filter = null;
+        _typeFilter = "";
+    }
+
+    private readonly record struct UnitStats(int Alarms, int Without, int OwnOrder);
+
+    /// <summary>Counted once per synced copy, not on every render.</summary>
+    private AlarmIndex? _statsIndex;
+    private readonly Dictionary<int, UnitStats> _stats = [];
+
+    private UnitStats StatsFor(int unitId)
+    {
+        if (!ReferenceEquals(_statsIndex, Kb.Index))
+        {
+            _stats.Clear();
+            _statsIndex = Kb.Index;
+        }
+        if (!_stats.TryGetValue(unitId, out var stats))
+        {
+            stats = new UnitStats(Kb.Index.AlarmCountFor(unitId), Kb.Index.AlarmsWithoutSolution(unitId).Count, Kb.Index.UnitOrder(unitId).Count);
+            _stats[unitId] = stats;
+        }
+        return stats;
+    }
+
+    /// <summary>The search page, filtered to the unit (all its alarms).</summary>
+    private void OpenUnitInSearch(Equipment unit)
+    {
+        Search.Text = "";
+        Search.AreaId = unit.AreaId;
+        Search.EquipmentId = unit.Id;
+        Search.Severity = null;
+        Search.AlarmCode = null;
+        Search.ResetPaging();
+        Nav.NavigateTo("sok");
+    }
+
     private IEnumerable<string> TypeOptions
     {
         get
@@ -268,6 +515,7 @@ else
 
     private void Reset()
     {
+        _showAllWithout = false;
         _trashLink = false;
         _error = null;
         _listError = null;
@@ -287,6 +535,7 @@ else
     {
         Reset();
         _editingId = area.Id;
+        _editingTitle = area.Name;
         _area.Title = area.Title;
         _mode = Mode.EditArea;
     }
