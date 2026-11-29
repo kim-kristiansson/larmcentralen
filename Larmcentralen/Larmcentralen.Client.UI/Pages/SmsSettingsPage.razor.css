@@ -50,16 +50,7 @@
 }
 .panel h2 { font-size: var(--text-lg); margin: 0; }
 .panel .form { padding: 0; border: none; box-shadow: none; background: none; }
-.extra-sender { display: flex; gap: var(--space-2); align-items: center; }
-.extra-sender input { flex: 1; min-width: 0; }
-.add-link { padding: 0; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 
-.test { border-left: 4px solid currentColor; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }
-.test.success { color: var(--success); background: var(--success-bg); }
-.test.error { color: var(--error); background: var(--error-bg); }
-.test ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; font-weight: 400; }
-.test li::before { content: "✓ "; }
-.test.error li::before { content: "– "; }
 
 /* 4. Inkomna SMS. */
 .incoming { margin-bottom: var(--space-4); }
@@ -112,3 +103,48 @@
   .flow-arrow::after, .flow-arrow::before { display: none; }
   .flow-arrow span::before { content: "↓ "; }
 }
+
+/* Panel header with an action or state on the right, and a footer with the test button. */
+.panel-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.panel-foot {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  margin: var(--space-1) calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.section-label { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.section-label:first-child { margin-top: 0; }
+.small { font-size: var(--text-sm); }
+.small-link { padding: 0; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+
+/* State of the 46elks connection, right in the panel header. */
+.chip-state {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; line-height: 1.6;
+  padding: 0 10px; border-radius: var(--radius-pill); color: var(--ink-soft); background: var(--surface-2); white-space: nowrap;
+}
+.chip-state.ok { color: var(--success); background: var(--success-bg); }
+.chip-state.error { color: var(--error); background: var(--error-bg); }
+.chip-state.warn { color: var(--warn); background: var(--warn-bg); }
+
+/* The saved login as one quiet row. */
+.login-summary {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: 6px;
+}
+.login-text { display: flex; flex-direction: column; flex: 1; min-width: 12rem; }
+.user { font-weight: 600; }
+
+/* The last test, line by line. */
+.test-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--text-sm); }
+.test-lines li { display: flex; gap: var(--space-2); }
+.test-lines .mark { flex: none; width: 1em; font-weight: 700; }
+.test-lines .good .mark { color: var(--success); }
+.test-lines .bad .mark { color: var(--error); }
+.test-lines .bad { color: var(--error); }
+
+.help summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; }
+.help ol { margin: var(--space-2) 0 0; padding-left: 1.4em; font-size: var(--text-sm); color: var(--ink-soft); display: grid; gap: 2px; }
+
+/* Larmsystemets nummer: a small table edited in its rows. */
+.senders input { width: 100%; min-width: 8rem; }
+.edit-actions { display: inline-flex; gap: 4px; }
+.from-number { margin-left: var(--space-2); font-size: var(--text-sm); }

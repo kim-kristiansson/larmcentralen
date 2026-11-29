@@ -179,7 +179,18 @@ public record CreatedEntity(int Id);
 /// The company's 46elks login: the password never comes back, only whether one is saved.
 /// </summary>
 public record SmsSettings(string? ElksNumber, List<string> SenderNumbers, LastSms? LastSms, DateTime? UpdatedAt,
-    LastFetch? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null);
+    LastFetch? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null,
+    List<SmsSender>? Senders = null, SmsTest? LastTest = null, DateTime? LoginChangedAt = null)
+{
+    /// <summary>The name of the sender with this number (international form), or null for an unknown number.</summary>
+    public string? NameOf(string? number) => number is null ? null : Senders?.FirstOrDefault(s => s.Number == number)?.Name;
+}
+
+/// <summary>A number the alarm system sends from, with its name ("OCSS SQ-linjen").</summary>
+public record SmsSender(string Name, string Number);
+
+/// <summary>The last "Testa anslutningen": when, whether it worked, and what it said (Swedish). Gone when the login or number changes.</summary>
+public record SmsTest(DateTime At, bool Ok, List<string> Messages);
 
 /// <summary>Result of "Testa anslutningen" (messages in Swedish).</summary>
 public record SmsConnectionTest(bool Ok, List<string> Messages);
@@ -194,7 +205,8 @@ public record LastSms(DateTime ReceivedAt, string? From, bool Accepted, string R
 /// A change to the SMS settings. Numbers may be written any Swedish way; the server normalises them.
 /// <see cref="ElksPassword"/> null keeps the saved password; <see cref="ElksUsername"/> "" removes the saved login.
 /// </summary>
-public record SmsSettingsRequest(string ElksNumber, List<string> SenderNumbers, string? ElksUsername = null, string? ElksPassword = null);
+public record SmsSettingsRequest(string ElksNumber, List<string> SenderNumbers, string? ElksUsername = null, string? ElksPassword = null,
+    List<SmsSender>? Senders = null);
 
 /// <summary>Response of GET /api/me: what this app's API key may do. Only admins can edit.</summary>
 public record AccessInfo(string Role, bool CanEdit);

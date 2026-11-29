@@ -16,9 +16,6 @@ else
 {
     <div class="admin-head">
         <h1>SMS-larm</h1>
-        <div class="admin-head-actions">
-            <OnlineButton Class="btn" Disabled="@(_testing || _settings is null)" OnClick="TestAsync">@(_testing ? "Testar…" : "Testa anslutningen")</OnlineButton>
-        </div>
     </div>
     <p class="admin-sub">Larmsystemet på SQ-linjen skickar varje larm som SMS. Här ställer du in vart SMS:en går och ser att de kommer fram.</p>
 
@@ -42,6 +39,7 @@ else
         var settings = _settings;
         var missing = Missing(settings);
         var latest = _incoming?.Items.FirstOrDefault();
+        var firstSender = settings.Senders?.FirstOrDefault();
 
         @* 1. Is it working? *@
         <section class="status" aria-label="Läge">
@@ -88,7 +86,7 @@ else
                 @if (latest is not null)
                 {
                     <span class="status-value">@Format.Short(Utc(latest.ReceivedAt)) <SmsResultPill Result="@latest.Result" /></span>
-                    <span class="status-sub">@Describe(latest) · från @(latest.From ?? "okänt nummer")</span>
+                    <span class="status-sub">@Describe(latest) · från @FromText(latest.From)</span>
                 }
                 else if (settings.LastSms is { } last)
                 {
@@ -106,8 +104,8 @@ else
         @* 2. Where the SMS go. *@
         <ol class="flow" aria-label="Så går ett larm">
             <li class="flow-box"><strong>Larmsystemet</strong><span>OCSS, SQ-linjen</span></li>
-            <li class="flow-arrow"><span>skickar SMS från @(settings.SenderNumbers.FirstOrDefault() ?? "…")</span></li>
-            <li class="flow-box"><strong>46elks-numret</strong><span class="mono">@(settings.ElksNumber ?? "inte inställt")</span></li>
+            <li class="flow-arrow"><span>skickar SMS från @(firstSender is null ? "…" : firstSender.Name)</span></li>
+            <li class="flow-box"><strong>46elks-numret</strong><span class="mono">@(settings.ElksNumber is null ? "inte inställt" : Phone(settings.ElksNumber))</span></li>
             <li class="flow-arrow"><span>@(Fetches ? $"servern hämtar var {IntervalText}" : "46elks skickar till servern")</span></li>
             <li class="flow-box"><strong>Larmcentralen</strong><span>Aviseringar och Statistik</span></li>
             <li class="flow-arrow"><span>aviserar i appen</span></li>
@@ -116,84 +114,161 @@ else
 
         @* 3. The settings. *@
         <div class="panels">
-            <section class="panel" aria-labelledby="account-title">
-                <h2 id="account-title">46elks-kontot</h2>
-                <div class="form">
-                    <label>
-                        <span>46elks-nummer</span>
-                        <input class="mono" @bind="_elksNumber" @bind:event="oninput" placeholder="t.ex. 0766-86 10 00" inputmode="tel" autocomplete="off" />
-                        <span class="hint">Numret som larmsystemet skickar till.</span>
-                    </label>
-                    <div class="form-row">
-                        <label>
-                            <span>API-användarnamn</span>
-                            <input @bind="_elksUsername" @bind:event="oninput" autocomplete="off" spellcheck="false" />
-                        </label>
-                        <label>
-                            <span>API-lösenord</span>
-                            <input type="password" @bind="_elksPassword" @bind:event="oninput" autocomplete="new-password"
-                                   placeholder="@(settings.HasElksPassword ? "sparat" : "")" />
-                        </label>
-                    </div>
-                    <span class="hint">
-                        Finns under <em>Account</em> hos 46elks. Lösenordet sparas krypterat och visas aldrig igen.
-                        Använd helst ett eget underkonto för larmcentralen.
-                    </span>
-                    @if (settings.ElksUsername is not null)
+            <section class="panel account" aria-labelledby="account-title">
+                <div class="panel-head">
+                    <h2 id="account-title">46elks-kontot</h2>
+                    <span class="spacer"></span>
+                    @if (!HasSavedLogin)
                     {
-                        <div>
-                            <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_saving" OnClick="RemoveLoginAsync">Ta bort inloggningen</OnlineButton>
-                        </div>
+                        <span class="chip-state warn">Inte ansluten</span>
+                    }
+                    else if (settings.LastTest is { Ok: true } passed)
+                    {
+                        <span class="chip-state ok"><span aria-hidden="true">●</span> Ansluten · testad @Clock(passed.At)</span>
+                    }
+                    else if (settings.LastTest is { } failed)
+                    {
+                        <span class="chip-state error">Fel vid test · @Clock(failed.At)</span>
+                    }
+                    else
+                    {
+                        <span class="chip-state">Inte testad</span>
                     }
                 </div>
-                @if (_test is not null)
-                {
-                    <div class="test @(_test.Ok ? "success" : "error")" role="status">
-                        <strong>@(_test.Ok ? "Anslutningen fungerar" : "Anslutningen fungerar inte")</strong>
-                        <ul>
-                            @foreach (var line in _test.Messages)
+
+                <div class="form">
+                    <p class="section-label">Mottagarnummer</p>
+                    <label>
+                        <span>Numret hos 46elks som larmsystemet skickar till</span>
+                        <input class="mono" @bind="_elksNumber" @bind:event="oninput" placeholder="t.ex. 0766-86 10 00" inputmode="tel" autocomplete="off" />
+                    </label>
+
+                    <p class="section-label">Inloggning</p>
+                    @if (HasSavedLogin && !_changingLogin)
+                    {
+                        <div class="login-summary">
+                            <div class="login-text">
+                                <span>API-användare <span class="mono user" title="@settings.ElksUsername">@Elide(settings.ElksUsername!)</span></span>
+                                <span class="muted small">Lösenordet är sparat krypterat@(settings.LoginChangedAt is { } changed ? $" · ändrat {Format.When(Utc(changed))}" : "")</span>
+                            </div>
+                            <button type="button" class="btn btn-small" disabled="@_saving" @onclick="StartChangeLogin">Byt inloggning</button>
+                            <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_saving" OnClick="@(() => _confirmRemoveLogin = true)">Ta bort</OnlineButton>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="form-row">
+                            <label>
+                                <span>API-användarnamn</span>
+                                <input class="mono" @bind="_elksUsername" @bind:event="oninput" autocomplete="off" spellcheck="false" />
+                            </label>
+                            <label>
+                                <span>API-lösenord</span>
+                                <input type="password" @bind="_elksPassword" @bind:event="oninput" autocomplete="new-password" />
+                            </label>
+                        </div>
+                        @if (_changingLogin)
+                        {
+                            <div><button type="button" class="btn-link small-link" @onclick="CancelChangeLogin">Behåll den sparade inloggningen</button></div>
+                        }
+                    }
+
+                    @if (TestShown is { } test)
+                    {
+                        <ul class="test-lines" role="status" aria-label="Senaste test">
+                            @for (var i = 0; i < test.Messages.Count; i++)
                             {
-                                <li>@line</li>
+                                var good = test.Ok || i < test.Messages.Count - 1;
+                                <li class="@(good ? "good" : "bad")"><span class="mark" aria-hidden="true">@(good ? "✓" : "✕")</span>@test.Messages[i]</li>
                             }
                         </ul>
-                    </div>
-                }
+                    }
+
+                    <details class="help" open="@(!HasSavedLogin)">
+                        <summary>Var hittar jag inloggningen?</summary>
+                        <ol>
+                            <li>Logga in på 46elks.se.</li>
+                            <li>Öppna <em>Account</em>. Där står API-användarnamn och API-lösenord.</li>
+                            <li>Använd helst ett eget underkonto (<em>subaccount</em>) för Larmcentralen.</li>
+                        </ol>
+                    </details>
+                </div>
+
+                <div class="panel-foot">
+                    <OnlineButton Class="btn" Disabled="@(_testing || !HasSavedLogin || Dirty)" OnClick="TestAsync">@(_testing ? "Testar…" : "Testa anslutningen")</OnlineButton>
+                    <span class="hint">@(!HasSavedLogin || Dirty ? "Spara inloggningen först." : "Kontrollerar inloggningen och numret. Inga SMS skickas.")</span>
+                </div>
             </section>
 
             <section class="panel" aria-labelledby="senders-title">
-                <h2 id="senders-title">Larmsystemets nummer</h2>
-                <div class="form">
-                    <label>
-                        <span>Larmsystemet skickar från</span>
-                        <input class="mono" @bind="_senders[0].Number" @bind:event="oninput" placeholder="t.ex. 070-123 45 67" inputmode="tel" autocomplete="off" />
-                        <span class="hint">
-                            Bara SMS från det här numret tas emot.
-                            @if (LastFromSender is { } at)
-                            {
-                                <text>Senaste SMS därifrån: @Format.When(Utc(at)).</text>
-                            }
-                        </span>
-                    </label>
-                    @for (var i = 1; i < _senders.Count; i++)
-                    {
-                        var row = _senders[i];
-                        var label = $"Nummer {i + 1} som larmsystemet skickar från";
-                        <div class="extra-sender">
-                            <input class="mono" @bind="row.Number" @bind:event="oninput" placeholder="t.ex. 070-123 45 67" inputmode="tel"
-                                   autocomplete="off" aria-label="@label" />
-                            <button type="button" class="btn btn-small btn-danger-outline" @onclick="@(() => _senders.Remove(row))">Ta bort</button>
-                        </div>
-                    }
-                    <div>
-                        <button type="button" class="btn-link add-link" @onclick="AddSender">Lägg till ett nummer till</button>
-                    </div>
+                <div class="panel-head">
+                    <h2 id="senders-title">Larmsystemets nummer</h2>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-small" disabled="@_saving" @onclick="AddSender">+ Lägg till nummer</button>
                 </div>
+                @if (_senders.Count == 0)
+                {
+                    <p class="muted empty">Inga nummer ännu. Utan nummer tas inga SMS emot.</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="admin-table senders">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Namn</th>
+                                    <th scope="col">Nummer</th>
+                                    <th scope="col">Senaste SMS</th>
+                                    <th scope="col" class="actions-col"><span class="visually-hidden">Åtgärder</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _senders)
+                                {
+                                    @if (row.Editing)
+                                    {
+                                        <tr class="selected editing" @key="row">
+                                            <td><input class="admin-input" @bind="row.Name" @bind:event="oninput" placeholder="t.ex. OCSS SQ-linjen" maxlength="60" aria-label="Namn" /></td>
+                                            <td><input class="admin-input mono" @bind="row.Number" @bind:event="oninput" placeholder="070-123 45 67" inputmode="tel" autocomplete="off" aria-label="Nummer" /></td>
+                                            <td class="muted">@LastFrom(row.Number)</td>
+                                            <td class="actions-col">
+                                                <span class="edit-actions">
+                                                    <button type="button" class="btn btn-small btn-primary" disabled="@(!RowValid(row))" @onclick="@(() => FinishEdit(row))">OK</button>
+                                                    <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => CancelEdit(row))">Avbryt</button>
+                                                </span>
+                                                @if (row.Problem is not null)
+                                                {
+                                                    <span class="error-text small">@row.Problem</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        <tr @key="row">
+                                            <td class="cell-main">@row.Name</td>
+                                            <td class="mono">@Phone(row.Number)</td>
+                                            <td class="muted nowrap">@LastFrom(row.Number)</td>
+                                            <td class="actions-col">
+                                                <span class="row-actions">
+                                                    <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => StartEdit(row))" aria-label="@($"Ändra {row.Name}")">Ändra</button>
+                                                    <button type="button" class="btn btn-small btn-ghost btn-danger-outline" @onclick="@(() => _senders.Remove(row))" aria-label="@($"Ta bort {row.Name}")">Ta bort</button>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <p class="hint">Bara SMS från de här numren tas emot. Namnet visas i Inkomna SMS och i flödet ovan.</p>
             </section>
         </div>
 
         @* 4. What came in. *@
         <section class="panel incoming" aria-labelledby="incoming-title">
-            <div class="incoming-head">
+            <div class="panel-head">
                 <h2 id="incoming-title">Inkomna SMS</h2>
                 <div class="segmented" role="group" aria-label="Visa">
                     <button type="button" class="segment @(_filter is null ? "on" : "")" aria-pressed="@(_filter is null ? "true" : "false")"
@@ -230,9 +305,20 @@ else
                         <tbody>
                             @foreach (var sms in rows)
                             {
+                                var name = settings.NameOf(sms.From);
                                 <tr @key="sms.Id">
                                     <td class="nowrap">@Format.Short(Utc(sms.ReceivedAt))</td>
-                                    <td class="mono nowrap">@(sms.From ?? "okänt")</td>
+                                    <td class="nowrap">
+                                        @if (name is not null)
+                                        {
+                                            <strong>@name</strong>
+                                            <span class="mono muted from-number">@Phone(sms.From)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="mono">@(sms.From is null ? "okänt" : Phone(sms.From))</span>
+                                        }
+                                    </td>
                                     <td><SmsResultPill Result="@sms.Result" /></td>
                                     <td class="sms-cell">
                                         @if (sms.Result == IncomingSms.Accepted && sms.EquipmentTitle is not null)
@@ -311,6 +397,13 @@ else
                 <OnlineButton Class="btn btn-primary" Disabled="_saving" OnClick="SaveAsync">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
             </div>
         }
+
+        <ConfirmDialog Open="_confirmRemoveLogin"
+                       Title="Ta bort inloggningen till 46elks?"
+                       Message="Utan inloggning hämtar servern inga SMS från 46elks förrän en ny är sparad."
+                       ConfirmText="Ta bort inloggningen"
+                       OnConfirm="RemoveLoginAsync"
+                       OnCancel="@(() => _confirmRemoveLogin = false)" />
     }
 }
 </AdminSettingsShell>
@@ -319,16 +412,24 @@ else
     /// <summary>How often the status and Inkomna SMS are refreshed while the page is open.</summary>
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
 
+    /// <summary>One of the alarm system's numbers in the table; <see cref="Editing"/> while it is changed in its row.</summary>
     private sealed class SenderRow
     {
+        public string Name { get; set; } = "";
         public string Number { get; set; } = "";
+        public bool Editing { get; set; }
+        public bool IsNew { get; set; }
+        public (string Name, string Number) Before { get; set; }
+        public string? Problem { get; set; }
     }
 
     private SmsSettings? _settings;
     private string _elksNumber = "";
-    private List<SenderRow> _senders = [new()];
+    private List<SenderRow> _senders = [];
     private string _elksUsername = "";
     private string _elksPassword = "";
+    private bool _changingLogin;
+    private bool _confirmRemoveLogin;
     private SmsConnectionTest? _test;
     private IncomingSmsList? _incoming;
     private IncomingSmsList? _filtered;
@@ -390,7 +491,11 @@ else
         {
             var settings = await Kb.CallApiAsync((api, ct) => api.GetSmsSettingsAsync(ct));
             if (_settings is null) Fill(settings);
-            else _settings = _settings with { LastSms = settings.LastSms, LastFetch = settings.LastFetch, FetchIntervalSeconds = settings.FetchIntervalSeconds };
+            else _settings = _settings with
+            {
+                LastSms = settings.LastSms, LastFetch = settings.LastFetch, FetchIntervalSeconds = settings.FetchIntervalSeconds,
+                LastTest = settings.LastTest
+            };
             _incoming = await Kb.CallApiAsync((api, ct) => api.GetIncomingSmsAsync(100, null, ct));
             var filter = _filter;
             _filtered = filter is null ? null : await Kb.CallApiAsync((api, ct) => api.GetIncomingSmsAsync(200, filter, ct));
@@ -420,7 +525,7 @@ else
         }
     }
 
-    // Status
+    // Status and text
 
     private int Interval => _settings?.FetchIntervalSeconds ?? 15;
     private bool Fetches => Interval > 0;
@@ -438,19 +543,32 @@ else
 
     private string FetchText => Fetches ? $"Servern hämtar nya SMS var {IntervalText}" : "SMS kommer via webhook";
 
+    private bool HasSavedLogin => _settings is { ElksUsername: not null, HasElksPassword: true };
+
     /// <summary>What is missing before SMS can come in.</summary>
     private List<string> Missing(SmsSettings s)
     {
         var missing = new List<string>();
         if (s.ElksNumber is null) missing.Add("46elks-numret");
         if (s.SenderNumbers.Count == 0) missing.Add("larmsystemets nummer");
-        if (Fetches && (s.ElksUsername is null || !s.HasElksPassword)) missing.Add("inloggning till 46elks");
+        if (Fetches && !HasSavedLogin) missing.Add("inloggning till 46elks");
         return missing;
     }
 
-    /// <summary>The latest SMS from one of the alarm system's numbers, among those loaded.</summary>
-    private DateTime? LastFromSender
-        => _incoming?.Items.FirstOrDefault(i => i.Result != IncomingSms.Rejected && _settings!.SenderNumbers.Contains(i.From ?? ""))?.ReceivedAt;
+    /// <summary>The test to show: the one just run, else the last one the server kept.</summary>
+    private SmsConnectionTest? TestShown
+        => _test ?? (_settings?.LastTest is { } last ? new SmsConnectionTest(last.Ok, last.Messages) : null);
+
+    /// <summary>The name of a known sender and its number, else the number alone (Swedish style).</summary>
+    private string FromText(string? from) => _settings?.NameOf(from) is { } name ? $"{name} ({Phone(from)})" : from is null ? "okänt nummer" : Phone(from);
+
+    /// <summary>When the latest SMS from this number came, among those loaded.</summary>
+    private string LastFrom(string number)
+    {
+        var international = Normalise(number);
+        var at = _incoming?.Items.FirstOrDefault(i => i.From == international)?.ReceivedAt;
+        return at is { } time ? Format.When(Utc(time)) : "–";
+    }
 
     private static string Describe(IncomingSms sms) => sms.Result == IncomingSms.Accepted && sms.EquipmentTitle is not null
         ? $"{sms.EquipmentTitle} · {sms.AlarmCode} {sms.AlarmTitle}"
@@ -462,9 +580,31 @@ else
 
     private bool IsUnknownSender(IncomingSms sms)
         => sms.Result == IncomingSms.Rejected && sms.From is not null && sms.ResultText.Contains("godkänd avsändare", StringComparison.Ordinal)
-           && !_senders.Any(s => s.Number.Trim() == sms.From);
+           && !_senders.Any(s => Normalise(s.Number) == sms.From);
 
     private static DateTimeOffset Utc(DateTime at) => new(DateTime.SpecifyKind(at, DateTimeKind.Utc));
+
+    private static string Clock(DateTime at) => Utc(at).ToLocalTime().ToString("HH:mm", Format.Swedish);
+
+    /// <summary>Swedish style: +46701740690 → 070-174 06 90.</summary>
+    private static string Phone(string? number) => ContactDisplay.Phone(number);
+
+    /// <summary>A long API username with the middle left out, so the row keeps its width.</summary>
+    private static string Elide(string text) => text.Length <= 28 ? text : $"{text[..12]}…{text[^12..]}";
+
+    /// <summary>
+    /// The international form the server stores (+46…), for comparing what is typed with what is saved. Only for
+    /// comparing: the server normalises and checks what is saved.
+    /// </summary>
+    private static string Normalise(string? typed)
+    {
+        var text = new string((typed ?? "").Where(c => char.IsDigit(c) || c == '+').ToArray());
+        if (text.StartsWith("+", StringComparison.Ordinal)) return text;
+        if (text.StartsWith("0046", StringComparison.Ordinal)) return "+46" + text[4..];
+        if (text.StartsWith("0", StringComparison.Ordinal)) return "+46" + text[1..];
+        if (text.StartsWith("46", StringComparison.Ordinal) && text.Length > 9) return "+" + text;
+        return text;
+    }
 
     private static string Ago(DateTime at)
     {
@@ -480,9 +620,14 @@ else
 
     // Editing
 
-    private List<string> SendersTyped => _senders.Select(s => s.Number.Trim()).Where(n => n.Length > 0).ToList();
-    private bool NumberChanged => _settings is not null && _elksNumber.Trim() != (_settings.ElksNumber ?? "");
-    private bool SendersChanged => _settings is not null && !SendersTyped.SequenceEqual(_settings.SenderNumbers);
+    private List<SmsSender> SendersTyped => _senders
+        .Where(s => s.Number.Trim().Length > 0 || s.Name.Trim().Length > 0)
+        .Select(s => new SmsSender(s.Name.Trim(), s.Number.Trim()))
+        .ToList();
+
+    private bool NumberChanged => _settings is not null && Normalise(_elksNumber) != (_settings.ElksNumber ?? "");
+    private bool SendersChanged => _settings is not null
+        && !SendersTyped.Select(s => (s.Name, Normalise(s.Number))).SequenceEqual((_settings.Senders ?? []).Select(s => (s.Name, s.Number)));
     private bool LoginChanged => _settings is not null && (_elksUsername.Trim() != (_settings.ElksUsername ?? "") || _elksPassword.Length > 0);
     private bool Dirty => NumberChanged || SendersChanged || LoginChanged;
 
@@ -504,11 +649,12 @@ else
     private void Fill(SmsSettings settings)
     {
         _settings = settings;
-        _elksNumber = settings.ElksNumber ?? "";
-        _senders = settings.SenderNumbers.Select(n => new SenderRow { Number = n }).ToList();
-        if (_senders.Count == 0) _senders.Add(new SenderRow());
+        _elksNumber = settings.ElksNumber is null ? "" : Phone(settings.ElksNumber);
+        _senders = (settings.Senders ?? settings.SenderNumbers.Select(n => new SmsSender("Larmsystemet", n)).ToList())
+            .Select(s => new SenderRow { Name = s.Name, Number = Phone(s.Number) }).ToList();
         _elksUsername = settings.ElksUsername ?? "";
         _elksPassword = "";
+        _changingLogin = false;
     }
 
     private void Undo()
@@ -517,20 +663,87 @@ else
         _error = _message = null;
     }
 
-    private void AddSender() => _senders.Add(new SenderRow());
+    private void AddSender() => _senders.Add(new SenderRow { Editing = true, IsNew = true });
 
-    /// <summary>"Byt till det här numret": the number goes in the sender field, as a change to save.</summary>
+    private void StartEdit(SenderRow row)
+    {
+        row.Before = (row.Name, row.Number);
+        row.Editing = true;
+        row.Problem = null;
+    }
+
+    private static bool RowValid(SenderRow row) => row.Name.Trim().Length > 0 && row.Number.Trim().Length > 0;
+
+    /// <summary>OK in the row: checked here for what can be checked; the server checks the number when saving.</summary>
+    private void FinishEdit(SenderRow row)
+    {
+        var number = Normalise(row.Number);
+        if (_senders.Any(s => s != row && Normalise(s.Number) == number))
+        {
+            row.Problem = "Numret finns redan.";
+            return;
+        }
+        if (row.Name.Trim().Length > 60)
+        {
+            row.Problem = "Högst 60 tecken i namnet.";
+            return;
+        }
+        row.Name = row.Name.Trim();
+        row.Number = number.StartsWith("+46", StringComparison.Ordinal) ? Phone(number) : row.Number.Trim();
+        row.Editing = row.IsNew = false;
+        row.Problem = null;
+    }
+
+    private void CancelEdit(SenderRow row)
+    {
+        if (row.IsNew)
+        {
+            _senders.Remove(row);
+            return;
+        }
+        (row.Name, row.Number) = row.Before;
+        row.Editing = false;
+        row.Problem = null;
+    }
+
+    /// <summary>"Byt till det här numret": the first number becomes this one, as a change to save.</summary>
     private void UseSender(string number)
     {
-        _senders[0].Number = number;
+        if (_senders.Count == 0) _senders.Add(new SenderRow { Name = "Larmsystemet" });
+        _senders[0].Number = Phone(number);
+        _senders[0].Editing = false;
         _message = null;
     }
 
-    private Task SaveAsync() => SaveAsync(_elksUsername.Trim(), "SMS-inställningarna är sparade.");
+    private void StartChangeLogin()
+    {
+        _changingLogin = true;
+        _elksPassword = "";
+    }
 
-    /// <summary>Removes the saved 46elks login.</summary>
+    private void CancelChangeLogin()
+    {
+        _changingLogin = false;
+        _elksUsername = _settings?.ElksUsername ?? "";
+        _elksPassword = "";
+    }
+
+    private Task SaveAsync()
+    {
+        // Rows still open count as written.
+        foreach (var row in _senders.Where(r => r.Editing && RowValid(r)).ToList()) FinishEdit(row);
+        if (_senders.Any(r => r.Editing && r.Problem is not null))
+        {
+            _error = "Rätta numret i tabellen först.";
+            return Task.CompletedTask;
+        }
+        return SaveAsync(_elksUsername.Trim(), "SMS-inställningarna är sparade.");
+    }
+
+    /// <summary>Removes the saved 46elks login (after the confirmation).</summary>
     private Task RemoveLoginAsync()
     {
+        _confirmRemoveLogin = false;
         _elksUsername = _elksPassword = "";
         return SaveAsync("", "Inloggningen till 46elks är borttagen.");
     }
@@ -544,11 +757,13 @@ else
         {
             // Unchanged login: send nothing for it, so the saved password stays.
             var loginChanged = username != (_settings?.ElksUsername ?? "") || _elksPassword.Length > 0;
+            var senders = SendersTyped;
             var request = new SmsSettingsRequest(
                 _elksNumber.Trim(),
-                SendersTyped,
+                senders.Select(s => s.Number).ToList(),
                 loginChanged ? username : null,
-                _elksPassword.Length > 0 ? _elksPassword : null);
+                _elksPassword.Length > 0 ? _elksPassword : null,
+                senders);
             Fill(await Kb.CallApiAsync((api, ct) => api.UpdateSmsSettingsAsync(request, ct)));
             _message = done;
         }
@@ -590,10 +805,14 @@ else
         try
         {
             _test = await Kb.CallApiAsync((api, ct) => api.TestSmsConnectionAsync(ct));
+            // The server kept it: the chip shows when.
+            var settings = await Kb.CallApiAsync((api, ct) => api.GetSmsSettingsAsync(ct));
+            _settings = _settings! with { LastTest = settings.LastTest };
+            _test = null;
         }
         catch (Exception ex)
         {
-            _test = new SmsConnectionTest(false, [$"Testet kunde inte köras. {Reason(ex)}"]);
+            _test ??= new SmsConnectionTest(false, [$"Testet kunde inte köras. {Reason(ex)}"]);
         }
         finally
         {
