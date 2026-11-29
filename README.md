@@ -76,12 +76,19 @@ To try the app (or take screenshots) without the real database, close the app an
 .\scripts\demo.ps1
 ```
 
-It builds into `%TEMP%\larm-demo`, starts a test API on `http://localhost:5299` with its own database and throwaway
-keys (no 46elks, no SharePoint), fills it with an invented plant the first time (`Larmcentralen.Api --seed-demo`: three
-avdelningar, about 80 alarms, åtgärder, kvitteringslarm, contacts with Kontaktordning and a year of alarm events), and
-starts the app against it. When the app closes, the test API stops and the real app's local copy is put back.
-`-Reset` seeds a fresh database; `-Operator` starts the app with the read key. `--seed-demo` only ever fills an empty
-database and refuses to run in Production.
+It builds into `%TEMP%\larm-demo` and starts a test API on `http://localhost:5299` with throwaway keys (no 46elks, no
+SharePoint), then the app against it. When the app closes, the test API stops and the real app's local copy is put back.
+
+- **Default: the real alarms.** The real server database is copied (read only) into `%TEMP%\larm-demo\db-real`, and
+  `Larmcentralen.Api --seed-demo-overlay` adds mock data on top of the copy: about a year of alarm events, some
+  kvitteringslarm, invented contacts (070-174 06 xx) with a Kontaktordning per avdelning when there are none, and empty
+  SMS settings. Real alarms and åtgärder stay as they are; nothing real is written anywhere else.
+- **`-Fake`:** a fully invented plant instead (`--seed-demo`: three avdelningar, about 80 alarms, åtgärder,
+  kvitteringslarm, contacts and a year of events), in `%TEMP%\larm-demo\db-fake`.
+- **`-Reset`** makes the demo database again; **`-Operator`** starts the app with the read key.
+
+Both modes run only with `ASPNETCORE_ENVIRONMENT=Development`; the overlay only writes to a database under the temp
+folder and never to the real one, and `--seed-demo` only fills an empty database.
 
 ### JavaScript is written in TypeScript
 

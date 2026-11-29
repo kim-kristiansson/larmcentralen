@@ -1,20 +1,26 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Runs Larmcentralen with invented demo data, without touching the real database or the real app's data.
+    Runs Larmcentralen on demo data without touching the real database or the real app's data.
 
 .DESCRIPTION
     - Builds the API and the app into $env:TEMP\larm-demo\build (your bin\ folders and a running real API are left alone).
-    - Starts a test API on http://localhost:5299 with its own database in $env:TEMP\larm-demo\db and throwaway keys
-      (no SMS fetching from 46elks, no SharePoint).
-    - Fills an empty database with the demo plant (Larmcentralen.Api --seed-demo). A database with data is reused.
+    - By default: copies the real server database (read only) into $env:TEMP\larm-demo\db-real and adds mock data on
+      top (Larmcentralen.Api --seed-demo-overlay): a year of alarm events, some kvitteringslarm, invented contacts with
+      Kontaktordning if there are none, and empty SMS settings. The real alarms and åtgärder are kept as they are.
+      With -Fake: a fully invented plant in $env:TEMP\larm-demo\db-fake instead (Larmcentralen.Api --seed-demo).
+      An existing demo database is reused; -Reset makes a new one.
+    - Starts a test API on http://localhost:5299 on that database with throwaway keys (no 46elks, no SharePoint).
     - Backs up the real app's local copy, starts the app against the test API, and when the app closes: stops the
       test API and puts the real local copy back.
 
     The app keeps its local copy in one fixed place, so the real app must be closed while the demo runs.
 
 .PARAMETER Reset
-    Throws away the demo database and seeds a fresh one.
+    Throws away the demo database and makes a new one (a new copy of the real database, or a new invented plant).
+
+.PARAMETER Fake
+    Uses a fully invented plant instead of a copy of the real alarms.
 
 .PARAMETER Operator
     Starts the app with the read key (what an operator sees) instead of the admin key.
@@ -27,7 +33,8 @@
 [CmdletBinding()]
 param(
     [switch]$Reset,
-    [switch]$Operator
+    [switch]$Operator,
+    [switch]$Fake
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +45,7 @@ $ApiUrl = "http://localhost:$Port/"
 $Framework = 'net11.0-windows10.0.19041.0'
 $Solution = Join-Path (Split-Path $PSScriptRoot -Parent) 'Larmcentralen'
 $Demo = Join-Path $env:TEMP 'larm-demo'
-$DbFolder = Join-Path $Demo 'db'
+$DbFolder = Join-Path $Demo $(if ($Fake) { 'db-fake' } else { 'db-real' })
 $Build = Join-Path $Demo 'build'
 $KeysFile = Join-Path $Demo 'keys.json'
 $LocalData = Join-Path $env:LOCALAPPDATA 'Larmcentralen\se.larmcentralen.app\Data'
@@ -118,12 +125,32 @@ function New-ApiStartInfo([string[]]$arguments) {
     return $info
 }
 
-Write-Step 'Lägger in demodata om databasen är tom'
-$seed = [System.Diagnostics.Process]::Start((New-ApiStartInfo @('--seed-demo')))
+if ($Fake) {
+    Write-Step 'Lägger in den påhittade anläggningen om databasen är tom'
+    $seedArgs = @('--seed-demo')
+}
+else {
+    # The real server database, where the real API keeps it (a ConnectionStrings entry in its Development settings
+    # wins over the default data\larmcentralen.db). It is only ever opened for reading, to copy it.
+    $apiFolder = Join-Path $Solution 'Larmcentralen.Api'
+    $realDb = Join-Path $apiFolder 'data\larmcentralen.db'
+    $devSettings = Join-Path $apiFolder 'appsettings.Development.json'
+    if (Test-Path $devSettings) {
+        try { $configured = (Get-Content $devSettings -Raw | ConvertFrom-Json).ConnectionStrings.DefaultConnection } catch { $configured = $null }
+        if ($configured -match 'Data Source=([^;]+)') {
+            $path = $Matches[1].Trim()
+            $realDb = if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $apiFolder $path }
+        }
+    }
+    if (-not (Test-Path $realDb)) { throw "Hittar inte den riktiga databasen ($realDb). Kör med -Fake för en påhittad anläggning." }
+    Write-Step 'Kopierar de riktiga larmen och lägger demodata ovanpå (om kopian inte redan finns)'
+    $seedArgs = @('--seed-demo-overlay', '--from', $realDb)
+}
+$seed = [System.Diagnostics.Process]::Start((New-ApiStartInfo $seedArgs))
 $seed.WaitForExit()
 switch ($seed.ExitCode) {
     0 { }
-    3 { Write-Host '    Databasen har redan data: den används som den är (-Reset börjar om).' }
+    3 { Write-Host '    Demodatabasen finns redan: den används som den är (-Reset gör en ny).' }
     default { throw "Demodata kunde inte läggas in (kod $($seed.ExitCode))." }
 }
 
