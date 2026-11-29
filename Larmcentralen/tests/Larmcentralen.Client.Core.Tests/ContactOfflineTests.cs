@@ -77,6 +77,15 @@ public sealed class ContactOfflineTests : IDisposable
     }
 
     [Fact]
+    public void A_unit_order_is_its_own_people_by_position_and_empty_when_it_inherits()
+    {
+        var index = new AlarmIndex(Snapshot());
+        Assert.Equal([2, 3], Ids(index.UnitOrder(10)));
+        Assert.Empty(index.UnitOrder(11));
+        Assert.Equal(3, index.ContactCount);
+    }
+
+    [Fact]
     public async Task Contacts_and_orders_survive_the_local_copy_and_work_offline()
     {
         var store = new LocalStore(_dbPath);

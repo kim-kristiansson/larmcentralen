@@ -1,76 +1,105 @@
 @page "/installningar"
 @inherits KnowledgeBaseComponent
+@inject DevicePreferences Prefs
 
 <PageTitle>Inställningar · Larmcentralen</PageTitle>
 
-<p class="back"><a href="sok">← Tillbaka till sökningen</a></p>
-<h1 class="page-title">Inställningar</h1>
-<p class="muted access">@(CanEdit ? "Den här datorn har administratörsbehörighet." : "Den här datorn har läsbehörighet.")</p>
-
-@* Shared settings first (everyone uses them), then the admin group, which read-only PCs never see. *@
-<div class="cards">
-    <section class="card" aria-labelledby="sync-title">
-        <h2 id="sync-title">Synkronisering</h2>
-        <p class="sync-state" role="status" aria-live="polite">
-            <span class="dot @DotClass" aria-hidden="true"></span>
-            <strong>@StateText</strong>
-            <span class="muted">· @(Kb.LastSyncedAt is { } synced ? $"senast synkad {Format.When(synced)}" : "aldrig synkad")</span>
-        </p>
-        <p class="muted help">Appen hämtar det senaste från servern av sig själv. Synka nu om du vet att något just har ändrats.</p>
-        @* Not disabled when disconnected: syncing is also how the app tries the server again. *@
-        <button type="button" class="btn btn-primary" disabled="@Kb.IsSyncing" @onclick="SyncNow">
-            @(Kb.IsSyncing ? "Synkar…" : "Synka nu")
-        </button>
-    </section>
-
-    <section class="card" aria-labelledby="home-title">
-        <h2 id="home-title">Startsida</h2>
-        <p class="muted help">Vad den här enheten främst används till. Sidan visas när appen startar; de andra finns i flikarna.</p>
-        <HomeModePicker />
-    </section>
-
-    <section class="card" aria-labelledby="look-title">
-        <h2 id="look-title">Utseende</h2>
-        <p class="muted help">Auto följer Windows inställning för ljust eller mörkt.</p>
-        <ThemeSwitch />
-    </section>
-</div>
-
 @if (CanEdit)
 {
-    <h2 class="group-title">Administration</h2>
-    @* One card per admin feature. New admin features get a card here. *@
+    @* Admins: the settings for this PC as one compact page in the admin shell; every admin page is in its side menu. *@
+    <AdminSettingsShell>
+        <div class="admin-head">
+            <h1>Den här datorn</h1>
+        </div>
+        <p class="admin-sub">Gäller bara den här datorn. Den har administratörsbehörighet.</p>
+
+        <div class="pc-settings">
+            <section id="synk" class="pc-section" aria-labelledby="sync-title">
+                <div class="pc-label">
+                    <h2 id="sync-title">Synkronisering</h2>
+                    <p class="muted">Appen hämtar det senaste från servern av sig själv. Synka nu om du vet att något just har ändrats.</p>
+                </div>
+                <div class="pc-control">
+                    <p class="sync-state" role="status" aria-live="polite">
+                        <span class="dot @DotClass" aria-hidden="true"></span>
+                        <strong>@StateText</strong>
+                        <span class="muted">· @SyncedText</span>
+                    </p>
+                    <button type="button" class="btn btn-primary" disabled="@Kb.IsSyncing" @onclick="SyncNow">
+                        @(Kb.IsSyncing ? "Synkar…" : "Synka nu")
+                    </button>
+                </div>
+            </section>
+
+            <section id="startsida" class="pc-section" aria-labelledby="home-title">
+                <div class="pc-label">
+                    <h2 id="home-title">Startsida och aviseringar</h2>
+                    <p class="muted">Sidan som visas när appen startar, och vilka prioriteter som ger en avisering här.</p>
+                </div>
+                <div class="pc-control">
+                    <HomeModePicker />
+                    <div class="checks" role="group" aria-label="Aviseringar på den här datorn">
+                        @foreach (var severity in Severity.All.Reverse())
+                        {
+                            <label class="check">
+                                <input type="checkbox" checked="@Prefs.NotifySeverities.Contains(severity)"
+                                       @onchange="e => ToggleAsync(severity, e.Value is true)" />
+                                <SeverityBadge Value="@severity" />
+                            </label>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section id="utseende" class="pc-section" aria-labelledby="look-title">
+                <div class="pc-label">
+                    <h2 id="look-title">Utseende</h2>
+                    <p class="muted">Auto följer Windows inställning för ljust eller mörkt.</p>
+                </div>
+                <div class="pc-control">
+                    <ThemeSwitch />
+                </div>
+            </section>
+        </div>
+    </AdminSettingsShell>
+}
+else
+{
+    <p class="back"><a href="sok">← Tillbaka till sökningen</a></p>
+    <h1 class="page-title">Inställningar</h1>
+    <p class="muted access">Den här datorn har läsbehörighet.</p>
+
     <div class="cards">
-        <a class="card card-link" href="larm/ny">
-            <span class="card-head"><span class="card-title">Nytt larm</span><span class="badge">Admin</span></span>
-            <span class="muted">Lägg till ett larm på en enhet. Befintliga larm ändrar du från larmets egen sida.</span>
-        </a>
-        <a class="card card-link" href="installningar/utrustning">
-            <span class="card-head"><span class="card-title">Utrustning</span><span class="badge">Admin</span></span>
-            <span class="muted">Avdelningar och enheter: lägg till, ändra och ta bort. Just nu @AreaText och @UnitText.</span>
-        </a>
-        <a class="card card-link" href="installningar/enhetstyper">
-            <span class="card-head"><span class="card-title">Enhetstyper</span><span class="badge">Admin</span></span>
-            <span class="muted">Typer som Härdugn och Tvätt, och vilka bokstäver i beteckningen som ger en ny enhet rätt typ.</span>
-        </a>
-        <a class="card card-link" href="installningar/kontakter">
-            <span class="card-head"><span class="card-title">Kontakter</span><span class="badge">Admin</span></span>
-            <span class="muted">Kontaktpersoner och deras roller: namn, roll och telefonnummer.</span>
-        </a>
-        <a class="card card-link" href="installningar/sms">
-            <span class="card-head"><span class="card-title">SMS-larm</span><span class="badge">Admin</span></span>
-            <span class="muted">Vilka nummer larmsystemet skickar från och vilket 46elks-nummer larmen tas emot på.</span>
-        </a>
-        <a class="card card-link" href="installningar/papperskorg">
-            <span class="card-head"><span class="card-title">Papperskorg</span><span class="badge">Admin</span></span>
-            <span class="muted">Borttagna avdelningar och enheter. Återställ dem inom 30 dagar, sedan raderas de för gott.</span>
-        </a>
+        <section class="card" aria-labelledby="sync-title">
+            <h2 id="sync-title">Synkronisering</h2>
+            <p class="sync-state" role="status" aria-live="polite">
+                <span class="dot @DotClass" aria-hidden="true"></span>
+                <strong>@StateText</strong>
+                <span class="muted">· @SyncedText</span>
+            </p>
+            <p class="muted help">Appen hämtar det senaste från servern av sig själv. Synka nu om du vet att något just har ändrats.</p>
+            @* Not disabled when disconnected: syncing is also how the app tries the server again. *@
+            <button type="button" class="btn btn-primary" disabled="@Kb.IsSyncing" @onclick="SyncNow">
+                @(Kb.IsSyncing ? "Synkar…" : "Synka nu")
+            </button>
+        </section>
+
+        <section class="card" aria-labelledby="home-title">
+            <h2 id="home-title">Startsida</h2>
+            <p class="muted help">Vad den här enheten främst används till. Sidan visas när appen startar; de andra finns i flikarna.</p>
+            <HomeModePicker />
+        </section>
+
+        <section class="card" aria-labelledby="look-title">
+            <h2 id="look-title">Utseende</h2>
+            <p class="muted help">Auto följer Windows inställning för ljust eller mörkt.</p>
+            <ThemeSwitch />
+        </section>
     </div>
 }
 
 @code {
-    private string AreaText => Kb.Index.Areas.Count == 1 ? "1 avdelning" : $"{Kb.Index.Areas.Count} avdelningar";
-    private string UnitText => Kb.Index.Equipment.Count == 1 ? "1 enhet" : $"{Kb.Index.Equipment.Count} enheter";
+    private string SyncedText => Kb.LastSyncedAt is { } synced ? $"senast synkad {Format.When(synced)}" : "aldrig synkad";
 
     private string StateText => Kb.IsSyncing ? "Synkar…"
         : Kb.Connection switch
@@ -83,4 +112,25 @@
     private string DotClass => Kb.IsSyncing ? "syncing" : Kb.Connection == ConnectionState.Online ? "online" : "offline";
 
     private async Task SyncNow() => await Kb.SyncAsync();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Prefs.Changed += OnPrefsChanged;
+    }
+
+    private void OnPrefsChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    private async Task ToggleAsync(string severity, bool on)
+    {
+        var chosen = Prefs.NotifySeverities.ToHashSet();
+        if (on) chosen.Add(severity); else chosen.Remove(severity);
+        await Prefs.SetNotifySeveritiesAsync(chosen);
+    }
+
+    public override void Dispose()
+    {
+        Prefs.Changed -= OnPrefsChanged;
+        base.Dispose();
+    }
 }

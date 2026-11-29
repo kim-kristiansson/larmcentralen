@@ -167,8 +167,28 @@ public sealed class AlarmIndex
         => _contactOrders.Where(e => e.AreaId == areaId).OrderBy(e => e.Position)
             .Select(e => _contacts.GetValueOrDefault(e.ContactId)).OfType<Contact>().ToList();
 
+    /// <summary>The unit's own order, first called first; empty when it inherits its avdelning's.</summary>
+    public IReadOnlyList<Contact> UnitOrder(int equipmentId)
+        => _contactOrders.Where(e => e.EquipmentId == equipmentId).OrderBy(e => e.Position)
+            .Select(e => _contacts.GetValueOrDefault(e.ContactId)).OfType<Contact>().ToList();
+
+    /// <summary>How many contact people are synced (0 from a server that doesn't sync contacts).</summary>
+    public int ContactCount => _contacts.Count;
+
     /// <summary>True when the server sends contacts with the sync (summaries can then be shown offline).</summary>
     public bool SupportsContacts => _contactsSynced;
+
+    /// <summary>
+    /// The unit's alarms that still need an åtgärd: no åtgärd and not a kvitteringslarm (those need none). Ordered by
+    /// code (natural order, codeless last), then title.
+    /// </summary>
+    public IReadOnlyList<AlarmView> AlarmsWithoutSolution(int equipmentId)
+        => _alarms.Values.Select(a => a.View)
+            .Where(v => v.Equipment.Id == equipmentId && !v.Alarm.IsAcknowledgeOnly && !_solutionsByAlarm[v.Alarm.Id].Any())
+            .OrderBy(v => string.IsNullOrWhiteSpace(v.Alarm.AlarmCode) ? 1 : 0)
+            .ThenBy(v => v.Alarm.AlarmCode ?? "", NaturalComparer.Instance)
+            .ThenBy(v => v.Alarm.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
 
     public AlarmGuidance GuidanceFor(Alarm alarm)
         => new(alarm.IsAcknowledgeOnly, _solutionsByAlarm[alarm.Id].Count());

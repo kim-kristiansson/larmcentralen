@@ -1,0 +1,43 @@
+/* Side menu and page area for the admin Inställningar. The page fills the window width (see app.css: the shared
+   container lets go of its 960px for the shell). */
+.admin-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: stretch; min-height: calc(100vh - 112px); }
+
+.admin-nav {
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: var(--space-4) var(--space-3) var(--space-5);
+}
+.admin-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.nav-title { font-size: var(--text-lg); font-weight: 700; margin: 0 var(--space-2) var(--space-3); }
+.nav-group + .nav-group { margin-top: var(--space-4); }
+.nav-heading {
+  margin: 0 var(--space-2) var(--space-1); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.nav-link {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-sm);
+  color: var(--ink-soft); text-decoration: none; font-size: var(--text-md);
+}
+.nav-link:hover { color: var(--ink); background: var(--surface-hover); text-decoration: none; }
+.nav-link:focus-visible { outline-offset: -2px; }
+.nav-link.active { color: var(--ink); font-weight: 600; background: var(--surface-2); box-shadow: inset 3px 0 0 var(--ink); }
+.nav-count { font-size: var(--text-xs); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.admin-main { min-width: 0; padding: var(--space-4) var(--space-5) var(--space-6); }
+
+/* Narrow windows: the menu goes on top as rows of links, the page under it. No sideways scroll. */
+@media (max-width: 1100px) {
+  .admin-shell { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .admin-nav {
+    border-right: none; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-4);
+  }
+  .nav-title { display: none; }
+  .nav-group + .nav-group { margin-top: 0; }
+  .admin-nav ul { display: flex; flex-wrap: wrap; gap: 2px; }
+  .admin-main { padding: var(--space-4); }
+}
+
+@media (forced-colors: active) {
+  .nav-link.active { outline: 2px solid Highlight; }
+}

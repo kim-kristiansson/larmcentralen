@@ -259,5 +259,106 @@ code { font-family: var(--font-mono); }
   .btn, .empty-state { border: 1px solid CanvasText; }
 }
 
+/* Admin Inställningar (AdminSettingsShell): full window width and a denser style for a PC with a mouse.
+   Scoped to the shell, so operator pages keep 18px text and 48px controls. */
+main:has(> .content-container > .admin-shell) { padding: 0; }
+.content-container:has(> .admin-shell) { max-width: none; padding: 0; }
+.admin-dense {
+  --row-selected: light-dark(#E9EEF5, #1E2836);
+  --control-h: 34px;
+  --control-h-sm: 28px;
+  --control-h-lg: 48px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+  font-size: 15px; line-height: 1.45;
+}
+/* The side menu is the way back: no "← Tillbaka till inställningar" inside the shell. */
+.admin-dense .back { display: none; }
+.admin-dense h1 { font-size: var(--text-2xl); margin: 0; text-transform: none; }
+.admin-dense h2 { font-size: var(--text-xl); }
+.admin-dense .btn { padding: 0 12px; border-radius: 6px; }
+.admin-dense .btn-small { padding: 0 6px; font-size: 13px; }
+.admin-dense .btn-ghost { border-color: transparent; background: none; }
+.admin-dense .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); box-shadow: none; }
+.admin-dense .btn-ghost.btn-danger-outline { color: var(--error); }
+.admin-dense .form { padding: var(--space-4); gap: var(--space-3); }
+.admin-dense .form-actions { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); }
+.admin-dense .form label, .admin-dense .form .field { gap: 4px; }
+.admin-dense .form input, .admin-dense .form select, .admin-dense .form textarea,
+.admin-dense .admin-input { font: inherit; color: var(--ink); padding: 4px 10px; min-height: var(--control-h); border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); }
+.admin-dense .notice { padding: var(--space-2) var(--space-3); }
+.admin-dense .empty-state { padding: var(--space-5); }
+
+/* A page that is one long form (Nytt larm) keeps a readable width. */
+.admin-main > :is(form.form, .alarm-order) { max-width: 880px; }
+
+/* Page head: title and its buttons on one row, a quiet line under it. */
+.admin-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.admin-head h1 { flex: 1; min-width: 10ch; }
+.admin-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.admin-sub { margin: var(--space-1) 0 var(--space-4); color: var(--muted); }
+.admin-toolbar { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--space-3); }
+.admin-toolbar .admin-input { min-width: 16rem; }
+
+/* The list and, to its right, the panel the selected row is edited in. Stacked (panel first) in narrow windows. */
+.admin-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+.side-panel {
+  position: sticky; top: var(--space-3); max-height: calc(100vh - 2 * var(--space-3)); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1);
+}
+.side-panel .panel-hint { margin: 0; padding: var(--space-4); color: var(--muted); }
+.panel-body { display: grid; gap: var(--space-4); padding: var(--space-4); }
+.admin-dense .side-panel .form { padding: 0; border: none; box-shadow: none; background: none; border-radius: 0; }
+.panel-footer {
+  position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
+  padding: var(--space-3) var(--space-4); background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius);
+}
+.panel-footer .push { margin-left: auto; }
+.panel-title { font-size: var(--text-xl); margin: 0; overflow-wrap: anywhere; }
+.panel-sub { margin: -6px 0 0; color: var(--muted); font-size: var(--text-sm); }
+.panel-section { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.panel-section h3 { font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.panel-section ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.panel-section p { margin: 0; }
+@media (max-width: 1280px) {
+  .admin-split { grid-template-columns: minmax(0, 1fr); }
+  .side-panel { position: static; max-height: none; order: -1; }
+  .side-panel:has(> .panel-hint) { display: none; }
+}
+
+/* Tables: small uppercase headers, thin row lines, hover and selected rows. */
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { padding: 7px 8px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border); }
+.admin-table thead th { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.admin-table tbody tr:last-child > * { border-bottom: none; }
+.admin-table tbody tr.data-row { cursor: pointer; }
+.admin-table tbody tr.data-row:hover > * { background: var(--surface-hover); }
+.admin-table tbody tr.selected > *, .admin-table tbody tr.selected:hover > * { background: var(--row-selected); }
+.admin-table tbody tr.selected > :first-child { box-shadow: inset 3px 0 0 var(--ink); }
+.admin-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.admin-table .actions-col { width: 1%; white-space: nowrap; text-align: right; }
+.admin-table .group-row > * { background: var(--surface-2); }
+.admin-table .group-row .group-name { font-weight: 700; }
+.admin-table .group-row .group-count { color: var(--muted); font-weight: 400; }
+.admin-table .cell-main { font-weight: 600; }
+.admin-table .cell-sub { color: var(--muted); margin-left: var(--space-2); }
+.admin-table .row-button { font: inherit; font-weight: 600; color: var(--ink); background: none; border: none; padding: 0; cursor: pointer; text-align: left; }
+.admin-table .row-button:hover { text-decoration: underline; }
+/* Row actions show on hover, keyboard focus and the selected row; always on touch screens. */
+.row-actions { display: inline-flex; gap: 0; justify-content: flex-end; opacity: 0; }
+tr:hover .row-actions, tr:focus-within .row-actions, tr.selected .row-actions, .group-row .row-actions { opacity: 1; }
+@media (hover: none) { .row-actions { opacity: 1; } }
+
+/* Pills and chips in tables and panels. */
+.pill { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 8px; border-radius: var(--radius-pill); white-space: nowrap; }
+.pill-warn { color: var(--warn); background: var(--warn-bg); }
+.pill-info { color: var(--info); background: var(--info-bg); }
+.chip { display: inline-block; font-size: 12px; line-height: 1.6; color: var(--ink-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); padding: 0 8px; white-space: nowrap; }
+
 /* While a table row or column is dragged in the åtgärd editor (table-overlay.ts). */
 body.md-tbl-dragging, body.md-tbl-dragging * { cursor: grabbing !important; user-select: none; }

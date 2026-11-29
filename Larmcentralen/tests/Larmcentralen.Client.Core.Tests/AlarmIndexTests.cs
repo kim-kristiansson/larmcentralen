@@ -199,4 +199,18 @@ public class AlarmIndexTests
     {
         Assert.Equal([103, 100], _index.GetByIds([103, 42, 100]).Select(a => a.Alarm.Id).ToList());
     }
+
+    [Fact]
+    public void Alarms_without_solution_skip_those_with_one_and_kvitteringslarm()
+    {
+        // T101: 100 has two åtgärder, 101 none.
+        Assert.Equal([101], _index.AlarmsWithoutSolution(10).Select(a => a.Alarm.Id).ToList());
+        // W2: both without, by code.
+        Assert.Equal([102, 103], _index.AlarmsWithoutSolution(11).Select(a => a.Alarm.Id).ToList());
+        Assert.Empty(_index.AlarmsWithoutSolution(999));
+
+        var snapshot = TestData.Snapshot();
+        var ackOnly = snapshot with { Alarms = snapshot.Alarms.Select(a => a.Id == 101 ? a with { IsAcknowledgeOnly = true } : a).ToList() };
+        Assert.Empty(new AlarmIndex(ackOnly).AlarmsWithoutSolution(10));
+    }
 }

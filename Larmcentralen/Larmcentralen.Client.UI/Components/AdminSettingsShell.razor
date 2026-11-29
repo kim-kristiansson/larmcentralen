@@ -1,0 +1,133 @@
+@inherits KnowledgeBaseComponent
+@inject NavigationManager Nav
+@* Inställningar for admins (CanEdit), who mostly sit at a PC: a side menu with every admin page, and the page itself
+   in the full window width with a denser style (.admin-dense in app.css). Read-only PCs get the page as it is,
+   in the shared layout. *@
+@if (!CanEdit || !Enabled)
+{
+    @ChildContent
+}
+else
+{
+    <div class="admin-shell admin-dense">
+        <nav class="admin-nav" aria-label="Inställningar">
+            <p class="nav-title">Inställningar</p>
+            @foreach (var group in Groups)
+            {
+                <div class="nav-group" role="group" aria-labelledby="@group.Id">
+                    <p class="nav-heading" id="@group.Id">@group.Title</p>
+                    <ul>
+                        @foreach (var item in group.Items)
+                        {
+                            var active = item.IsActive(_path, _query, _fragment);
+                            <li>
+                                <a href="@item.Href" class="nav-link @(active ? "active" : "")" aria-current="@(active ? "page" : null)">
+                                    <span>@item.Title</span>
+                                    @if (item.Count is { } count)
+                                    {
+                                        <span class="nav-count">@count</span>
+                                    }
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </nav>
+        <div class="admin-main">
+            @ChildContent
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>False renders the page without the shell (the alarm editor is in it only for Nytt larm).</summary>
+    [Parameter] public bool Enabled { get; set; } = true;
+
+    private string _path = "";
+    private string _query = "";
+    private string _fragment = "";
+
+    private sealed record NavItem(string Title, string Href, Func<string, string, string, bool> IsActive, int? Count = null);
+    private sealed record NavGroup(string Id, string Title, IReadOnlyList<NavItem> Items);
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        ReadLocation(Nav.Uri);
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(() =>
+    {
+        ReadLocation(e.Location);
+        StateHasChanged();
+    });
+
+    private void ReadLocation(string uri)
+    {
+        var relative = Nav.ToBaseRelativePath(uri);
+        var hash = relative.IndexOf('#');
+        _fragment = hash >= 0 ? relative[(hash + 1)..] : "";
+        if (hash >= 0) relative = relative[..hash];
+        var q = relative.IndexOf('?');
+        _query = q >= 0 ? relative[(q + 1)..] : "";
+        _path = (q >= 0 ? relative[..q] : relative).Trim('/').ToLowerInvariant();
+    }
+
+    private static Func<string, string, string, bool> Path(string path) => (p, _, _) => p == path;
+
+    /// <summary>Den här datorn is one page with three parts: the part the link names, Synkronisering when none.</summary>
+    private static Func<string, string, string, bool> Part(string fragment, bool first = false)
+        => (p, _, f) => p == "installningar" && (f == fragment || (first && f == ""));
+
+    private static Func<string, string, string, bool> TabIs(ContactsTab tab)
+        => (p, q, _) => p == ContactLinks.ContactsPage && ContactLinks.ParseTab(QueryValue(q, "flik")) == tab;
+
+    private static string? QueryValue(string query, string name)
+        => query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .Where(kv => kv[0] == name)
+            .Select(kv => kv.Length > 1 ? Uri.UnescapeDataString(kv[1]) : "")
+            .FirstOrDefault();
+
+    private IReadOnlyList<NavGroup> Groups =>
+    [
+        new("nav-pc", "Den här datorn",
+        [
+            new("Synkronisering", "installningar#synk", Part("synk", first: true)),
+            new("Startsida och aviseringar", "installningar#startsida", Part("startsida")),
+            new("Utseende", "installningar#utseende", Part("utseende")),
+        ]),
+        new("nav-equipment", "Larm och utrustning",
+        [
+            new("Nytt larm", "larm/ny", Path("larm/ny")),
+            new("Utrustning", "installningar/utrustning", Path("installningar/utrustning"), Kb.Index.Equipment.Count),
+            new("Enhetstyper", "installningar/enhetstyper", Path("installningar/enhetstyper"),
+                Kb.Index.SupportsEquipmentTypes ? Kb.Index.Types.Count : null),
+        ]),
+        new("nav-contacts", "Kontakter",
+        [
+            new("Kontaktpersoner", ContactLinks.ContactsPage, TabIs(ContactsTab.People),
+                Kb.Index.SupportsContacts ? Kb.Index.ContactCount : null),
+            new("Roller", $"{ContactLinks.ContactsPage}?flik=roller", TabIs(ContactsTab.Roles)),
+            new("Kontaktordning", ContactLinks.Kontaktordning(), TabIs(ContactsTab.Order)),
+        ]),
+        new("nav-sms", "Larmmottagning",
+        [
+            new("SMS-larm", "installningar/sms", Path("installningar/sms")),
+        ]),
+        new("nav-system", "System",
+        [
+            new("Papperskorg", "installningar/papperskorg", Path("installningar/papperskorg")),
+        ]),
+    ];
+
+    public override void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        base.Dispose();
+    }
+}
