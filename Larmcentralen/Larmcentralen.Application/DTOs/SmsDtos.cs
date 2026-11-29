@@ -5,9 +5,18 @@ namespace Larmcentralen.Application.DTOs;
 /// <see cref="LastSms"/> is null until the first SMS has come in.
 /// The 46elks password is write-only: only <see cref="HasElksPassword"/> says whether one is saved.
 /// <see cref="FetchIntervalSeconds"/>: how often the API fetches new SMS from 46elks (0: it doesn't, webhook only).
+/// <see cref="Senders"/> are the numbers with their names (<see cref="SenderNumbers"/> the same numbers alone). <see cref="LastTest"/> is
+/// the last "Testa anslutningen" (null when none since the login or the 46elks number changed).
 /// </summary>
 public record SmsSettingsDto(string? ElksNumber, List<string> SenderNumbers, LastSmsDto? LastSms, DateTime? UpdatedAt,
-    LastFetchDto? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null);
+    LastFetchDto? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null,
+    List<SmsSenderDto>? Senders = null, SmsTestDto? LastTest = null, DateTime? LoginChangedAt = null);
+
+/// <summary>A number the alarm system sends from, with its name ("OCSS SQ-linjen").</summary>
+public record SmsSenderDto(string Name, string Number);
+
+/// <summary>A "Testa anslutningen": when, whether it worked, and what it said (Swedish).</summary>
+public record SmsTestDto(DateTime At, bool Ok, List<string> Messages);
 
 /// <summary>The last SMS that came in, and what happened to it (Swedish).</summary>
 public record LastSmsDto(DateTime ReceivedAt, string? From, bool Accepted, string Result);
@@ -16,9 +25,11 @@ public record LastSmsDto(DateTime ReceivedAt, string? From, bool Accepted, strin
 /// A change to the SMS settings. Numbers may be written any Swedish way (070-123 45 67, +4670…).
 /// A field left out (null) keeps its value; "" clears the 46elks number and [] removes every sender.
 /// <see cref="ElksUsername"/> and <see cref="ElksPassword"/> are the company's own 46elks API login (best a subaccount);
-/// "" as username removes the saved login (then nothing is fetched).
+/// "" as username removes the saved login (then nothing is fetched). <see cref="Senders"/> (numbers with names) wins
+/// over <see cref="SenderNumbers"/> (numbers only: a number already there keeps its name, a new one is called "Larmsystemet").
 /// </summary>
-public record UpdateSmsSettingsDto(string? ElksNumber, List<string>? SenderNumbers, string? ElksUsername = null, string? ElksPassword = null);
+public record UpdateSmsSettingsDto(string? ElksNumber, List<string>? SenderNumbers, string? ElksUsername = null, string? ElksPassword = null,
+    List<SmsSenderDto>? Senders = null);
 
 /// <summary>Whether an incoming SMS may be acted on, and if not, why (Swedish).</summary>
 public record SmsCheck(bool Accepted, string? Reason);

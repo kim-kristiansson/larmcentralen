@@ -344,4 +344,45 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         using var response = await reader.GetAsync("api/settings/sms/incoming", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    private record NamedSender(string Name, string Number);
+    private record NamedSettings(string? ElksNumber, List<string> SenderNumbers, List<NamedSender> Senders);
+
+    [Fact]
+    public async Task Senders_have_names_and_a_number_may_only_be_there_once()
+    {
+        using var c = Admin();
+        using (var put = await c.PutAsJsonAsync("api/settings/sms", new
+               {
+                   elksNumber = ElksNumber,
+                   senders = new[] { new { name = " OCSS SQ-linjen ", number = "070-111 00 00" }, new { name = "Reservmodem", number = "0701110001" } },
+               }, Ct))
+        {
+            Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync(Ct));
+            var saved = (await put.Content.ReadFromJsonAsync<NamedSettings>(Json, Ct))!;
+            Assert.Equal([new NamedSender("OCSS SQ-linjen", Sender), new NamedSender("Reservmodem", "+46701110001")], saved.Senders);
+            Assert.Equal([Sender, "+46701110001"], saved.SenderNumbers);
+        }
+
+        // Numbers only (older apps): the names stay, a new number gets the default name.
+        using (var put = await c.PutAsJsonAsync("api/settings/sms", new { senderNumbers = new[] { "+46701110001", "070-222 00 00" } }, Ct))
+            Assert.True(put.IsSuccessStatusCode);
+        var named = (await c.GetFromJsonAsync<NamedSettings>("api/settings/sms", Json, Ct))!;
+        Assert.Equal([new NamedSender("Reservmodem", "+46701110001"), new NamedSender("Larmsystemet", "+46702220000")], named.Senders);
+
+        foreach (var (body, reason) in new (object, string)[]
+                 {
+                     (new { senders = new[] { new { name = "", number = "070-111 00 00" } } }, "Ange ett namn"),
+                     (new { senders = new[] { new { name = new string('x', 61), number = "070-111 00 00" } } }, "för långt"),
+                     (new { senders = new[] { new { name = "A", number = "070-111 00 00" }, new { name = "B", number = "+46701110000" } } }, "finns redan"),
+                     (new { senders = new[] { new { name = "A", number = "OCSS" } } }, "inte ett svenskt telefonnummer"),
+                 })
+        {
+            using var bad = await c.PutAsJsonAsync("api/settings/sms", body, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            Assert.Contains(reason, (await bad.Content.ReadFromJsonAsync<Problem>(Json, Ct))!.Detail);
+        }
+        // Nothing of the refused changes was kept.
+        Assert.Equal(named.Senders, (await c.GetFromJsonAsync<NamedSettings>("api/settings/sms", Json, Ct))!.Senders);
+    }
 }

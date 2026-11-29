@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129051817_AddIncomingSmsLog";
+    public override string LastMigrationId => "20261129054139_NameSmsSendersAndKeepLastTest";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -474,8 +474,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(500)
                     .HasColumnType("TEXT");
 
-                b.PrimitiveCollection<string>("SenderNumbers")
+                b.Property<DateTime?>("LastTestAt")
+                    .HasColumnType("TEXT");
+
+                b.PrimitiveCollection<string>("LastTestMessages")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("LastTestOk")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LoginChangedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("UpdatedAt")
@@ -664,6 +673,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Area");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SmsSettings", b =>
+            {
+                b.OwnsMany("Larmcentralen.Domain.Entities.SmsSender", "Senders", b1 =>
+                    {
+                        b1.Property<int>("SmsSettingsId");
+
+                        b1.Property<int>("__synthesizedOrdinal")
+                            .ValueGeneratedOnAddOrUpdate();
+
+                        b1.Property<string>("Name")
+                            .IsRequired()
+                            .HasMaxLength(60);
+
+                        b1.Property<string>("Number")
+                            .IsRequired()
+                            .HasMaxLength(20);
+
+                        b1.HasKey("SmsSettingsId", "__synthesizedOrdinal");
+
+                        b1.ToTable("SmsSettings");
+
+                        b1
+                            .ToJson("Senders")
+                            .HasColumnType("TEXT");
+
+                        b1.WithOwner()
+                            .HasForeignKey("SmsSettingsId");
+                    });
+
+                b.Navigation("Senders");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.Solution", b =>

@@ -58,10 +58,18 @@ public class SmsSettingsController(ISmsSettingsService service, ElksAccount acco
 
     /// <summary>
     /// Logs in to 46elks with the saved login and checks that the 46elks number is on the account and can take SMS.
-    /// Changes nothing, sends nothing.
+    /// Sends nothing; only the result is kept (LastTest in the settings).
     /// </summary>
     [HttpPost("test")]
     public async Task<ActionResult<SmsConnectionTestDto>> Test([FromServices] IElksApi api, CancellationToken ct)
+    {
+        // Kept, so the page shows "Ansluten · testad 08:42" (or the error) until the login or the number changes.
+        var result = await RunTestAsync(api, ct);
+        await service.RecordTestAsync(result.Ok, result.Messages);
+        return result;
+    }
+
+    private async Task<SmsConnectionTestDto> RunTestAsync(IElksApi api, CancellationToken ct)
     {
         var settings = await service.GetAsync();
         ElksLogin? login;

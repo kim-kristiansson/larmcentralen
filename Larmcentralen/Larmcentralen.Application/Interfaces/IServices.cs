@@ -88,6 +88,9 @@ public interface ISmsSettingsService
     /// <summary>Accepted only from a configured sender to the configured 46elks number.</summary>
     Task<SmsCheck> CheckIncomingAsync(string? from, string? to);
 
+    /// <summary>Keeps the result of "Testa anslutningen", shown until the login or the 46elks number changes.</summary>
+    Task RecordTestAsync(bool ok, List<string> messages, DateTime? now = null);
+
     /// <summary>Keeps what happened to the SMS: as the last SMS, and in the incoming log (Inkomna SMS).</summary>
     Task RecordAsync(SmsReceived sms, DateTime? now = null);
 

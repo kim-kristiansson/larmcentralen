@@ -44,7 +44,8 @@ public class DemoOverlay(
         var random = new Random(RandomSeed);
 
         // Invented numbers and no 46elks login: the demo never reaches 46elks.
-        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto(DemoElksNumber, [DemoSender], ElksUsername: ""));
+        var cleared = await sms.UpdateAsync(new UpdateSmsSettingsDto(DemoElksNumber, null, ElksUsername: "",
+            Senders: [new SmsSenderDto("OCSS SQ-linjen", DemoSender)]));
         if (cleared.Status != WriteStatus.Ok) return new Result(false, $"SMS-inställningarna kunde inte ställas in: {cleared.Error}");
 
         var snapshot = await sync.GetSnapshotAsync();

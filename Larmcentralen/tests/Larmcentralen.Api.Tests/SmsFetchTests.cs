@@ -229,4 +229,48 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Forbidden, test.StatusCode);
     }
+
+    private record LastTest(DateTime At, bool Ok, List<string> Messages);
+    private record TestState(LastTest? LastTest, DateTime? LoginChangedAt);
+
+    private static async Task<TestState> TestStateAsync(HttpClient c)
+        => (await c.GetFromJsonAsync<TestState>("api/settings/sms", Json, Ct))!;
+
+    [Fact]
+    public async Task The_last_connection_test_is_kept_until_the_login_or_the_number_changes()
+    {
+        using var c = Admin();
+        using (var put = await c.PutAsJsonAsync("api/settings/sms", new { elksNumber = ElksNumber, senderNumbers = new[] { Sender }, elksUsername = "u-kept", elksPassword = "kept-password" }, Ct))
+            Assert.True(put.IsSuccessStatusCode);
+        var loginSaved = (await TestStateAsync(c)).LoginChangedAt;
+        Assert.NotNull(loginSaved);
+        _history.Numbers.Add(new ElksNumber(ElksNumber, true, ["sms"], null));
+
+        (await c.PostAsync("api/settings/sms/test", null, Ct)).Dispose();
+        var kept = (await TestStateAsync(c)).LastTest;
+        Assert.NotNull(kept);
+        Assert.True(kept.Ok);
+        Assert.Contains(kept.Messages, m => m.Contains("kan ta emot SMS"));
+        Assert.True(DateTime.UtcNow - kept.At < TimeSpan.FromMinutes(1));
+
+        // Saving the senders again changes neither: the test and the login time stay.
+        using (var again = await c.PutAsJsonAsync("api/settings/sms", new { senderNumbers = new[] { Sender } }, Ct))
+            Assert.True(again.IsSuccessStatusCode);
+        Assert.Equal(new TestState(kept, loginSaved).LastTest!.At, (await TestStateAsync(c)).LastTest?.At);
+        Assert.Equal(loginSaved, (await TestStateAsync(c)).LoginChangedAt);
+
+        // Another 46elks number: the old test no longer says anything.
+        using (var number = await c.PutAsJsonAsync("api/settings/sms", new { elksNumber = "+46766869999" }, Ct))
+            Assert.True(number.IsSuccessStatusCode);
+        Assert.Null((await TestStateAsync(c)).LastTest);
+
+        // A failed test is kept too; a new password clears it and moves the login time.
+        (await c.PostAsync("api/settings/sms/test", null, Ct)).Dispose();
+        Assert.False((await TestStateAsync(c)).LastTest!.Ok);
+        using (var password = await c.PutAsJsonAsync("api/settings/sms", new { elksPassword = "new-password" }, Ct))
+            Assert.True(password.IsSuccessStatusCode);
+        var after = await TestStateAsync(c);
+        Assert.Null(after.LastTest);
+        Assert.True(after.LoginChangedAt > loginSaved);
+    }
 }

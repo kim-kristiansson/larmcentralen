@@ -42,8 +42,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(s => s.LastFetchError).HasMaxLength(500);
             e.Property(s => s.ElksUsername).HasMaxLength(100);
             e.Property(s => s.ElksPasswordProtected).HasMaxLength(2000);
-            // Stored as a JSON array.
-            e.PrimitiveCollection(s => s.SenderNumbers);
+            // Stored as JSON arrays.
+            e.OwnsMany(s => s.Senders, b =>
+            {
+                b.ToJson();
+                b.Property(x => x.Name).HasMaxLength(SmsSender.MaxNameLength);
+                b.Property(x => x.Number).HasMaxLength(20);
+            });
+            e.PrimitiveCollection(s => s.LastTestMessages);
         });
 
         // Contact people and their roles. Admin only and not part of the sync yet. A role in use can't be removed

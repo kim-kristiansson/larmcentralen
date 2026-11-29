@@ -164,6 +164,27 @@ public sealed class MigrationTests : IDisposable
         Assert.Single(Directory.GetFiles(_dir, "*.db"));
     }
 
+    [Fact]
+    public async Task Sender_numbers_get_a_name_and_unknown_SMS_move_into_the_incoming_log()
+    {
+        await using (var db = CreateContext())
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261129050621_RemoveSmsAlertRecipient", Ct);
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO SmsSettings (Id, SenderNumbers, LastSmsAccepted) VALUES (1, '["+46701110000","+46701110001"]', 0);
+                INSERT INTO UnrecognisedSms (ReceivedAt, "From", Message) VALUES ('2026-11-01 06:00:00', '+46701110000', 'OCSS omstartad');
+                """, Ct);
+            await SqliteSetup.MigrateAsync(db, Ct);
+
+            var settings = await db.SmsSettings.SingleAsync(Ct);
+            Assert.Equal([("Larmsystemet", "+46701110000"), ("Larmsystemet", "+46701110001")], settings.Senders.Select(s => (s.Name, s.Number)));
+            Assert.Null(settings.LastTestAt);
+            Assert.Empty(settings.LastTestMessages);
+            var unknown = Assert.Single(await db.IncomingSms.ToListAsync(Ct));
+            Assert.Equal(("OCSS omstartad", Larmcentralen.Domain.Entities.IncomingSmsResult.Unrecognised), (unknown.Message, unknown.Result));
+        }
+    }
+
     private static async Task<List<T>> QueryAsync<T>(SqliteConnection connection, string sql, Func<SqliteDataReader, T> map)
     {
         await using var command = connection.CreateCommand();

@@ -14,6 +14,9 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
     /// <summary>Plenty for one alarm system with a spare modem or two.</summary>
     public const int MaxSenders = 20;
 
+    /// <summary>The name a sender gets when it was saved without one (numbers from before senders had names).</summary>
+    public const string DefaultSenderName = "Larmsystemet";
+
     public async Task<SmsSettingsDto> GetAsync() => ToDto(await repo.GetAsync());
 
     public async Task<WriteResult<SmsSettingsDto>> UpdateAsync(UpdateSmsSettingsDto dto, DateTime? now = null)
@@ -26,28 +29,54 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
                 return WriteResult<SmsSettingsDto>.Invalid($"46elks-numret \"{typed.Trim()}\" är inte ett svenskt telefonnummer.");
         }
 
-        List<string>? senders = null;
-        if (dto.SenderNumbers is not null)
+        var username = dto.ElksUsername?.Trim();
+        if (username is { Length: > 100 } || (username?.Any(char.IsWhiteSpace) ?? false))
+            return WriteResult<SmsSettingsDto>.Invalid("API-användarnamnet till 46elks ser inte rätt ut.");
+
+        var settings = await repo.GetAsync();
+
+        List<SmsSender>? senders = null;
+        if (dto.Senders is not null)
         {
+            // Numbers with names (the admin page): every row needs a name, and a number may only be there once.
+            senders = [];
+            foreach (var row in dto.Senders.Where(s => !string.IsNullOrWhiteSpace(s.Number) || !string.IsNullOrWhiteSpace(s.Name)))
+            {
+                var normalised = SwedishPhoneNumber.Normalise(row.Number);
+                if (normalised is null)
+                    return WriteResult<SmsSettingsDto>.Invalid($"Avsändaren \"{row.Number?.Trim()}\" är inte ett svenskt telefonnummer.");
+                var name = row.Name?.Trim() ?? "";
+                if (name.Length == 0)
+                    return WriteResult<SmsSettingsDto>.Invalid($"Ange ett namn för {row.Number.Trim()}, t.ex. OCSS SQ-linjen.");
+                if (name.Length > SmsSender.MaxNameLength)
+                    return WriteResult<SmsSettingsDto>.Invalid($"Namnet {name} är för långt (högst {SmsSender.MaxNameLength} tecken).");
+                if (senders.Any(s => s.Number == normalised))
+                    return WriteResult<SmsSettingsDto>.Invalid($"Numret {row.Number.Trim()} finns redan bland larmsystemets nummer.");
+                senders.Add(new SmsSender { Name = name, Number = normalised });
+            }
+        }
+        else if (dto.SenderNumbers is not null)
+        {
+            // Numbers only (older apps): a number already there keeps its name, a new one gets the default name.
             senders = [];
             foreach (var number in dto.SenderNumbers.Where(n => !string.IsNullOrWhiteSpace(n)))
             {
                 var normalised = SwedishPhoneNumber.Normalise(number);
                 if (normalised is null)
                     return WriteResult<SmsSettingsDto>.Invalid($"Avsändaren \"{number.Trim()}\" är inte ett svenskt telefonnummer.");
-                if (!senders.Contains(normalised)) senders.Add(normalised);
+                if (senders.All(s => s.Number != normalised))
+                    senders.Add(new SmsSender { Name = settings.SenderFor(normalised)?.Name ?? DefaultSenderName, Number = normalised });
             }
-            if (senders.Count > MaxSenders)
-                return WriteResult<SmsSettingsDto>.Invalid($"Högst {MaxSenders} avsändare.");
         }
+        if (senders is { Count: > MaxSenders })
+            return WriteResult<SmsSettingsDto>.Invalid($"Högst {MaxSenders} avsändare.");
 
-        var username = dto.ElksUsername?.Trim();
-        if (username is { Length: > 100 } || (username?.Any(char.IsWhiteSpace) ?? false))
-            return WriteResult<SmsSettingsDto>.Invalid("API-användarnamnet till 46elks ser inte rätt ut.");
+        var at = now ?? DateTime.UtcNow;
+        var numberBefore = settings.ElksNumber;
+        var loginBefore = (settings.ElksUsername, settings.ElksPasswordProtected);
 
-        var settings = await repo.GetAsync();
         if (dto.ElksNumber is not null) settings.ElksNumber = elksNumber;
-        if (senders is not null) settings.SenderNumbers = senders;
+        if (senders is not null) settings.Senders = senders;
 
         if (username is not null)
         {
@@ -72,10 +101,20 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
         if (settings.ElksUsername is not null && settings.ElksPasswordProtected is null)
             return WriteResult<SmsSettingsDto>.Invalid("Ange API-lösenordet till 46elks också.");
 
-        if (settings.ElksNumber is not null && settings.SenderNumbers.Contains(settings.ElksNumber))
+        if (settings.ElksNumber is not null && settings.SenderFor(settings.ElksNumber) is not null)
             return WriteResult<SmsSettingsDto>.Invalid("46elks-numret kan inte också vara en avsändare.");
 
-        settings.UpdatedAt = now ?? DateTime.UtcNow;
+        // A new login or 46elks number: the last test no longer says anything about them.
+        var loginChanged = loginBefore != (settings.ElksUsername, settings.ElksPasswordProtected);
+        if (loginChanged) settings.LoginChangedAt = settings.ElksUsername is null ? null : at;
+        if (loginChanged || numberBefore != settings.ElksNumber)
+        {
+            settings.LastTestAt = null;
+            settings.LastTestOk = false;
+            settings.LastTestMessages = [];
+        }
+
+        settings.UpdatedAt = at;
         await repo.SaveChangesAsync();
         return WriteResult<SmsSettingsDto>.Ok(ToDto(settings));
     }
@@ -85,11 +124,11 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
         var settings = await repo.GetAsync();
         if (settings.ElksNumber is null)
             return new SmsCheck(false, "Inget 46elks-nummer är inställt.");
-        if (settings.SenderNumbers.Count == 0)
+        if (settings.Senders.Count == 0)
             return new SmsCheck(false, "Inga avsändare är inställda.");
         if (!SwedishPhoneNumber.SameNumber(to, settings.ElksNumber))
             return new SmsCheck(false, $"Skickat till {Show(to)}, inte till 46elks-numret.");
-        if (SwedishPhoneNumber.Normalise(from) is not { } sender || !settings.SenderNumbers.Contains(sender))
+        if (SwedishPhoneNumber.Normalise(from) is not { } sender || settings.SenderFor(sender) is null)
             return new SmsCheck(false, $"{Show(from)} är inte en godkänd avsändare.");
         return new SmsCheck(true, null);
     }
@@ -139,6 +178,15 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
             counts.GetValueOrDefault(IncomingSmsResult.Rejected));
     }
 
+    public async Task RecordTestAsync(bool ok, List<string> messages, DateTime? now = null)
+    {
+        var settings = await repo.GetAsync();
+        settings.LastTestAt = now ?? DateTime.UtcNow;
+        settings.LastTestOk = ok;
+        settings.LastTestMessages = messages.Select(m => m.Length > 500 ? m[..500] : m).Take(20).ToList();
+        await repo.SaveChangesAsync();
+    }
+
     public async Task<ElksLogin?> GetElksLoginAsync()
     {
         var settings = await repo.GetAsync();
@@ -180,10 +228,14 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
 
     private static SmsSettingsDto ToDto(SmsSettings s) => new(
         s.ElksNumber,
-        [.. s.SenderNumbers],
+        [.. s.Senders.Select(x => x.Number)],
         s.LastSmsAt is { } at ? new LastSmsDto(at, s.LastSmsFrom, s.LastSmsAccepted, s.LastSmsResult ?? "") : null,
         s.UpdatedAt,
         s.LastFetchAt is { } fetched ? new LastFetchDto(fetched, s.LastFetchError) : null,
         s.ElksUsername,
-        s.ElksPasswordProtected is not null);
+        s.ElksPasswordProtected is not null,
+        null,
+        [.. s.Senders.Select(x => new SmsSenderDto(x.Name, x.Number))],
+        s.LastTestAt is { } tested ? new SmsTestDto(tested, s.LastTestOk, [.. s.LastTestMessages]) : null,
+        s.LoginChangedAt);
 }
