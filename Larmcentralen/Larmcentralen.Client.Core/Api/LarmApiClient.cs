@@ -216,6 +216,15 @@ public class LarmApiClient(HttpClient http)
                ?? throw new InvalidOperationException("The API returned empty SMS settings.");
     }
 
+    /// <summary>
+    /// The latest <paramref name="latest"/> SMS that reached the server (admin only), newest first, optionally of one
+    /// result (<see cref="IncomingSms.Accepted"/>, <see cref="IncomingSms.Unrecognised"/>, <see cref="IncomingSms.Rejected"/>).
+    /// </summary>
+    public async Task<IncomingSmsList> GetIncomingSmsAsync(int latest = 100, string? result = null, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<IncomingSmsList>(
+               $"api/settings/sms/incoming?latest={latest}" + (result is null ? "" : $"&result={Uri.EscapeDataString(result)}"), ct)
+           ?? new IncomingSmsList([], 0, 0, 0);
+
     /// <summary>SMS from the alarm system that didn't match the alarm format, newest first (admin only).</summary>
     public async Task<List<UnrecognisedSms>> GetUnrecognisedSmsAsync(CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<UnrecognisedSms>>("api/settings/sms/unrecognised", ct) ?? [];

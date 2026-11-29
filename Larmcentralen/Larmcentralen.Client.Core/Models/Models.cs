@@ -179,7 +179,7 @@ public record CreatedEntity(int Id);
 /// The company's 46elks login: the password never comes back, only whether one is saved.
 /// </summary>
 public record SmsSettings(string? ElksNumber, List<string> SenderNumbers, LastSms? LastSms, DateTime? UpdatedAt,
-    LastFetch? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false);
+    LastFetch? LastFetch = null, string? ElksUsername = null, bool HasElksPassword = false, int? FetchIntervalSeconds = null);
 
 /// <summary>Result of "Testa anslutningen" (messages in Swedish).</summary>
 public record SmsConnectionTest(bool Ok, List<string> Messages);
@@ -210,6 +210,21 @@ public record SaveContactRequest(string Name, string Phone, int RoleId, string? 
 
 /// <summary>An SMS from the alarm system that didn't match the alarm format, word for word (admin only).</summary>
 public record UnrecognisedSms(int Id, DateTime ReceivedAt, string? From, string Message);
+
+/// <summary>
+/// An SMS that reached the server (admin only). <see cref="Result"/>: "Accepted" (an alarm; the unit, code and title are
+/// set when it was found), "Unrecognised" (not in the alarm format) or "Rejected" (turned away, see <see cref="ResultText"/>).
+/// </summary>
+public record IncomingSms(int Id, DateTime ReceivedAt, string? From, string Message, string Result, string ResultText,
+    int? AlarmId, string? EquipmentTitle, string? AlarmCode, string? AlarmTitle)
+{
+    public const string Accepted = "Accepted";
+    public const string Unrecognised = "Unrecognised";
+    public const string Rejected = "Rejected";
+}
+
+/// <summary>The latest incoming SMS, newest first, and how many the server keeps of each result.</summary>
+public record IncomingSmsList(List<IncomingSms> Items, int Accepted, int Unrecognised, int Rejected);
 
 /// <summary>An alarm that came in by SMS, as it was then (GET /api/alarm-events). Listed under Aviseringar.</summary>
 public record AlarmEvent(int Id, int AlarmId, DateTime ReceivedAt, string Severity, string EquipmentTitle, string AlarmCode,

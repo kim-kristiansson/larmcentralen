@@ -358,6 +358,8 @@ tr:hover .row-actions, tr:focus-within .row-actions, tr.selected .row-actions, .
 .pill { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 8px; border-radius: var(--radius-pill); white-space: nowrap; }
 .pill-warn { color: var(--warn); background: var(--warn-bg); }
 .pill-info { color: var(--info); background: var(--info-bg); }
+.pill-ok { color: var(--success); background: var(--success-bg); }
+.pill-error { color: var(--error); background: var(--error-bg); }
 .chip { display: inline-block; font-size: 12px; line-height: 1.6; color: var(--ink-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); padding: 0 8px; white-space: nowrap; }
 
 /* While a table row or column is dragged in the åtgärd editor (table-overlay.ts). */

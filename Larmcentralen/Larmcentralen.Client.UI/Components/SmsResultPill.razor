@@ -1,0 +1,22 @@
+@* What became of an incoming SMS, as a small pill: Larm (green), Okänt format (warn), Avvisat (error). *@
+<span class="pill @Css">@Text</span>
+
+@code {
+    /// <summary><see cref="IncomingSms.Accepted"/>, <see cref="IncomingSms.Unrecognised"/> or <see cref="IncomingSms.Rejected"/>.</summary>
+    [Parameter, EditorRequired] public string Result { get; set; } = "";
+
+    private string Text => Result switch
+    {
+        IncomingSms.Accepted => "Larm",
+        IncomingSms.Unrecognised => "Okänt format",
+        IncomingSms.Rejected => "Avvisat",
+        _ => Result
+    };
+
+    private string Css => Result switch
+    {
+        IncomingSms.Accepted => "pill-ok",
+        IncomingSms.Unrecognised => "pill-warn",
+        _ => "pill-error"
+    };
+}
