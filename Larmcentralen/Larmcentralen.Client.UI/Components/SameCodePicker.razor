@@ -1,0 +1,75 @@
+@* The same alarm code on other units of the same type, to tick for a one-time copy ("Ändra även på", "Använd samma
+   ordning på andra …"). Never across types, never "Övrigt", never alarms without a code. Nothing is pre-ticked. The
+   text on each row is that unit's own, shown for information only. *@
+@inherits KnowledgeBaseComponent
+
+@if (Current is { } current && Rows is { Count: > 0 } rows)
+{
+    var allTicked = rows.All(a => Selected.Contains(a.Alarm.Id));
+    <div class="same-code">
+        <button type="button" class="btn btn-small quick-select" disabled="@Disabled" @onclick="() => TickAll(rows, !allTicked)">
+            @(allTicked ? "Avmarkera" : "Alla") @Kb.Index.PluralOf(current.Equipment) med samma kod (@UnitRange(rows.Append(current)))
+        </button>
+        <ul class="same-list">
+            @foreach (var row in rows)
+            {
+                var id = row.Alarm.Id;
+                <li @key="id">
+                    <label class="same-row">
+                        <input type="checkbox" checked="@Selected.Contains(id)" disabled="@Disabled"
+                               @onchange="e => ToggleAsync(id, e.Value is true)" />
+                        <span class="same-unit">@UnitLabel(row)</span>
+                        <span class="same-text">@row.Alarm.AlarmCode · @row.Alarm.Title</span>
+                        @if (RowContent is not null)
+                        {
+                            <span class="same-extra">@RowContent(row)</span>
+                        }
+                    </label>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    /// <summary>The alarm the copy is made from.</summary>
+    [Parameter, EditorRequired] public int AlarmId { get; set; }
+
+    /// <summary>The ticked alarms (ids). The picker changes this set and then calls <see cref="SelectedChanged"/>.</summary>
+    [Parameter, EditorRequired] public HashSet<int> Selected { get; set; } = [];
+
+    [Parameter] public EventCallback SelectedChanged { get; set; }
+
+    /// <summary>Extra content at the end of a row, for example what the copy would change there.</summary>
+    [Parameter] public RenderFragment<AlarmView>? RowContent { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    private AlarmView? Current => Kb.Index.GetByIds([AlarmId]).FirstOrDefault();
+
+    /// <summary>Re-read on every render, so a sync that adds or removes a unit shows at once.</summary>
+    private IReadOnlyList<AlarmView> Rows => Kb.Index.SameCode(AlarmId);
+
+    private async Task ToggleAsync(int id, bool on)
+    {
+        if (on) Selected.Add(id); else Selected.Remove(id);
+        await SelectedChanged.InvokeAsync();
+    }
+
+    private async Task TickAll(IEnumerable<AlarmView> rows, bool on)
+    {
+        foreach (var a in rows)
+            if (on) Selected.Add(a.Alarm.Id); else Selected.Remove(a.Alarm.Id);
+        await SelectedChanged.InvokeAsync();
+    }
+
+    public static string UnitLabel(AlarmView a)
+        => string.IsNullOrWhiteSpace(a.Equipment.DisplayName) ? a.Equipment.Title : $"{a.Equipment.Title} ({a.Equipment.DisplayName})";
+
+    /// <summary>"T101–T104" for three or more units, otherwise "T101, T102".</summary>
+    private static string UnitRange(IEnumerable<AlarmView> alarms)
+    {
+        var units = alarms.Select(a => a.Equipment.Title).Distinct().Order(AlarmIndex.NaturalOrder).ToList();
+        return units.Count >= 3 ? $"{units[0]}–{units[^1]}" : string.Join(", ", units);
+    }
+}

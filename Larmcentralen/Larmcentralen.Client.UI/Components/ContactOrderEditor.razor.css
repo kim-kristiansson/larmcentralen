@@ -73,3 +73,9 @@
 @media (forced-colors: active) {
   .segment.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+/* "Använd samma ordning på andra …": a one-time copy of the alarm's own order. */
+.copy-open { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.copy-open .btn { justify-self: start; }
+.copy-box { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.copy-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

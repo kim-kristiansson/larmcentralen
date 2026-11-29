@@ -87,13 +87,48 @@ else
             <span id="ack-help" class="field-help">Operatören kvitterar först på panelen. Åtgärder visas ändå om de finns.</span>
         </div>
 
+        @if (ShowAlsoOn && _loaded is { } loaded)
+        {
+            var edit = Edit!;
+            var plural = Kb.Index.PluralOf(Kb.Index.GetByIds([loaded.Id])[0].Equipment);
+            <fieldset class="also-on">
+                <legend>Ändra även på</legend>
+                <p class="muted hint">Samma larmkod på andra @plural. Bara det du ändrar här kopieras. Larmtexten är varje enhets egen och ändras aldrig.</p>
+
+                @if (CodeOrUnitChanged)
+                {
+                    <p class="muted hint">Du har ändrat larmkod eller utrustning. Spara först och öppna larmet igen för att ändra på andra @plural.</p>
+                }
+                else
+                {
+                    <SameCodePicker AlarmId="loaded.Id" Selected="_copyTo" SelectedChanged="StateHasChanged" Disabled="_saving">
+                        <RowContent Context="row">
+                            @foreach (var change in edit.ChangesFor(row.Alarm))
+                            {
+                                <span class="chip @(change.Changes ? "" : "chip-muted")">@change.Text</span>
+                            }
+                        </RowContent>
+                    </SameCodePicker>
+
+                    @if (!edit.Any)
+                    {
+                        <p class="muted hint">Ändra prioritet, kvitteringslarm eller beskrivning ovan, så visas här vad som ändras på de andra enheterna.</p>
+                    }
+                    else if (CopyTargets().Count > 0)
+                    {
+                        <p class="also-summary" role="status">@Summary()</p>
+                    }
+                }
+            </fieldset>
+        }
+
         @if (_error is not null)
         {
             <p class="error" role="alert">@_error</p>
         }
 
         <div class="form-actions">
-            <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
+            <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : SaveText)</OnlineButton>
             <a class="btn" href="@BackHref">Avbryt</a>
         </div>
     </EditForm>
@@ -122,6 +157,39 @@ else
     private bool _saving;
     private string? _error;
 
+    /// <summary>The alarm as it was loaded: what "Ändra även på" compares the form with.</summary>
+    private Alarm? _loaded;
+    /// <summary>Alarms ticked under "Ändra även på" (the same code on other units of the same type).</summary>
+    private readonly HashSet<int> _copyTo = [];
+
+    /// <summary>Only for an existing alarm with the same code on other units, on a server with the shared code list.</summary>
+    private bool ShowAlsoOn => !IsNew && _loaded is not null && Kb.Index.SupportsAlarmCodes && Kb.Index.SameCode(_loaded.Id).Count > 0;
+
+    private AlarmFieldEdit? Edit => _loaded is null ? null
+        : AlarmFieldEdit.From(_loaded, _form.Severity, _form.IsAcknowledgeOnly, _form.Description);
+
+    /// <summary>The ticked alarms no longer have "the same code" once the code or unit is changed here: nothing is copied then.</summary>
+    private bool CodeOrUnitChanged => _loaded is not null
+        && (_form.AlarmCodeId != _loaded.AlarmCodeId || _form.EquipmentId != _loaded.EquipmentId);
+
+    /// <summary>The ticked alarms the save copies to: still the same code (a sync may have changed that), and something to copy.</summary>
+    private IReadOnlyList<AlarmView> CopyTargets()
+    {
+        if (!ShowAlsoOn || CodeOrUnitChanged || Edit is not { Any: true }) return [];
+        return Kb.Index.SameCode(_loaded!.Id).Where(a => _copyTo.Contains(a.Alarm.Id)).ToList();
+    }
+
+    private string SaveText => CopyTargets().Count is var n and > 0 ? $"Spara för {n + 1} larm" : "Spara";
+
+    /// <summary>"Sparas på 3 larm: T102, T101 och T103. Larmtext och larmkod ändras bara på T102."</summary>
+    private string Summary()
+    {
+        var unit = Kb.Index.GetByIds([_loaded!.Id])[0].Equipment.Title;
+        var targets = CopyTargets();
+        var units = targets.Select(t => t.Equipment.Title).Prepend(unit).ToList();
+        return $"Sparas på {targets.Count + 1} larm: {AlarmFieldEdit.JoinSwedish(units)}. Larmtext och larmkod ändras bara på {unit}.";
+    }
+
     protected override void OnParametersSet()
     {
         if (IsNew)
@@ -134,6 +202,7 @@ else
         var details = Kb.Index.GetDetails(Id!.Value);
         if (details is null) return;
         _found = true;
+        _loaded = details.Alarm;
         _form.Title = details.Alarm.Title;
         _form.AlarmCode = details.Alarm.AlarmCode;
         _form.AlarmCodeId = details.Alarm.AlarmCodeId;
@@ -183,21 +252,40 @@ else
             _form.EquipmentId,
             Kb.Index.SupportsAlarmCodes ? _form.AlarmCodeId : null,
             _form.IsAcknowledgeOnly);
+        // Taken before the save: the sync after it changes what the index says.
+        var copyIds = CopyTargets().Select(t => t.Alarm.Id).Order().ToList();
+        var copy = copyIds.Count > 0 ? Edit!.ToRequest(copyIds) : null;
+        int id;
         try
         {
-            var id = IsNew
+            id = IsNew
                 ? await Kb.WriteAsync((api, ct) => api.CreateAlarmAsync(request, ct))
                 : await Kb.WriteAsync(async (api, ct) => { await api.UpdateAlarmAsync(Id!.Value, request, ct); return Id!.Value; });
-            Nav.NavigateTo($"larm/{id}");
         }
         catch (Exception ex)
         {
             _error = $"Larmet kunde inte sparas. {ex.Message}";
-        }
-        finally
-        {
             _saving = false;
+            return;
         }
+
+        // The alarm itself is saved; then the one-time copy to the ticked units.
+        if (copy is not null)
+        {
+            try
+            {
+                await Kb.WriteAsync((api, ct) => api.CopyAlarmFieldsAsync(id, copy, ct));
+            }
+            catch (Exception ex)
+            {
+                var reason = ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } detail } ? detail : ex.Message;
+                _error = $"Larmet sparades, men de andra enheterna ändrades inte. {reason}";
+                _saving = false;
+                return;
+            }
+        }
+        _saving = false;
+        Nav.NavigateTo($"larm/{id}");
     }
 
     private sealed class AlarmForm

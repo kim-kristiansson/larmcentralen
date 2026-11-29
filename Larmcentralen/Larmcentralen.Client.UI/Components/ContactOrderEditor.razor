@@ -136,6 +136,34 @@
             }
         }
 
+        @if (CanCopy)
+        {
+            var plural = Kb.Index.PluralOf(Kb.Index.GetByIds([ScopeId])[0].Equipment);
+            @if (!_copying)
+            {
+                <div class="copy-open">
+                    <button type="button" class="btn btn-small" disabled="@(!IsOnline || _busy)" @onclick="OpenCopy">Använd samma ordning på andra @plural…</button>
+                    @if (_copied is not null)
+                    {
+                        <p class="muted order-note" role="status">@_copied</p>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="copy-box">
+                    <p class="muted order-note">Bocka i larmen med samma kod som ska ringa i samma ordning. Det kopieras en gång, och deras egna ordningar ersätts.</p>
+                    <SameCodePicker AlarmId="ScopeId" Selected="_copyTo" SelectedChanged="StateHasChanged" Disabled="_busy" />
+                    <div class="copy-actions">
+                        <OnlineButton Class="btn btn-primary btn-small" Disabled="@(_busy || _copyTo.Count == 0)" OnClick="CopyAsync">
+                            @(_copyTo.Count > 0 ? $"Kopiera till {_copyTo.Count} larm" : "Kopiera")
+                        </OnlineButton>
+                        <button type="button" class="btn btn-small" disabled="@_busy" @onclick="CloseCopy">Avbryt</button>
+                    </div>
+                </div>
+            }
+        }
+
         <p class="visually-hidden" role="status" aria-live="polite">@_announce</p>
         @if (_error is not null)
         {
@@ -404,6 +432,52 @@
         await SaveAsync([], $"{OwnTitle} ärver ordningen för {InheritedTitle} igen.");
         _ownChosen = false;
         _busy = false;
+    }
+
+    // "Använd samma ordning på andra …": the alarm's own order, copied once to the same code on other units of the type.
+
+    private bool _copying;
+    private string? _copied;
+    private readonly HashSet<int> _copyTo = [];
+
+    /// <summary>Only for an alarm with its own order, and the same code on other units (needs the shared code list).</summary>
+    private bool CanCopy => Scope == ContactScopes.Alarms && _list.Count > 0 && Kb.Index.SupportsAlarmCodes
+                            && Kb.Index.SameCode(ScopeId).Count > 0;
+
+    private void OpenCopy()
+    {
+        _copyTo.Clear();
+        _copied = null;
+        _error = null;
+        _copying = true;
+    }
+
+    private void CloseCopy() => _copying = false;
+
+    private async Task CopyAsync()
+    {
+        // Only alarms still listed: a sync may have changed a unit's code or type meanwhile.
+        var targets = Kb.Index.SameCode(ScopeId).Where(a => _copyTo.Contains(a.Alarm.Id)).ToList();
+        if (targets.Count == 0) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var ids = targets.Select(t => t.Alarm.Id).Order().ToList();
+            await Kb.WriteAsync((api, ct) => api.CopyAlarmContactOrderAsync(ScopeId, ids, ct));
+            var units = targets.Select(t => t.Equipment.Title).ToList();
+            _copied = $"Ordningen kopierades till {AlarmFieldEdit.JoinSwedish(units)}.";
+            _announce = _copied;
+            _copying = false;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Ordningen kunde inte kopieras. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     /// <summary>Where the inherited order is edited: the avdelning or unit on the Utrustning page.</summary>
