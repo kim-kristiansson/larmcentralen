@@ -54,6 +54,7 @@ builder.Services.AddScoped<IContactService, ContactService>();
 builder.Services.AddScoped<IContactOrderService, ContactOrderService>();
 // Invented demo data for an empty test database (--seed-demo, see scripts/demo.ps1). Never in Production.
 builder.Services.AddScoped<DemoSeeder>();
+builder.Services.AddScoped<DemoOverlay>();
 builder.Services.AddScoped<IEquipmentTypeService, EquipmentTypeService>();
 builder.Services.AddScoped<IAlarmEventService, AlarmEventService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
@@ -90,12 +91,66 @@ builder.Services.AddApiKeySecurity(builder.Configuration);
 
 var app = builder.Build();
 
-// "--seed-demo" is for a throwaway test database only: refuse before anything (even a migration) touches the database.
+// Demo modes (scripts/demo.ps1), for a throwaway test database only. Checked before anything, even a migration,
+// touches a database. "--seed-demo" fills an empty one with an invented plant. "--seed-demo-overlay [--from <db>]"
+// copies a real database (read only, VACUUM INTO) into a target under the temp folder when the target doesn't
+// exist yet, and adds mock data on top. Exit codes: 0 done, 3 already has data (left as it is), 2 refused, 1 failed.
 var seedDemo = args.Contains("--seed-demo");
-if (seedDemo && !app.Environment.IsDevelopment())
+var overlayDemo = args.Contains("--seed-demo-overlay");
+if (seedDemo || overlayDemo)
 {
-    Console.Error.WriteLine("--seed-demo körs bara med ASPNETCORE_ENVIRONMENT=Development, mot en testdatabas.");
-    Environment.Exit(2);
+    var fromIndex = Array.IndexOf(args, "--from");
+    var from = fromIndex >= 0 && fromIndex + 1 < args.Length ? Path.GetFullPath(args[fromIndex + 1]) : null;
+    var target = Path.GetFullPath(dataSource);
+    var realDb = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "data", "larmcentralen.db"));
+    var refusal = DemoGuard.Refusal(app.Environment.EnvironmentName, target, realDb, Path.GetTempPath(), overlayDemo)
+                  ?? (from is not null && string.Equals(from, target, StringComparison.OrdinalIgnoreCase)
+                      ? "Kopian kan inte skrivas över originalet." : null);
+    if (refusal is not null)
+    {
+        Console.Error.WriteLine(refusal);
+        Environment.Exit(2);
+    }
+    // A copy whose overlay never finished (a crash, a closed window) still has the real SMS settings: never reuse it.
+    var unfinished = target + ".unfinished";
+    if (overlayDemo && File.Exists(unfinished))
+    {
+        foreach (var file in new[] { target, target + "-wal", target + "-shm", unfinished })
+            if (File.Exists(file)) File.Delete(file);
+        Console.WriteLine("En tidigare demokopia blev inte klar: den är borttagen och görs om.");
+    }
+    if (overlayDemo && from is null && !File.Exists(target))
+    {
+        Console.Error.WriteLine("--seed-demo-overlay behöver --from <databas att kopiera>.");
+        Environment.Exit(2);
+    }
+    if (overlayDemo && from is not null && !File.Exists(target))
+    {
+        if (!File.Exists(from))
+        {
+            Console.Error.WriteLine($"Databasen att kopiera finns inte: {from}");
+            Environment.Exit(1);
+        }
+        // A consistent copy even while the real API is running; the original is only opened for reading.
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllText(unfinished, "");
+        await using var source = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = from,
+            Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly
+        }.ToString());
+        await source.OpenAsync();
+        await using var vacuum = source.CreateCommand();
+        vacuum.CommandText = "VACUUM INTO $target";
+        vacuum.Parameters.AddWithValue("$target", target);
+        await vacuum.ExecuteNonQueryAsync();
+        Console.WriteLine($"Kopierade databasen till {target}.");
+    }
+    else if (overlayDemo && File.Exists(target))
+    {
+        Console.WriteLine("Demots kopia finns redan: den används som den är (-Reset kopierar på nytt).");
+        Environment.Exit(3);
+    }
 }
 
 // Create the database file if needed and bring it up to date.
@@ -104,8 +159,17 @@ using (var scope = app.Services.CreateScope())
     await SqliteSetup.InitialiseAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
 
-// "--seed-demo": fill an EMPTY database with the invented demo plant, then exit (scripts/demo.ps1 uses it).
-// Exit code 0 seeded, 3 the database already has data (left untouched), 2 refused (not Development), 1 failed.
+if (overlayDemo)
+{
+    using var overlayScope = app.Services.CreateScope();
+    var overlaid = await overlayScope.ServiceProvider.GetRequiredService<DemoOverlay>().ApplyAsync();
+    Console.WriteLine(overlaid.Message);
+    // Only a finished overlay (SMS settings cleared, mock data in) makes the copy usable; otherwise it is made again next time.
+    if (overlaid.Ok) File.Delete(Path.GetFullPath(dataSource) + ".unfinished");
+    Environment.Exit(overlaid.Ok ? 0 : 1);
+}
+
+// "--seed-demo": fill an EMPTY database with the invented demo plant, then exit.
 if (seedDemo)
 {
     using var seedScope = app.Services.CreateScope();

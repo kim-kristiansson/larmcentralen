@@ -349,14 +349,14 @@ public class DemoSeeder(
     };
 
     /// <summary>A Swedish clock time in UTC. A time skipped by the spring clock change moves an hour on.</summary>
-    private static DateTime SwedishToUtc(DateTime local)
+    internal static DateTime SwedishToUtc(DateTime local)
     {
         try { return StatisticsService.ToUtc(local); }
         catch (ArgumentException) { return StatisticsService.ToUtc(local.AddHours(1)); }
     }
 
     /// <summary>Most alarms on the day shift (06–15, peaks at 07 and 14), fewer in the evening, few at night.</summary>
-    private static int Hour(Random random)
+    internal static int Hour(Random random)
     {
         var r = random.Next(100);
         return r switch
