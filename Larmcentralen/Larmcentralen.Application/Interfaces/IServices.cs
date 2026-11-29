@@ -27,6 +27,13 @@ public interface IAlarmService
     Task<AlarmWriteResult> UpdateAsync(int id, UpdateAlarmDto dto);
     Task<bool> DeleteAsync(int id);
     Task<List<AlarmListDto>> GetByIdsAsync(List<int> ids);
+
+    /// <summary>
+    /// "Ändra även på": copies the given fields once to the same code on other units of the same type. Every target is
+    /// checked first (NotFound for an unknown source, Invalid when any target fails); nothing is copied unless all pass.
+    /// Returns the ids of the alarms changed.
+    /// </summary>
+    Task<WriteResult<List<int>>> CopyToAsync(int sourceId, CopyAlarmFieldsDto dto);
 }
 
 public interface ISolutionService
@@ -193,6 +200,12 @@ public interface IContactOrderService
     Task<WriteResult<ContactOrderDto>> AddAsync(Domain.Entities.ContactScope scope, int scopeId, int contactId);
 
     Task<WriteResult<ContactOrderDto>> RemoveAsync(Domain.Entities.ContactScope scope, int scopeId, int contactId);
+
+    /// <summary>
+    /// Copies the alarm's own order once to the same code on other units of the same type, replacing their own orders.
+    /// Invalid when the alarm has no own order or any target fails the check. Returns the ids of the alarms changed.
+    /// </summary>
+    Task<WriteResult<List<int>>> CopyAlarmOrderAsync(int alarmId, IReadOnlyList<int>? targetAlarmIds);
 
     /// <summary>Every place the contact has (not in the bin), for "Kontakt för" and the delete confirmation; null for no such contact.</summary>
     Task<List<ContactUsageDto>?> GetUsageAsync(int contactId);

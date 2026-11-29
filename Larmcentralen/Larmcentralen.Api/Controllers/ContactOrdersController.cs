@@ -39,6 +39,17 @@ public class ContactOrdersController(IContactOrderService service) : ControllerB
     public async Task<IActionResult> Remove(string scope, int id, int contactId)
         => ToResult(await service.RemoveAsync(ToScope(scope), id, contactId));
 
+    /// <summary>
+    /// Copies the alarm's own order once to the same code on other units of the same type (their own orders are
+    /// replaced). 400 when the alarm has no own order or any target isn't one; then nothing is copied.
+    /// </summary>
+    [HttpPost("alarms/{id:int}/copy-to")]
+    public async Task<IActionResult> CopyAlarmOrder(int id, CopyContactOrderDto dto)
+    {
+        var result = await service.CopyAlarmOrderAsync(id, dto.AlarmIds);
+        return result.Status == WriteStatus.Ok ? Ok(new { alarmIds = result.Value }) : this.ToError(result.Status, result.Error);
+    }
+
     /// <summary>Who to call for the alarm: its own order, else its unit's, else its avdelning's.</summary>
     [HttpGet("alarms/{id:int}/resolved")]
     public async Task<ActionResult<ResolvedContactsDto>> Resolve(int id)

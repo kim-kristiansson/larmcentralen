@@ -54,6 +54,25 @@ public class ContactOrderService(
         return WriteResult<ContactOrderDto>.Ok((await GetAsync(scope, scopeId))!);
     }
 
+    public async Task<WriteResult<List<int>>> CopyAlarmOrderAsync(int alarmId, IReadOnlyList<int>? targetAlarmIds)
+    {
+        var (source, targets, error) = await SameCodeTargets.ResolveAsync(alarms, alarmId, targetAlarmIds);
+        if (source is null) return WriteResult<List<int>>.NotFound();
+        if (error is not null) return WriteResult<List<int>>.Invalid(error);
+
+        var own = (await orders.GetAsync(ContactScope.Alarm, alarmId)).OrderBy(e => e.Position).ThenBy(e => e.Id)
+            .Select(e => e.ContactId).ToList();
+        if (own.Count == 0)
+            return WriteResult<List<int>>.Invalid("Larmet har ingen egen ordning att kopiera. Det ärver sin ordning.");
+
+        foreach (var target in targets)
+        {
+            var result = await SetAsync(ContactScope.Alarm, target.Id, own);
+            if (result.Status != WriteStatus.Ok) return new WriteResult<List<int>>(result.Status, Error: result.Error);
+        }
+        return WriteResult<List<int>>.Ok(targets.Select(t => t.Id).Order().ToList());
+    }
+
     public async Task<List<ContactUsageDto>?> GetUsageAsync(int contactId)
     {
         if (await contacts.GetByIdAsync(contactId) is null) return null;

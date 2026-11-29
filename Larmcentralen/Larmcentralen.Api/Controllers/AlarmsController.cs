@@ -68,6 +68,17 @@ public class AlarmsController(IAlarmService service) : ControllerBase
         return result.Status == WriteStatus.Ok ? NoContent() : this.ToError(result.Status, result.Error);
     }
 
+    /// <summary>
+    /// "Ändra även på": copies the given fields (prioritet, kvitteringslarm, beskrivning) once to the same code on other
+    /// units of the same type. 400 when any target isn't one; then nothing is copied. Admin only (a write).
+    /// </summary>
+    [HttpPost("{id:int}/copy-to")]
+    public async Task<IActionResult> CopyTo(int id, CopyAlarmFieldsDto dto)
+    {
+        var result = await service.CopyToAsync(id, dto);
+        return result.Status == WriteStatus.Ok ? Ok(new { alarmIds = result.Value }) : this.ToError(result.Status, result.Error);
+    }
+
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
         => await service.DeleteAsync(id) ? NoContent() : NotFound();

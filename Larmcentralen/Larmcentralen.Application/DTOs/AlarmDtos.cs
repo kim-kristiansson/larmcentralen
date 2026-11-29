@@ -66,3 +66,16 @@ public record AlarmWriteResult(WriteStatus Status, AlarmDto? Alarm = null, strin
 public record AlarmCodeDto(int Id, string Code, string? Description, int AlarmCount);
 
 public record CreateAlarmCodeDto(string Code, string? Description = null);
+
+/// <summary>
+/// "Ändra även på": copies fields from one alarm to the same code on other units of the same type, once. Only the
+/// fields given are copied (null: left as it is on each target). <see cref="Description"/> is copied only when
+/// <see cref="CopyDescription"/> is true, so a cleared description can be copied too. The text and code never are.
+/// </summary>
+public record CopyAlarmFieldsDto(
+    List<int>? AlarmIds,
+    string? Severity = null,
+    bool? IsAcknowledgeOnly = null,
+    bool CopyDescription = false,
+    string? Description = null
+);

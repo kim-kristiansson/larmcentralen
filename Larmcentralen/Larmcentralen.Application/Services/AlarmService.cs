@@ -97,6 +97,32 @@ public class AlarmService(
         return true;
     }
 
+    private static readonly HashSet<string> Severities = ["Låg", "Medel", "Hög", "Kritisk"];
+
+    public async Task<WriteResult<List<int>>> CopyToAsync(int sourceId, CopyAlarmFieldsDto dto)
+    {
+        if (dto.Severity is { } s && !Severities.Contains(s)) return WriteResult<List<int>>.Invalid("Okänd prioritet.");
+        if (dto.Severity is null && dto.IsAcknowledgeOnly is null && !dto.CopyDescription)
+            return WriteResult<List<int>>.Invalid("Inget att kopiera: ändra prioritet, kvitteringslarm eller beskrivning först.");
+
+        var (source, targets, error) = await SameCodeTargets.ResolveAsync(repo, sourceId, dto.AlarmIds);
+        if (source is null) return WriteResult<List<int>>.NotFound();
+        if (error is not null) return WriteResult<List<int>>.Invalid(error);
+
+        var description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+        var now = DateTime.UtcNow;
+        // Only the fields given; the text, code and unit stay each alarm's own.
+        foreach (var target in targets)
+        {
+            if (dto.Severity is { } severity) target.Severity = severity;
+            if (dto.IsAcknowledgeOnly is { } acknowledgeOnly) target.IsAcknowledgeOnly = acknowledgeOnly;
+            if (dto.CopyDescription) target.Description = description;
+            target.UpdatedAt = now;
+        }
+        await repo.SaveChangesAsync();
+        return WriteResult<List<int>>.Ok(targets.Select(t => t.Id).Order().ToList());
+    }
+
     public async Task<List<AlarmListDto>> GetByIdsAsync(List<int> ids)
     {
         var alarms = await repo.GetByIdsAsync(ids);

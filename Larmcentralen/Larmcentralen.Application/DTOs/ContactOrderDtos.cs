@@ -28,3 +28,6 @@ public record ContactUsageDto(string Scope, int ScopeId, string Title, int Posit
 /// <see cref="Scope"/> is null (and the list empty) when none of them has anyone.
 /// </summary>
 public record ResolvedContactsDto(string? Scope, int? ScopeId, string? Title, List<ContactInOrderDto> Contacts);
+
+/// <summary>Copies an alarm's own order once to the same code on other units of the same type (their own order is replaced).</summary>
+public record CopyContactOrderDto(List<int>? AlarmIds);
