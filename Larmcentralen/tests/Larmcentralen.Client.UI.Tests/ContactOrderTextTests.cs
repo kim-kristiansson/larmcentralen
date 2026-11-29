@@ -80,7 +80,7 @@ public class ContactOrderTextTests
     [Fact]
     public void An_avdelning_left_empty_is_said_plainly_and_nothing_to_say_is_null()
     {
-        Assert.Equal("SQ-linjen får ingen ordning kvar.", ContactOrderText.WhatMovesUp([Area("SQ-linjen", 1)]));
+        Assert.Equal("SQ-linjen får ingen kontaktordning kvar.", ContactOrderText.WhatMovesUp([Area("SQ-linjen", 1)]));
         Assert.Null(ContactOrderText.WhatMovesUp([Area("SQ-linjen", 3)]));
         Assert.Null(ContactOrderText.WhatMovesUp([]));
     }

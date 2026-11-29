@@ -145,16 +145,23 @@ else
                 <OnlineButton Class="btn btn-small" OnClick="@(() => StartEditArea(area))">Byt namn</OnlineButton>
                 <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => AskDeleteArea(area))">Ta bort</OnlineButton>
             </header>
-            @{ var orderOpen = _openOrders.Contains(area.Id); }
-            <button type="button" class="disclosure" aria-expanded="@(orderOpen ? "true" : "false")" aria-controls="order-area-@area.Id"
-                    @onclick="() => ToggleOrder(area.Id)">
-                <span class="disclosure-mark" aria-hidden="true">@(orderOpen ? "▾" : "▸")</span> Vem ringer man?
-            </button>
-            @if (orderOpen)
+            @* The avdelning's Kontaktordning is edited under Kontakter; here only who it is, and the way there. *@
+            @if (Kb.Index.SupportsContacts)
             {
-                <div class="area-order" id="order-area-@area.Id">
-                    <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="area.Id" ShowHeading="false" />
-                </div>
+                var summary = ContactLinks.Summary(Kb.Index.AreaOrder(area.Id).Select(c => c.Name).ToList());
+                <p class="order-summary">
+                    @if (summary is null)
+                    {
+                        <span class="muted">Ingen kontaktordning</span>
+                        <span aria-hidden="true" class="muted"> · </span>
+                        <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Välj kontaktordning för {area.Name}")">Välj</a>
+                    }
+                    else
+                    {
+                        <span>@summary</span>
+                        <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Ändra kontaktordning för {area.Name}")">Ändra</a>
+                    }
+                </p>
             }
             @if (units.Count == 0)
             {
@@ -201,34 +208,32 @@ else
     private bool _typeFromRule;
     private string? _typedTitle;
 
-    /// <summary>"Ändra ordningen för …" links here: ?avdelning=3 opens that avdelning's order, ?enhet=7 that unit.</summary>
-    [SupplyParameterFromQuery(Name = "avdelning")] public int? OpenArea { get; set; }
+    /// <summary>?enhet=7 opens that unit's Ändra view (where its own "Vem ringer man?" is).</summary>
     [SupplyParameterFromQuery(Name = "enhet")] public int? OpenUnit { get; set; }
-    private (int? Area, int? Unit) _openedFromQuery;
 
-    /// <summary>Avdelningar whose "Vem ringer man?" is open.</summary>
-    private readonly HashSet<int> _openOrders = [];
+    /// <summary>Older links (?avdelning=3) went to the avdelning's order here; it now lives under Kontakter.</summary>
+    [SupplyParameterFromQuery(Name = "avdelning")] public int? OldAreaLink { get; set; }
+    private int? _openedFromQuery;
 
-    private void ToggleOrder(int areaId)
+    protected override void OnParametersSet()
     {
-        if (!_openOrders.Remove(areaId)) _openOrders.Add(areaId);
+        if (OldAreaLink is { } areaId)
+        {
+            Nav.NavigateTo(ContactLinks.Kontaktordning(areaId), replace: true);
+            return;
+        }
+        OpenFromQuery();
     }
-
-    protected override void OnParametersSet() => OpenFromQuery();
 
     /// <summary>Tried again after each sync: on a cold start the unit may not be in the local copy yet.</summary>
     protected override void Load() => OpenFromQuery();
 
     private void OpenFromQuery()
     {
-        if (_openedFromQuery == (OpenArea, OpenUnit)) return;
-        if (OpenUnit is { } unitId)
-        {
-            if (Kb.Index.Equipment.FirstOrDefault(e => e.Id == unitId) is not { } unit) return;
-            StartEditUnit(unit);
-        }
-        if (OpenArea is { } area) _openOrders.Add(area);
-        _openedFromQuery = (OpenArea, OpenUnit);
+        if (OpenUnit is not { } unitId || _openedFromQuery == unitId) return;
+        if (Kb.Index.Equipment.FirstOrDefault(e => e.Id == unitId) is not { } unit) return;
+        StartEditUnit(unit);
+        _openedFromQuery = unitId;
     }
 
     private enum Mode { None, NewArea, EditArea, NewUnit, EditUnit }

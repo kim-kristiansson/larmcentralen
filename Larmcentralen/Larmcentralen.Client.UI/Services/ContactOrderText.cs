@@ -60,7 +60,7 @@ public static class ContactOrderText
         var emptied = usage.Where(u => u.Position == 1 && u.NextName is null).ToList();
         var areas = emptied.Where(u => u.Scope == "Area").Select(u => u.Title).ToList();
         if (areas.Count > 0)
-            sentences.Add($"{Join(areas)} får ingen ordning kvar.");
+            sentences.Add($"{Join(areas)} får ingen kontaktordning kvar.");
         var inherit = emptied.Where(u => u.Scope != "Area").Select(Name).ToList();
         if (inherit.Count > 0)
             sentences.Add($"{Capitalise(Join(inherit))} har då ingen egen ordning kvar och ärver igen.");

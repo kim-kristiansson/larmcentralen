@@ -13,7 +13,7 @@
 }
 else
 {
-    <p class="muted intro">Personerna operatörerna kan ringa, och vilken roll de har. Operatörerna ser inte kontakterna ännu.</p>
+    <p class="muted intro">Personerna operatörerna kan ringa, deras roller, och i vilken ordning de rings för varje avdelning (Kontaktordning).</p>
 
     @if (!IsOnline)
     {
@@ -49,13 +49,18 @@ else
                         @onclick="() => ShowTab(Tab.Roles)" @onkeydown="TabKey">
                     Roller <span class="tab-count">(@_roles.Count)</span>
                 </button>
+                <button type="button" role="tab" id="tab-order" class="tab" @ref="_orderTab" aria-selected="@(_tab == Tab.Order ? "true" : "false")"
+                        aria-controls="panel-order" tabindex="@(_tab == Tab.Order ? 0 : -1)"
+                        @onclick="() => ShowTab(Tab.Order)" @onkeydown="TabKey">
+                    Kontaktordning
+                </button>
             </div>
             @if (_tab == Tab.Contacts)
             {
                 <OnlineButton Class="btn btn-primary" Disabled="@(_roles.Count == 0 || _busy)"
                               Title="@(_roles.Count == 0 ? "Lägg till en roll först" : null)" OnClick="StartNewContact">Ny kontakt</OnlineButton>
             }
-            else
+            else if (_tab == Tab.Roles)
             {
                 <OnlineButton Class="btn btn-primary" Disabled="_busy" OnClick="StartNewRole">Ny roll</OnlineButton>
             }
@@ -184,7 +189,7 @@ else
                                         }
                                         else
                                         {
-                                            <p class="field-help">Personen hamnar sist i avdelningens ordning. Ändra ordningen under Utrustning.</p>
+                                            <p class="field-help">Personen hamnar sist i avdelningens kontaktordning. Ordningen ändrar du under <a href="@ContactLinks.Kontaktordning()">Kontaktordning</a>.</p>
                                             <ul class="area-checks">
                                                 @foreach (var area in Kb.Index.Areas)
                                                 {
@@ -198,7 +203,7 @@ else
                                                             <span class="check-name">@area.Name</span>
                                                             @if (position is { } p)
                                                             {
-                                                                <a class="check-pos" href="installningar/utrustning?avdelning=@area.Id">@ContactOrderText.Calls(p)</a>
+                                                                <a class="check-pos" href="@ContactLinks.Kontaktordning(area.Id)">@ContactOrderText.Calls(p)</a>
                                                             }
                                                         </label>
                                                     </li>
@@ -223,7 +228,7 @@ else
                 }
             </div>
         }
-        else
+        else if (_tab == Tab.Roles)
         {
             <div id="panel-roles" role="tabpanel" aria-labelledby="tab-roles">
                 @if (_roles.Count == 0 && !_newRole)
@@ -273,6 +278,28 @@ else
                 }
             </div>
         }
+        else
+        {
+            @* Kontaktordning: each avdelning's default order, used for its units and alarms unless they have their own. *@
+            <div id="panel-order" role="tabpanel" aria-labelledby="tab-order">
+                <p class="muted order-intro">Vem som rings, och i vilken ordning, när ett larm kommer från avdelningen. En enhet eller ett larm kan ha en egen ordning: den väljer du under Utrustning eller i Redigera larm.</p>
+                @if (Kb.Index.Areas.Count == 0)
+                {
+                    <div class="empty-state">
+                        <h2>Inga avdelningar ännu</h2>
+                        <p>Lägg till avdelningarna under <a href="installningar/utrustning">Utrustning</a> först.</p>
+                    </div>
+                }
+                @foreach (var area in Kb.Index.Areas)
+                {
+                    var areaId = area.Id;
+                    <section class="area-order @(_highlightArea == areaId ? "highlight" : "")" @key="area.Id" aria-labelledby="order-heading-@area.Id">
+                        <h2 id="order-heading-@area.Id" class="area-order-title" tabindex="-1" @ref="_areaHeadings[areaId]">@area.Name</h2>
+                        <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="areaId" ShowHeading="false" />
+                    </section>
+                }
+            </div>
+        }
     }
 
     <ConfirmDialog Open="_confirmDeleteContact"
@@ -289,7 +316,40 @@ else
 }
 
 @code {
-    private enum Tab { Contacts, Roles }
+    private enum Tab { Contacts, Roles, Order }
+
+    /// <summary>?flik=kontaktordning&avdelning=3 opens Kontaktordning at that avdelning (see ContactLinks).</summary>
+    [SupplyParameterFromQuery(Name = "flik")] public string? LinkTab { get; set; }
+    [SupplyParameterFromQuery(Name = "avdelning")] public int? LinkArea { get; set; }
+    private (string?, int?)? _linkApplied;
+    private int? _focusArea;
+    private int? _highlightArea;
+    private readonly Dictionary<int, ElementReference> _areaHeadings = [];
+
+    protected override void OnParametersSet()
+    {
+        if (_linkApplied == (LinkTab, LinkArea)) return;
+        _linkApplied = (LinkTab, LinkArea);
+        if (LinkTab is null) return;
+        _tab = ContactLinks.ParseTab(LinkTab) switch
+        {
+            ContactsTab.Order => Tab.Order,
+            ContactsTab.Roles => Tab.Roles,
+            _ => Tab.Contacts
+        };
+        _focusArea = _highlightArea = _tab == Tab.Order ? LinkArea : null;
+    }
+
+    /// <summary>A link to one avdelning's Kontaktordning puts it in view and focus once it is on screen.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusArea is not { } id || _contacts is null) return;
+        // An avdelning that is gone (removed since the link was made): nothing to show, and no focus taken later.
+        if (!_areaHeadings.TryGetValue(id, out var heading)) { _focusArea = _highlightArea = null; return; }
+        _focusArea = null;
+        try { await heading.FocusAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { }
+    }
 
     private Tab _tab = Tab.Contacts;
     private List<Contact>? _contacts;
@@ -333,7 +393,7 @@ else
             _loadedOnline = true;
             _loadError = null;
             // Start where the work is: no roles yet means there is nothing to add people to.
-            if (_roles.Count == 0 && _contacts.Count == 0 && _form is null && !_newRole) _tab = Tab.Roles;
+            if (_roles.Count == 0 && _contacts.Count == 0 && _form is null && !_newRole && LinkTab is null && _tab == Tab.Contacts) _tab = Tab.Roles;
         }
         catch (Exception ex)
         {
@@ -346,27 +406,32 @@ else
     {
         _tab = tab;
         _message = null;
+        _highlightArea = null;
+        // The same link followed again later must work again.
+        _linkApplied = null;
     }
 
-    /// <summary>Left and right arrows move between the two tabs, as in any tab list.</summary>
+    /// <summary>Left and right arrows move between the tabs, Home and End to the first and last, as in any tab list.</summary>
     private async Task TabKey(KeyboardEventArgs e)
     {
         var next = e.Key switch
         {
-            "ArrowLeft" or "ArrowRight" => _tab == Tab.Contacts ? Tab.Roles : Tab.Contacts,
+            "ArrowRight" => _tab switch { Tab.Contacts => Tab.Roles, Tab.Roles => Tab.Order, _ => Tab.Contacts },
+            "ArrowLeft" => _tab switch { Tab.Order => Tab.Roles, Tab.Roles => Tab.Contacts, _ => Tab.Order },
             "Home" => Tab.Contacts,
-            "End" => Tab.Roles,
+            "End" => Tab.Order,
             _ => _tab
         };
         if (next == _tab) return;
         ShowTab(next);
         // The tab that had focus drops out of the tab order: move focus with the selection.
         await Task.Yield();
-        await (next == Tab.Contacts ? _contactsTab : _rolesTab).FocusAsync();
+        await (next switch { Tab.Contacts => _contactsTab, Tab.Roles => _rolesTab, _ => _orderTab }).FocusAsync();
     }
 
     private ElementReference _contactsTab;
     private ElementReference _rolesTab;
+    private ElementReference _orderTab;
 
     // Kontaktpersoner
 
@@ -511,6 +576,8 @@ else
             _areaBusy = null;
         }
         await LoadUsageAsync(contactId);
+        // The Ring card and summaries on this PC read the local copy: bring it up to date once the ticking settles.
+        _ = Kb.SyncSoon();
     }
 
     /// <summary>Asks where the contact is called from first, so the confirmation can say what changes.</summary>

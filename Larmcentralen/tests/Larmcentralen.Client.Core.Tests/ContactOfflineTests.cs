@@ -67,6 +67,16 @@ public sealed class ContactOfflineTests : IDisposable
     }
 
     [Fact]
+    public void An_avdelning_order_is_its_own_people_by_position_and_empty_without_one()
+    {
+        var index = new AlarmIndex(Snapshot());
+        Assert.Equal([1, 2], Ids(index.AreaOrder(1)));
+        Assert.Empty(index.AreaOrder(2));
+        Assert.True(index.SupportsContacts);
+        Assert.False(new AlarmIndex(Snapshot(withContacts: false)).SupportsContacts);
+    }
+
+    [Fact]
     public async Task Contacts_and_orders_survive_the_local_copy_and_work_offline()
     {
         var store = new LocalStore(_dbPath);

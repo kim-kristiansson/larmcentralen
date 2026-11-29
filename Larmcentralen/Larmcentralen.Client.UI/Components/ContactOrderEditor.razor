@@ -4,7 +4,7 @@
 @inherits KnowledgeBaseComponent
 @using Larmcentralen.Client.Core.Api
 
-<section class="order" aria-labelledby="@(ShowHeading ? HeadingId : null)" aria-label="@(ShowHeading ? null : "Vem ringer man?")">
+<section class="order" aria-labelledby="@(ShowHeading ? HeadingId : null)" aria-label="@(ShowHeading ? null : IsArea ? "Kontaktordning" : "Vem ringer man?")">
     @if (ShowHeading)
     {
         <h3 id="@HeadingId" class="order-title">Vem ringer man?</h3>
@@ -35,7 +35,7 @@
             var source = _order.Inherited;
             @if (source is null || source.Contacts.Count == 0)
             {
-                <p class="muted order-note">Ingen ordning vald för @source?.Title. <a href="@EditHref(source)">Välj ordning för @source?.Title</a></p>
+                <p class="muted order-note">@(source is { Scope: "Equipment" } ? $"Ingen ordning vald för {source.Title}." : $"Ingen kontaktordning för {source?.Title}.") <a href="@EditHref(source)">Välj @OrderOf(source)</a></p>
             }
             else
             {
@@ -49,7 +49,7 @@
                         </li>
                     }
                 </ol>
-                <p class="order-note"><a href="@EditHref(source)">Ändra ordningen för @source.Title</a></p>
+                <p class="order-note"><a href="@EditHref(source)">Ändra @OrderOf(source)</a></p>
             }
         }
         else
@@ -302,10 +302,13 @@
         finally
         {
             _saveLock.Release();
+            // This PC's Ring card and summaries read the local copy: sync once the changes settle (also after a failure).
+            _ = Kb.SyncSoon();
         }
     }
 
     private readonly SemaphoreSlim _saveLock = new(1, 1);
+
 
     // Reordering: drag the handle onto another row, or arrow up and down on it.
 
@@ -480,13 +483,12 @@
         }
     }
 
-    /// <summary>Where the inherited order is edited: the avdelning or unit on the Utrustning page.</summary>
-    private static string EditHref(ContactOrderSource? source) => source switch
-    {
-        { Scope: "Equipment" } => $"installningar/utrustning?enhet={source.ScopeId}",
-        { } => $"installningar/utrustning?avdelning={source.ScopeId}",
-        _ => "installningar/utrustning"
-    };
+    /// <summary>Where the inherited order is edited: an avdelning's in Kontaktordning, a unit's in its Ändra view.</summary>
+    private static string EditHref(ContactOrderSource? source) => ContactLinks.OrderSource(source);
+
+    /// <summary>"kontaktordningen för SQ-linjen" for an avdelning (the default), "ordningen för T101" for a unit.</summary>
+    private static string OrderOf(ContactOrderSource? source)
+        => source is { Scope: "Equipment" } ? $"ordningen för {source.Title}" : $"kontaktordningen för {source?.Title}";
 
     private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
 }

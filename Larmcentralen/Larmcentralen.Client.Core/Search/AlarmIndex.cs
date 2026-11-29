@@ -59,6 +59,7 @@ public sealed class AlarmIndex
         _codes = (snapshot.AlarmCodes ?? []).ToDictionary(c => c.Id);
         _contacts = (snapshot.Contacts ?? []).ToDictionary(c => c.Id);
         _contactOrders = snapshot.ContactOrders ?? [];
+        _contactsSynced = snapshot.Contacts is not null;
         SupportsAlarmCodes = snapshot.AlarmCodes is not null;
 
         // A server without shared solutions sends no links: each solution then belongs to its AlarmId only,
@@ -150,6 +151,7 @@ public sealed class AlarmIndex
     /// <summary>Kvitteringslarm or not, and how many åtgärder: what the search list shows under "Gör så här".</summary>
     private readonly Dictionary<int, Contact> _contacts;
     private readonly IReadOnlyList<ContactOrderEntry> _contactOrders;
+    private readonly bool _contactsSynced;
 
     /// <summary>
     /// Who to call for the alarm, first called first: its own order, else its unit's, else its avdelning's (see
@@ -159,6 +161,14 @@ public sealed class AlarmIndex
         => _alarms.TryGetValue(alarmId, out var a)
             ? ContactResolver.Resolve(alarmId, a.View.Equipment.Id, a.View.Area.Id, _contactOrders, _contacts)
             : [];
+
+    /// <summary>The avdelning's own order (its "Kontaktordning", the default for everything on it), first called first.</summary>
+    public IReadOnlyList<Contact> AreaOrder(int areaId)
+        => _contactOrders.Where(e => e.AreaId == areaId).OrderBy(e => e.Position)
+            .Select(e => _contacts.GetValueOrDefault(e.ContactId)).OfType<Contact>().ToList();
+
+    /// <summary>True when the server sends contacts with the sync (summaries can then be shown offline).</summary>
+    public bool SupportsContacts => _contactsSynced;
 
     public AlarmGuidance GuidanceFor(Alarm alarm)
         => new(alarm.IsAcknowledgeOnly, _solutionsByAlarm[alarm.Id].Count());

@@ -106,3 +106,13 @@
 /* The panel's labels stack label over field; these are one line each. */
 .contact-for label.check { flex-direction: row; align-items: center; }
 .contact-for label.check > span:first-of-type { font-weight: 400; }
+
+/* Kontaktordning: one quiet section per avdelning, thin dividers between them. */
+.order-intro { margin: 0 0 var(--space-4); max-width: 60ch; }
+.area-order { padding: var(--space-4) 0 var(--space-5); border-top: 1px solid var(--border); scroll-margin-top: var(--space-6); }
+.area-order:first-of-type { border-top: none; padding-top: 0; }
+.area-order-title { font-size: var(--text-lg); margin: 0 0 var(--space-3); text-transform: none; }
+.area-order-title:focus { outline: none; }
+.area-order-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+/* Reached by a link: marked until another tab is chosen. */
+.area-order.highlight { box-shadow: inset 4px 0 0 var(--ink); padding-left: var(--space-4); }
