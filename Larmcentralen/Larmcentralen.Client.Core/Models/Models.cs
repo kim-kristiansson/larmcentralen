@@ -141,6 +141,13 @@ public readonly record struct AlarmGuidance(bool IsAcknowledgeOnly, int Solution
 public record SaveAlarmRequest(string Title, string? AlarmCode, string Severity, string? Description, int EquipmentId,
     int? AlarmCodeId = null, bool? IsAcknowledgeOnly = null);
 
+/// <summary>
+/// "Ändra även på": the fields to copy once to the same code on other units (null: not copied). The description is
+/// copied only when <see cref="CopyDescription"/> is true, so a cleared one can be copied too.
+/// </summary>
+public record CopyAlarmFieldsRequest(IReadOnlyList<int> AlarmIds, string? Severity = null, bool? IsAcknowledgeOnly = null,
+    bool CopyDescription = false, string? Description = null);
+
 /// <summary><see cref="AlarmId"/> is for servers that predate shared solutions; newer ones use <see cref="AlarmIds"/>.</summary>
 public record CreateSolutionRequest(string Title, string? Content, int SortOrder, string? EstimatedTime, int AlarmId, List<int>? AlarmIds = null);
 

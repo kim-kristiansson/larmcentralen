@@ -42,6 +42,13 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    /// <summary>"Ändra även på": copies the given fields once to the same code on other units of the same type.</summary>
+    public async Task CopyAlarmFieldsAsync(int sourceId, CopyAlarmFieldsRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/alarms/{sourceId}/copy-to", request, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     public async Task DeleteAlarmAsync(int id, CancellationToken ct = default)
     {
         using var response = await http.DeleteAsync($"api/alarms/{id}", ct);
@@ -296,6 +303,13 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ContactOrder>(ct)
                ?? throw new InvalidOperationException("The API returned an empty order.");
+    }
+
+    /// <summary>Copies the alarm's own order once to the same code on other units of the same type (theirs is replaced).</summary>
+    public async Task CopyAlarmContactOrderAsync(int alarmId, IReadOnlyList<int> alarmIds, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/contact-orders/alarms/{alarmId}/copy-to", new { alarmIds }, ct);
+        await EnsureSuccessAsync(response, ct);
     }
 
     /// <summary>Puts the contact last in the order (nothing changes if it is there already).</summary>
