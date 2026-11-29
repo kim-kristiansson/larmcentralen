@@ -339,9 +339,42 @@ public sealed class KnowledgeBase(
         }
     }
 
+    /// <summary>How long <see cref="SyncSoon"/> waits for more changes before it syncs.</summary>
+    public static readonly TimeSpan DefaultSyncSoonDelay = TimeSpan.FromSeconds(1.5);
+
+    private CancellationTokenSource? _syncSoonCts;
+    private Task _syncSoonTask = Task.CompletedTask;
+
+    /// <summary>
+    /// Syncs once things settle, after a change that went straight to the API without a sync (contact orders), so this
+    /// PC's local copy shows it without waiting for the regular sync. Calls close together give one sync. The returned
+    /// task finishes when that sync has run or was replaced by a later call.
+    /// </summary>
+    public Task SyncSoon(TimeSpan? delay = null)
+    {
+        var cts = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _syncSoonCts, cts);
+        previous?.Cancel();
+        var token = cts.Token;
+        return _syncSoonTask = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay ?? DefaultSyncSoonDelay, token);
+                await SyncAsync(token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // A later call took over, or the app is closing.
+            }
+        });
+    }
+
     public async ValueTask DisposeAsync()
     {
         network.Changed -= OnNetworkChanged;
+        _syncSoonCts?.Cancel();
+        try { await _syncSoonTask; } catch (OperationCanceledException) { }
         if (_backgroundCts is not null)
         {
             await _backgroundCts.CancelAsync();

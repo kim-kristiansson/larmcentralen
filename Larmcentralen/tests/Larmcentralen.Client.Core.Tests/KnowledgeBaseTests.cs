@@ -347,6 +347,22 @@ public sealed class KnowledgeBaseTests : IDisposable
             if (File.Exists(file)) File.Delete(file);
     }
 
+    [Fact]
+    public async Task Sync_soon_after_several_changes_syncs_once()
+    {
+        _handler.Respond = _ => JsonResponse(TestData.Snapshot());
+        await using var kb = Create();
+        await kb.InitializeAsync(TestContext.Current.CancellationToken);
+
+        var delay = TimeSpan.FromMilliseconds(100);
+        _ = kb.SyncSoon(delay);
+        _ = kb.SyncSoon(delay);
+        await kb.SyncSoon(delay);
+
+        Assert.Single(_handler.Requests, r => r == "GET api/sync");
+        Assert.NotNull(kb.LastSyncedAt);
+    }
+
     private sealed class FakeHandler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, HttpResponseMessage> Respond { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.OK);
