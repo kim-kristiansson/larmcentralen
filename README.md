@@ -67,6 +67,22 @@ The app calls `https://localhost:7094/` by default. Point it elsewhere (for exam
 API on Azure) with the `LARMCENTRALEN_API_URL` environment variable, or by editing
 `Larmcentralen.App/Resources/Raw/appsettings.json`.
 
+### Demo med påhittad data
+
+To try the app (or take screenshots) without the real database, close the app and run from the repository root
+(PowerShell 7):
+
+```powershell
+.\scripts\demo.ps1
+```
+
+It builds into `%TEMP%\larm-demo`, starts a test API on `http://localhost:5299` with its own database and throwaway
+keys (no 46elks, no SharePoint), fills it with an invented plant the first time (`Larmcentralen.Api --seed-demo`: three
+avdelningar, about 80 alarms, åtgärder, kvitteringslarm, contacts with Kontaktordning and a year of alarm events), and
+starts the app against it. When the app closes, the test API stops and the real app's local copy is put back.
+`-Reset` seeds a fresh database; `-Operator` starts the app with the read key. `--seed-demo` only ever fills an empty
+database and refuses to run in Production.
+
 ### JavaScript is written in TypeScript
 
 The app's JavaScript is built from TypeScript in `Larmcentralen.Client.UI/scripts/src/` with esbuild
