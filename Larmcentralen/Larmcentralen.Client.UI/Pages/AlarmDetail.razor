@@ -79,10 +79,29 @@ else
                         <span id="ack-help" class="ack-row-help">@(alarm.IsAcknowledgeOnly
                             ? "Operatören trycker Kvittera på panelen innan instruktionerna."
                             : "Av. Slå på om operatören ska kvittera på panelen innan något annat.")</span>
+                        @* Shared like an instruktion, but never locked: each larm keeps its own setting, and a change
+                           always asks before it touches the same code on the other units of the type. *@
                         @if (ShowAlsoOn)
                         {
-                            <button type="button" class="btn-link ack-also" aria-expanded="@(_ackAlsoOpen ? "true" : "false")"
-                                    @onclick="() => { _ackAlsoOpen = !_ackAlsoOpen; _ackCopyTo.Clear(); }">Ändra även på…</button>
+                            var same = Kb.Index.SameCode(Id);
+                            var alike = same.Where(v => v.Alarm.IsAcknowledgeOnly == alarm.IsAcknowledgeOnly).ToList();
+                            var differ = same.Where(v => v.Alarm.IsAcknowledgeOnly != alarm.IsAcknowledgeOnly).ToList();
+                            @if (alarm.IsAcknowledgeOnly && alike.Count > 0)
+                            {
+                                <p class="shared-with ack-shared">
+                                    <span class="shared-label">Gäller även:</span> @string.Join(", ", alike.Select(v => v.Equipment.Title))
+                                    @if (differ.Count > 0)
+                                    {
+                                        <span class="ack-differ"> · inte @string.Join(", ", differ.Select(v => v.Equipment.Title))</span>
+                                    }
+                                </p>
+                            }
+                            @if (differ.Count > 0 && !_ackAlsoOpen)
+                            {
+                                <button type="button" class="btn-link ack-also" @onclick="() => OfferSame(differ)">
+                                    Samma på alla @Kb.Index.PluralOf(_details.Equipment) med @alarm.AlarmCode
+                                </button>
+                            }
                         }
                     </div>
                     @* An on/off switch: a checkbox with role="switch", so screen readers say "på" or "av". Saves at once. *@
@@ -95,8 +114,10 @@ else
                 @if (_ackAlsoOpen && ShowAlsoOn)
                 {
                     var edit = new AlarmFieldEdit(null, alarm.IsAcknowledgeOnly, false, null);
-                    <div class="ack-also-panel">
-                        <p class="muted hint">Samma larmkod på andra @Kb.Index.PluralOf(_details.Equipment). Ger dem samma Kvittera först (@(alarm.IsAcknowledgeOnly ? "på" : "av")) som här.</p>
+                    var onOff = alarm.IsAcknowledgeOnly ? "på" : "av";
+                    <div class="ack-also-panel" role="group" aria-labelledby="ack-also-title">
+                        <p id="ack-also-title" class="ack-also-title">Slå @onOff Kvittera först även på samma larm?</p>
+                        <p class="muted hint">@alarm.AlarmCode på andra @Kb.Index.PluralOf(_details.Equipment). De som skiljer sig är förvalda.</p>
                         <SameCodePicker AlarmId="Id" Selected="_ackCopyTo" SelectedChanged="StateHasChanged" Disabled="_busy">
                             <RowContent Context="row">
                                 @foreach (var change in edit.ChangesFor(row.Alarm))
@@ -106,8 +127,8 @@ else
                             </RowContent>
                         </SameCodePicker>
                         <div class="actions">
-                            <OnlineButton Class="btn btn-primary" Disabled="@(_busy || _ackCopyTo.Count == 0)" OnClick="CopyAcknowledgeAsync">Spara på valda</OnlineButton>
-                            <button type="button" class="btn" @onclick="() => _ackAlsoOpen = false">Avbryt</button>
+                            <OnlineButton Class="btn btn-primary" Disabled="@(_busy || _ackCopyTo.Count == 0)" OnClick="CopyAcknowledgeAsync">Slå @onOff även på @Format.Count(_ackCopyTo.Count, "larm", "larm")</OnlineButton>
+                            <button type="button" class="btn" @onclick="() => { _ackAlsoOpen = false; _ackCopyTo.Clear(); }">Bara här</button>
                         </div>
                     </div>
                 }
@@ -369,6 +390,8 @@ else
                 Kb.Index.SupportsAlarmCodes ? a.AlarmCodeId : null, on);
             await Kb.WriteAsync((api, ct) => api.UpdateAlarmAsync(Id, request, ct));
             Show(on ? "Kvittera först är på." : "Kvittera först är av.", error: false);
+            // Then ask about the same code on the other units of the type (those that now differ), never silently.
+            OfferSame(ShowAlsoOn ? Kb.Index.SameCode(Id).Where(v => v.Alarm.IsAcknowledgeOnly != on).ToList() : []);
         }
         catch (Exception ex)
         {
@@ -380,7 +403,15 @@ else
         }
     }
 
-    /// <summary>"Ändra även på…": gives the ticked alarms the same "Kvittera först" as this one.</summary>
+    /// <summary>Opens "Slå på/av Kvittera först även på samma larm?" with the differing alarms ticked (closed when none differ).</summary>
+    private void OfferSame(IReadOnlyList<AlarmView> differ)
+    {
+        _ackCopyTo.Clear();
+        foreach (var v in differ) _ackCopyTo.Add(v.Alarm.Id);
+        _ackAlsoOpen = differ.Count > 0;
+    }
+
+    /// <summary>Gives the ticked alarms the same "Kvittera först" as this one.</summary>
     private async Task CopyAcknowledgeAsync()
     {
         if (_details is null || _ackCopyTo.Count == 0) return;

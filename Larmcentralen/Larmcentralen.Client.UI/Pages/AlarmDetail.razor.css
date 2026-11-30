@@ -83,3 +83,8 @@
   .switch:has(input:checked) .switch-track { background: Highlight; }
 }
 
+
+/* Kvittera först shared with the same code on other units of the type: who has it, and the question after a change. */
+.ack-shared { margin: var(--space-1) 0 0; }
+.ack-differ { color: var(--muted); }
+.ack-also-title { margin: 0 0 var(--space-1); font-weight: 700; }
