@@ -69,8 +69,12 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .rank .link-row:hover td { background: var(--surface-hover); }
 .rank .n { text-align: right; font-weight: 700; width: 3.5rem; }
 .rank th.n, .rank th.trend { text-align: right; }
+.rank td.unit { white-space: nowrap; }
+.rank td.unit b { font-weight: 600; }
+/* The code beside the alarm text, as in the search results. */
+.alarm-name { display: inline-flex; align-items: baseline; gap: 8px; }
+.alarm-name .alarm-code { flex: none; }
 .unit-code { white-space: nowrap; }
-.unit-code b { font-weight: 600; }
 .unit-code code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-soft); margin-left: 6px; }
 .rank a.t { font-weight: 600; color: var(--ink); text-decoration: none; }
 .rank a.t:hover, .rank .link-row:hover a.t { text-decoration: underline; }

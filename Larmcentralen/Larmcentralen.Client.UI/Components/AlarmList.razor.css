@@ -16,7 +16,7 @@
 }
 .alarm-list > li:last-child .alarm-row { border-radius: 0 0 var(--radius) var(--radius); }
 .alarm-row:hover { background: var(--surface-hover); }
-.alarm-row:hover .col-title { text-decoration: underline; text-underline-offset: 3px; }
+.alarm-row:hover .alarm-text { text-decoration: underline; text-underline-offset: 3px; }
 .alarm-row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 
 .col-severity { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--ink); white-space: nowrap; }
@@ -27,11 +27,13 @@
 .sev-critical .sev-shape { color: var(--sev-critical-edge); }
 .sev-critical { font-weight: 700; }
 
-.col-unit { display: flex; flex-direction: column; min-width: 0; }
+.col-unit { min-width: 0; }
 .unit-title { font-weight: 700; overflow-wrap: anywhere; }
-.unit-code { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; font-size: var(--text-sm); color: var(--ink-soft); }
+/* The app-wide code chip (app.css); it never shrinks or wraps. */
+.alarm-code { flex: none; }
 
-.col-title { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
+.col-title { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-lg); min-width: 0; }
+.alarm-text { min-width: 0; overflow-wrap: anywhere; }
 
 .col-guidance { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; text-align: right; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .guidance-icon { flex: none; font-weight: 700; }
@@ -41,7 +43,6 @@
   .alarm-table-head { display: none; }
   .alarm-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
   .col-title { grid-column: 1 / -1; grid-row: 2; }
-  .col-unit { flex-direction: row; gap: var(--space-2); align-items: baseline; }
 }
 
 @media (forced-colors: active) {
