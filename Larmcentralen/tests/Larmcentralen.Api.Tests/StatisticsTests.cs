@@ -18,7 +18,7 @@ public sealed class StatisticsTests : IClassFixture<ApiFactory>, IAsyncLifetime
     private record Created(int Id);
     private record Totals(int Total, int HighOrCritical, int WithSolution);
     private record Row(int AlarmId, string EquipmentTitle, string? AlarmCode, string Title, string Severity, string? EquipmentType,
-        string AreaTitle, int Count, int? PreviousCount, int SolutionCount, DateTime FirstAt, DateTime LastAt, string? Trend);
+        string AreaTitle, int Count, int? PreviousCount, int SolutionCount, DateTime FirstAt, DateTime LastAt, string? Trend, bool IsAcknowledgeOnly);
     private record Unit(int EquipmentId, string Title, int Count);
     private record UnitGroup(string EquipmentType, string Label, int Total, List<Unit> Units);
     private record Stats(int Days, DateTime From, DateTime To, bool HasPrevious, DateTime? DataSince, Totals Current, Totals? Previous,
@@ -166,6 +166,9 @@ public sealed class StatisticsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal([missing], stats.MissingSolution.Select(r => r.AlarmId));
         Assert.Equal(1, stats.MissingSolutionAlarmCount);
         Assert.Equal(new Totals(3, 0, 2), stats.Current);
+        // The row says so, so the app shows "✓ Kvittera" there instead of "Saknar åtgärd".
+        Assert.True(stats.TopAlarms.Single(r => r.AlarmId == acknowledge).IsAcknowledgeOnly);
+        Assert.False(stats.TopAlarms.Single(r => r.AlarmId == missing).IsAcknowledgeOnly);
     }
 
     [Fact]

@@ -158,8 +158,8 @@ else if (IsUnitView && _unit is { } u)
                                     <td class="spark-col">@Sparkline(a.LastWeeks, sparkWeeks)</td>
                                     <td class="n">@r.Count</td>
                                     <td class="trend">@DiffFor(r)</td>
-                                    <td class="doc @(r.SolutionCount > 0 ? "ok" : "none")">
-                                        @(r.SolutionCount > 0 ? Format.Count(r.SolutionCount, "åtgärd", "åtgärder") : "Saknar åtgärd")
+                                    <td class="doc @(r.SolutionCount > 0 || r.IsAcknowledgeOnly ? "ok" : "none")">
+                                        @DocText(r)
                                     </td>
                                 </tr>
                             }
@@ -291,8 +291,8 @@ else if (_stats is { } s)
                                     <td class="barcell"><div class="mini"><span style="width:@Css(r.Count * 100.0 / topMax)%"></span></div></td>
                                     <td class="n">@r.Count</td>
                                     <td class="trend">@DiffFor(r)</td>
-                                    <td class="doc @(r.SolutionCount > 0 ? "ok" : "none")">
-                                        @(r.SolutionCount > 0 ? Format.Count(r.SolutionCount, "åtgärd", "åtgärder") : "Saknar åtgärd")
+                                    <td class="doc @(r.SolutionCount > 0 || r.IsAcknowledgeOnly ? "ok" : "none")">
+                                        @DocText(r)
                                     </td>
                                 </tr>
                             }
@@ -757,6 +757,15 @@ else if (_stats is { } s)
         < 0 and var pct => @<span class="down">▼ @(-pct) %</span>,
         _ => @<span>±0 %</span>,
     };
+
+    /// <summary>
+    /// The Åtgärder cell, worded as "Gör så här" in Sök: "✓ Kvittera", "✓ Kvittera · 1 åtgärd", "2 åtgärder". A kvitteringslarm
+    /// needs no written åtgärd, so only an alarm with neither says "Saknar åtgärd".
+    /// </summary>
+    private static string DocText(StatisticsAlarm r)
+        => r.SolutionCount > 0 || r.IsAcknowledgeOnly
+            ? (r.IsAcknowledgeOnly ? "✓ " : "") + Format.Guidance(new AlarmGuidance(r.IsAcknowledgeOnly, r.SolutionCount))
+            : "Saknar åtgärd";
 
     /// <summary>The alarm code in the app-wide chip, in its own "Kod" column.</summary>
     private static RenderFragment CodeChip(StatisticsAlarm r) =>

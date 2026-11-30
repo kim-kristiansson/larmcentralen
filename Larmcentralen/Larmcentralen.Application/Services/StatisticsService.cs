@@ -208,7 +208,7 @@ public class StatisticsService(IStatisticsRepository repo, IEquipmentTypeReposit
     private static StatisticsAlarmDto ToRow(StatisticsAlarm a, List<StatisticsEvent> events, int? previousCount)
         => new(a.AlarmId, a.EquipmentTitle, a.AlarmCode, a.Title, a.Severity, a.EquipmentType, a.AreaTitle, events.Count,
             previousCount, a.SolutionCount, events.Min(e => e.ReceivedAt), events.Max(e => e.ReceivedAt),
-            previousCount is { } p ? TrendFor(events.Count, p) : null);
+            previousCount is { } p ? TrendFor(events.Count, p) : null, a.IsAcknowledgeOnly);
 
     /// <summary>Events whose alarm is gone (binned since) are not counted, as in the rows.</summary>
     private static StatisticsTotalsDto Totals(List<StatisticsEvent> events, Dictionary<int, StatisticsAlarm> alarms)

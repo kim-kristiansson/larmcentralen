@@ -277,7 +277,7 @@ public record StatisticsWeek(int Year, int Week, DateTime Start, int Count, bool
 /// <summary>One alarm and how often it came in. <see cref="Trend"/>: "new", "rising" or null.</summary>
 public record StatisticsAlarm(int AlarmId, string EquipmentTitle, string? AlarmCode, string Title, string Severity,
     string? EquipmentType, string AreaTitle, int Count, int? PreviousCount, int SolutionCount, DateTime FirstAt, DateTime LastAt,
-    string? Trend)
+    string? Trend, bool IsAcknowledgeOnly = false)
 {
     public const string TrendNew = "new";
     public const string TrendRising = "rising";

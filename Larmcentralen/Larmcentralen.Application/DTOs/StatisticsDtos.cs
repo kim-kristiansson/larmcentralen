@@ -42,6 +42,7 @@ public record StatisticsWeekDto(int Year, int Week, DateTime Start, int Count, b
 /// <summary>One alarm (unit + code) and how often it came in during the period.</summary>
 /// <param name="PreviousCount">In the previous period; null when there is no comparison.</param>
 /// <param name="Trend">"new" (none the previous period), "rising" (a clear rise) or null. See StatisticsService.</param>
+/// <param name="IsAcknowledgeOnly">A kvitteringslarm: pressing Kvittera is what to do, so it never counts as missing an åtgärd.</param>
 public record StatisticsAlarmDto(
     int AlarmId,
     string EquipmentTitle,
@@ -55,7 +56,8 @@ public record StatisticsAlarmDto(
     int SolutionCount,
     DateTime FirstAt,
     DateTime LastAt,
-    string? Trend);
+    string? Trend,
+    bool IsAcknowledgeOnly = false);
 
 /// <summary>The units of one type (Härdugn) with the most alarms, most first.</summary>
 /// <param name="Label">What the group is called: the type's plural ("Härdugnar") when it has one, else its name.</param>
