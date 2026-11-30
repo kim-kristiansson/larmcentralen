@@ -78,15 +78,16 @@
 /* While dragging (js/order-drag.js): the row stays faint in its place, a lifted copy follows the pointer, and a line
    shows where it will land. */
 .order-row.drag-source { opacity: 0.35; }
-.order-list.is-dragging, .order-list.is-dragging * { cursor: grabbing; user-select: none; }
+.order-list.is-dragging .handle { cursor: grabbing; }
+.order-ghost-host { list-style: none; }
 .order-ghost {
   border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-2);
-  transform: rotate(-1.2deg); opacity: 0.96; list-style: none;
+  transform: rotate(-1.2deg); opacity: 0.96; list-style: none; background: var(--surface);
 }
 .order-ghost .row-tools { display: none; }
 .order-drop-line {
-  position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--bar);
-  pointer-events: none; z-index: 2;
+  height: 3px; border-radius: 2px; background: var(--bar);
+  pointer-events: none; z-index: 1001;
 }
 .order-drop-line[hidden] { display: none; }
 
@@ -107,6 +108,8 @@
   .phone { color: var(--ink-soft); font-size: var(--text-sm); }
   .row-tools { position: static; padding: 0; background: none; justify-content: flex-end; }
   .order-hint { display: block; }
+  /* A long row tilts less: the same lift without swinging far at its ends. */
+  .order-ghost { transform: rotate(-0.25deg); }
 }
 
 .add-row {

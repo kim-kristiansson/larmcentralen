@@ -24,6 +24,7 @@ export function targetIndex(from: number, slot: number): number {
 
 const startDistance = 4;
 const edge = 40;
+const scrollStep = 10;
 
 function scrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -33,80 +34,126 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
   return document.scrollingElement as HTMLElement | null;
 }
 
+/** Blazor's scoped CSS matches on the component's b-… attribute: elements made here get the list's. */
+function scoped<T extends HTMLElement>(el: T, from: HTMLElement): T {
+  for (const attr of Array.from(from.attributes)) if (attr.name.startsWith("b-")) el.setAttribute(attr.name, "");
+  return el;
+}
+
+interface Drag {
+  pointerId: number;
+  handle: HTMLElement;
+  row: HTMLElement;
+  from: number;
+  startY: number;
+  lastY: number;
+  started: boolean;
+  slot: number;
+  scroller: HTMLElement | null;
+  host: HTMLElement | null;
+  line: HTMLElement | null;
+  /** Row middles and tops, and the last row's bottom, measured once, relative to the list's top. */
+  mids: number[];
+  tops: number[];
+  bottom: number;
+  /** Where the list's top was on screen when the drag started (the page may scroll during it). */
+  listTop: number;
+}
+
+/**
+ * Watches one list. Kept light for a slow PC: rows are measured once when a drag starts, each pointer move only
+ * sets where the copy and the line are drawn (transforms, at most once per frame), and nothing is put inside the
+ * list Blazor draws: the lifted copy and the line live in <body> while dragging. Blazor hears of it once, on drop.
+ */
 export function attach(list: HTMLElement, target: DropTarget): { dispose: () => void } {
-  let drag: {
-    pointerId: number; handle: HTMLElement; row: HTMLElement; from: number; startY: number; startTop: number;
-    started: boolean; ghost: HTMLElement | null; line: HTMLElement | null; slot: number; scroller: HTMLElement | null; lastY: number;
-  } | null = null;
-  let scrollTimer = 0;
+  let drag: Drag | null = null;
+  let frame = 0;
 
   const rows = (): HTMLElement[] => Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-order-row]"));
 
-  const begin = (): void => {
-    if (!drag) return;
-    const rect = drag.row.getBoundingClientRect();
-    const ghost = drag.row.cloneNode(true) as HTMLElement;
+  const begin = (d: Drag): void => {
+    // All measuring happens here, once.
+    const listBox = list.getBoundingClientRect();
+    const boxes = rows().map((r) => r.getBoundingClientRect());
+    d.listTop = listBox.top;
+    d.tops = boxes.map((b) => b.top - listBox.top);
+    d.mids = boxes.map((b) => b.top - listBox.top + b.height / 2);
+    d.bottom = (boxes[boxes.length - 1]?.bottom ?? listBox.bottom) - listBox.top;
+    const rowBox = boxes[d.from] ?? d.row.getBoundingClientRect();
+    const editor = list.closest<HTMLElement>(".order");
+    const editorBox = editor?.getBoundingClientRect() ?? rowBox;
+
+    // The copy sits in a host with the editor's class, so it is laid out (container query included) like the list.
+    const host = scoped(document.createElement("div"), list);
+    host.className = "order order-ghost-host";
+    host.setAttribute("aria-hidden", "true");
+    Object.assign(host.style, {
+      position: "fixed", left: `${editorBox.left}px`, top: `${rowBox.top}px`, width: `${editorBox.width}px`,
+      margin: "0", padding: "0", zIndex: "1000", pointerEvents: "none", willChange: "transform",
+    });
+    const ghost = d.row.cloneNode(true) as HTMLElement;
     ghost.classList.add("order-ghost");
     ghost.removeAttribute("data-order-row");
-    ghost.setAttribute("aria-hidden", "true");
-    Object.assign(ghost.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, margin: "0", zIndex: "1000", pointerEvents: "none" });
-    list.appendChild(ghost);
-    const line = document.createElement("div");
+    Object.assign(ghost.style, { marginLeft: `${rowBox.left - editorBox.left}px`, width: `${rowBox.width}px` });
+    host.appendChild(ghost);
+
+    const line = scoped(document.createElement("div"), list);
     line.className = "order-drop-line";
     line.setAttribute("aria-hidden", "true");
-    // Blazor's scoped CSS matches on the component's b-… attribute: give the new element the list's.
-    for (const attr of Array.from(list.attributes)) if (attr.name.startsWith("b-")) line.setAttribute(attr.name, "");
-    list.appendChild(line);
-    drag.row.classList.add("drag-source");
+    line.hidden = true;
+    Object.assign(line.style, {
+      position: "fixed", left: `${listBox.left}px`, top: `${listBox.top}px`, width: `${listBox.width}px`, willChange: "transform",
+    });
+    document.body.append(host, line);
+    d.row.classList.add("drag-source");
     list.classList.add("is-dragging");
-    drag.ghost = ghost;
-    drag.line = line;
-    drag.started = true;
+    d.host = host;
+    d.line = line;
+    d.started = true;
   };
 
-  const place = (y: number): void => {
-    if (!drag?.ghost || !drag.line) return;
-    drag.lastY = y;
-    drag.ghost.style.top = `${drag.startTop + (y - drag.startY)}px`;
-    const all = rows();
-    const mids = all.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
-    drag.slot = slotAt(mids, y);
+  /** One frame: one read (where the list is now, as the page may scroll), then writes only. */
+  const draw = (): void => {
+    frame = 0;
+    const d = drag;
+    if (!d?.started || !d.host || !d.line) return;
     const listTop = list.getBoundingClientRect().top;
-    const lineY = drag.slot < all.length
-      ? all[drag.slot]!.getBoundingClientRect().top
-      : all[all.length - 1]!.getBoundingClientRect().bottom;
-    drag.line.style.top = `${lineY - listTop - 1.5}px`;
-    // A drop that leaves the row where it is shows no line.
-    drag.line.hidden = targetIndex(drag.from, drag.slot) === drag.from;
+    d.slot = slotAt(d.mids, d.lastY - listTop);
+    const lineY = d.slot < d.tops.length ? d.tops[d.slot]! : d.bottom;
+    d.host.style.transform = `translate3d(0, ${d.lastY - d.startY}px, 0)`;
+    d.line.style.transform = `translate3d(0, ${listTop - d.listTop + lineY - 1.5}px, 0)`;
+    d.line.hidden = targetIndex(d.from, d.slot) === d.from;
+
+    // Near the scroll box's edge: scroll a little, and keep going while the pointer stays there.
+    if (d.scroller) {
+      const box = d.scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : d.scroller.getBoundingClientRect();
+      const step = d.lastY < box.top + edge ? -scrollStep : d.lastY > box.bottom - edge ? scrollStep : 0;
+      if (step !== 0) {
+        d.scroller.scrollBy(0, step);
+        frame = requestAnimationFrame(draw);
+      }
+    }
   };
 
-  const autoScroll = (): void => {
-    if (!drag?.started || !drag.scroller) return;
-    const box = drag.scroller === document.scrollingElement
-      ? { top: 0, bottom: window.innerHeight }
-      : drag.scroller.getBoundingClientRect();
-    const dy = drag.lastY < box.top + edge ? -8 : drag.lastY > box.bottom - edge ? 8 : 0;
-    if (dy !== 0) {
-      drag.scroller.scrollBy(0, dy);
-      place(drag.lastY);
-    }
-    scrollTimer = window.setTimeout(autoScroll, 16);
+  const schedule = (): void => {
+    if (frame === 0) frame = requestAnimationFrame(draw);
   };
 
   const end = (drop: boolean): void => {
-    if (!drag) return;
-    const { from, slot, started, handle, pointerId } = drag;
-    window.clearTimeout(scrollTimer);
-    drag.ghost?.remove();
-    drag.line?.remove();
-    drag.row.classList.remove("drag-source");
-    list.classList.remove("is-dragging");
-    if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+    const d = drag;
+    if (!d) return;
     drag = null;
+    if (frame !== 0) cancelAnimationFrame(frame);
+    frame = 0;
+    d.host?.remove();
+    d.line?.remove();
+    d.row.classList.remove("drag-source");
+    list.classList.remove("is-dragging");
+    if (d.handle.hasPointerCapture(d.pointerId)) d.handle.releasePointerCapture(d.pointerId);
     document.removeEventListener("keydown", onKey, true);
-    if (!drop || !started) return;
-    const to = targetIndex(from, slot);
-    if (to !== from) void target.invokeMethodAsync("DropFromScript", from, to);
+    if (!drop || !d.started) return;
+    const to = targetIndex(d.from, d.slot);
+    if (to !== d.from) void target.invokeMethodAsync("DropFromScript", d.from, to);
   };
 
   const onKey = (e: KeyboardEvent): void => {
@@ -128,35 +175,40 @@ export function attach(list: HTMLElement, target: DropTarget): { dispose: () => 
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     drag = {
-      pointerId: e.pointerId, handle, row, from, startY: e.clientY, startTop: row.getBoundingClientRect().top,
-      started: false, ghost: null, line: null, slot: from, scroller: scrollParent(list), lastY: e.clientY,
+      pointerId: e.pointerId, handle, row, from, startY: e.clientY, lastY: e.clientY, started: false, slot: from,
+      scroller: scrollParent(list), host: null, line: null, mids: [], tops: [], bottom: 0, listTop: 0,
     };
     document.addEventListener("keydown", onKey, true);
   };
 
   const onMove = (e: PointerEvent): void => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    if (!drag.started) {
-      if (Math.abs(e.clientY - drag.startY) < startDistance) return;
-      begin();
-      autoScroll();
+    const d = drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    d.lastY = e.clientY;
+    if (!d.started) {
+      if (Math.abs(e.clientY - d.startY) < startDistance) return;
+      begin(d);
     }
-    place(e.clientY);
+    schedule();
   };
 
   const onUp = (e: PointerEvent): void => {
-    if (drag && e.pointerId === drag.pointerId) end(true);
+    if (drag && e.pointerId === drag.pointerId) {
+      // A move still waiting for its frame decides the slot first.
+      if (frame !== 0) { cancelAnimationFrame(frame); draw(); }
+      end(true);
+    }
   };
   const onCancel = (e: PointerEvent): void => {
     if (drag && e.pointerId === drag.pointerId) end(false);
   };
 
   list.addEventListener("pointerdown", onDown);
-  // Says the list can be dragged (the app's own checks wait for it).
-  list.setAttribute("data-drag-ready", "");
   list.addEventListener("pointermove", onMove);
   list.addEventListener("pointerup", onUp);
   list.addEventListener("pointercancel", onCancel);
+  // Says the list can be dragged (the app's own checks wait for it).
+  list.setAttribute("data-drag-ready", "");
   return {
     dispose: () => {
       end(false);

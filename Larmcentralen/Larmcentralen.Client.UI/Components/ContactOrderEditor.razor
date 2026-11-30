@@ -354,11 +354,17 @@
         {
             _saveLock.Release();
             // This PC's Ring card and summaries read the local copy: sync once the changes settle (also after a failure).
-            _ = Kb.SyncSoon();
+            _ = Kb.SyncSoon(SyncAfterChanges);
         }
     }
 
     private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    /// <summary>
+    /// How long after the last change this PC syncs (so its own Ring card shows the new order). Long enough that a
+    /// sync, and the page redrawing after it, never lands in the middle of the next drag.
+    /// </summary>
+    private static readonly TimeSpan SyncAfterChanges = TimeSpan.FromSeconds(10);
 
 
     // Reordering: drag the ⠿ handle (js/order-drag.js), ▲ ▼, Alt+↑ / Alt+↓ on a row, or ↑ ↓ on the handle.
@@ -369,7 +375,11 @@
         => InvokeAsync(async () =>
         {
             if (!IsOnline || from < 0 || from >= _list.Count || to < 0 || to >= _list.Count || from == to) return;
-            await MoveToAsync(_list[from].ContactId, to, Part.Handle);
+            // The new order is on screen at once; saving goes on behind it. (A call from script, unlike a click, gets
+            // no automatic redraw while it waits: without this the list sat still until the server had answered.)
+            var saving = MoveToAsync(_list[from].ContactId, to, Part.Handle);
+            StateHasChanged();
+            await saving;
             StateHasChanged();
         });
 
