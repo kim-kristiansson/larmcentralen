@@ -1,6 +1,7 @@
 @inject KnowledgeBase Kb
 @inject DevicePreferences Prefs
 @inject AlarmFeed Feed
+@inject LiveUpdates Live
 @* Root component. Hosts (Blazor Hybrid today, a web app later) render this. *@
 
 @if (_ready)
@@ -53,6 +54,8 @@ else
             await Feed.InitializeAsync();
             _ready = true;
             Kb.StartBackgroundSync(SyncInterval);
+            // Hears at once when an alarm comes in or the data changes; the timed sync stays as a safety net.
+            Live.Start();
         }
         catch (Exception ex)
         {

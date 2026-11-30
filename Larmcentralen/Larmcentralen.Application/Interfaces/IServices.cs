@@ -162,8 +162,8 @@ public interface IEquipmentTypeService
 /// <summary>Alarms that came in by SMS, kept a year for Aviseringar and Statistik in the apps.</summary>
 public interface IAlarmEventService
 {
-    /// <summary>Keeps a new event and prunes those older than a year.</summary>
-    Task RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title, string? description,
+    /// <summary>Keeps a new event and prunes those older than a year. Returns the kept event.</summary>
+    Task<AlarmEventDto> RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title, string? description,
         DateTime? now = null);
 
     /// <summary>

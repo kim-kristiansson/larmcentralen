@@ -10,12 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Larmcentralen.Client.Core.Tests" />
+    <InternalsVisibleTo Include="Larmcentralen.Api.Tests" />
   </ItemGroup>
 
 </Project>

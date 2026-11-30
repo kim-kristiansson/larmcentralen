@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Larmcentralen.Api.Realtime;
 using Larmcentralen.Api.Security;
 using Larmcentralen.Api.Services;
 using Larmcentralen.Application.Interfaces;
@@ -12,11 +13,20 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 // Anything that isn't a read needs the Admin role, see RequireAdminForWritesConvention.
-builder.Services.AddControllers(o => o.Conventions.Add(new RequireAdminForWritesConvention()))
+// After a successful write the open apps are told to sync (DataChangedFilter, LarmHub).
+builder.Services.AddControllers(o =>
+    {
+        o.Conventions.Add(new RequireAdminForWritesConvention());
+        o.Filters.Add<DataChangedFilter>();
+    })
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
     });
+
+// Live taps to the open apps ("an alarm came in", "the data changed"). Built into ASP.NET Core: no Azure service.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<ILiveNotifier, SignalRLiveNotifier>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -186,6 +196,8 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseApiKeySecurity();
 app.MapControllers();
+// Same API keys as the controllers (fallback policy: read key or admin key).
+app.MapHub<LarmHub>(LarmHub.Path);
 
 app.Run();
 

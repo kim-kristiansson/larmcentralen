@@ -22,6 +22,7 @@ public partial class SmsAlarmService(
     IAlarmService alarmService,
     ISmsSettingsService settings,
     IAlarmEventService events,
+    ILiveNotifier live,
     HandledSmsIds handled,
     ILogger<SmsAlarmService> logger)
 {
@@ -97,6 +98,8 @@ public partial class SmsAlarmService(
 
         var code = alarm.AlarmCode!.Code;
         var unit = alarm.Equipment.Title;
+        // A unit or alarm added from the SMS isn't a write through a controller, so tell the apps here.
+        if (added is not null) live.DataChanged();
         await RecordEventAsync(alarm, code, unit, description);
         var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till åtgärder i larmcentralen.";
         logger.LogInformation("Alarm {Code} on {Equipment} ({Severity}) received", code, unit, alarm.Severity);
@@ -105,13 +108,14 @@ public partial class SmsAlarmService(
     }
 
     /// <summary>
-    /// Keeps that the alarm came in (Aviseringar, Statistik). A failure here is only logged.
+    /// Keeps that the alarm came in (Aviseringar, Statistik) and tells the open apps at once. A failure here is only logged.
     /// </summary>
     private async Task RecordEventAsync(Alarm alarm, string code, string unit, string description)
     {
         try
         {
-            await events.RecordAsync(alarm.Id, alarm.Severity, unit, code, alarm.Title, description);
+            var kept = await events.RecordAsync(alarm.Id, alarm.Severity, unit, code, alarm.Title, description);
+            await live.AlarmReceivedAsync(kept);
         }
         catch (Exception ex)
         {

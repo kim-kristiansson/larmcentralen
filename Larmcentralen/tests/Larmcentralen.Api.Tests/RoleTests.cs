@@ -125,6 +125,9 @@ public sealed class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var writes = endpoints
             .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Any(m => m is not ("GET" or "HEAD")) ?? true)
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            // The live hub (LarmHub) only sends taps and has no methods to call: the read key may listen.
+            // LiveUpdatesTests checks that it still needs a key.
+            .Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.SignalR.HubMetadata>() is null)
             .ToList();
 
         Assert.NotEmpty(writes);

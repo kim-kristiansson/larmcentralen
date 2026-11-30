@@ -22,6 +22,7 @@
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiPackageVersion)" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="$(DotNetPackageVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="$(DotNetPackageVersion)" />

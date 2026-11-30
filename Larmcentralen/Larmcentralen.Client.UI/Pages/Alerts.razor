@@ -2,6 +2,7 @@
 @inherits KnowledgeBaseComponent
 @inject AlarmFeed Feed
 @inject DevicePreferences Prefs
+@inject LiveUpdates Live
 
 <PageTitle>Aviseringar · Larmcentralen</PageTitle>
 
@@ -62,7 +63,10 @@ else
 </section>
 
 @code {
-    /// <summary>How often the list is refreshed while the page is open.</summary>
+    /// <summary>
+    /// How often the list is refreshed while the page is open and the live connection is down. While it is up, the
+    /// API says when an alarm comes in (LiveUpdates refreshes the feed), so there is nothing to poll.
+    /// </summary>
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
     private PeriodicTimer? _timer;
@@ -78,7 +82,7 @@ else
         _ = RefreshLoopAsync(_cts.Token);
     }
 
-    /// <summary>Now, then every 30 s while the page is shown.</summary>
+    /// <summary>Now, then every 30 s while the page is shown and the live connection is down.</summary>
     private async Task RefreshLoopAsync(CancellationToken ct)
     {
         try
@@ -86,7 +90,7 @@ else
             await Feed.RefreshAsync(ct);
             _timer = new PeriodicTimer(RefreshInterval);
             while (await _timer.WaitForNextTickAsync(ct))
-                await Feed.RefreshAsync(ct);
+                if (!Live.IsConnected) await Feed.RefreshAsync(ct);
         }
         catch (OperationCanceledException)
         {

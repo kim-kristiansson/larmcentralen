@@ -11,11 +11,11 @@ public class AlarmEventService(IAlarmEventRepository repo) : IAlarmEventService
     /// <summary>The most one call returns, both after an id and as the latest.</summary>
     public const int PageSize = 100;
 
-    public async Task RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title,
+    public async Task<AlarmEventDto> RecordAsync(int alarmId, string severity, string equipmentTitle, string alarmCode, string title,
         string? description, DateTime? now = null)
     {
         var at = now ?? DateTime.UtcNow;
-        await repo.AddAsync(new AlarmEvent
+        var added = new AlarmEvent
         {
             AlarmId = alarmId,
             ReceivedAt = at,
@@ -24,7 +24,9 @@ public class AlarmEventService(IAlarmEventRepository repo) : IAlarmEventService
             AlarmCode = Truncate(alarmCode, 50)!,
             Title = Truncate(title, 300)!,
             Description = Truncate(string.IsNullOrWhiteSpace(description) ? null : description.Trim(), 1000),
-        }, at - AlarmEvent.KeptFor);
+        };
+        await repo.AddAsync(added, at - AlarmEvent.KeptFor);
+        return ToDto(added);
     }
 
     public async Task<AlarmEventsDto> GetAsync(int? afterId)
