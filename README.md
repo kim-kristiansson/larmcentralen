@@ -25,6 +25,11 @@ Everything targets **.NET 11**. The target framework is set once in `Directory.B
   it into memory, so search and reading work at once, with or without a network.
 - It then pulls a full snapshot from `GET /api/sync` and repeats every five minutes and whenever
   the network comes back. The top bar shows online/offline and when it last synced.
+- It also keeps a live SignalR connection to the API (`/hubs/larm`, same `X-Api-Key`). The hub only taps the
+  app: "an alarm came in" refreshes Aviseringar at once, "the data changed" (after an admin write, or an SMS
+  that added something) runs the normal sync. Every (re)connect syncs too, so missed taps are caught up.
+  Built into ASP.NET Core (no Azure) and passes through Caddy's `reverse_proxy` with no extra config.
+  Phones in the background still need FCM/APNs push.
 - Search runs in memory against the local copy: every typed term must match the start of a word
   in the alarm code, title, equipment (technical or everyday name), area or description.
   Alarm codes also match without their letter prefix (`200.4` finds `M200.4`).
