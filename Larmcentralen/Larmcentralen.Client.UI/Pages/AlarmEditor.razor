@@ -79,16 +79,6 @@ else
             <InputTextArea @bind-Value="_form.Description" rows="4" placeholder="Vad larmet betyder, kort" />
         </label>
 
-        @* An on/off switch: a checkbox with role="switch", so screen readers say "på" or "av". *@
-        <div class="switch-field">
-            <label class="switch">
-                <InputCheckbox @bind-Value="_form.IsAcknowledgeOnly" role="switch" aria-describedby="ack-help" />
-                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-                <span class="switch-label">Kvitteringslarm</span>
-            </label>
-            <span id="ack-help" class="field-help">Operatören kvitterar först på panelen. Instruktioner visas ändå om de finns.</span>
-        </div>
-
         @if (ShowAlsoOn && _loaded is { } loaded)
         {
             var edit = Edit!;
@@ -114,7 +104,7 @@ else
 
                     @if (!edit.Any)
                     {
-                        <p class="muted hint">Ändra prioritet, kvitteringslarm eller beskrivning ovan, så visas här vad som ändras på de andra enheterna.</p>
+                        <p class="muted hint">Ändra prioritet eller beskrivning ovan, så visas här vad som ändras på de andra enheterna.</p>
                     }
                     else if (CopyTargets().Count > 0)
                     {

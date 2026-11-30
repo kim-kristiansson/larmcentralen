@@ -28,7 +28,7 @@ public sealed record AlarmFieldEdit(string? Severity, bool? IsAcknowledgeOnly, b
         => new(alarmIds, Severity, IsAcknowledgeOnly, DescriptionChanged, DescriptionChanged ? Description : null);
 
     /// <summary>
-    /// What saving would do to <paramref name="target"/>: "Prioritet Hög → Kritisk", "Kvitteringslarm av → på",
+    /// What saving would do to <paramref name="target"/>: "Prioritet Hög → Kritisk", "Kvittera först av → på",
     /// "Beskrivning ändras"; a field it already has is "Prioritet redan Kritisk" (<see cref="FieldChange.Changes"/> false).
     /// </summary>
     public IReadOnlyList<FieldChange> ChangesFor(Alarm target)
@@ -40,8 +40,8 @@ public sealed record AlarmFieldEdit(string? Severity, bool? IsAcknowledgeOnly, b
                 : new FieldChange($"Prioritet {target.Severity} → {severity}", true));
         if (IsAcknowledgeOnly is { } ack)
             list.Add(target.IsAcknowledgeOnly == ack
-                ? new FieldChange($"Kvitteringslarm redan {OnOff(ack)}", false)
-                : new FieldChange($"Kvitteringslarm {OnOff(target.IsAcknowledgeOnly)} → {OnOff(ack)}", true));
+                ? new FieldChange($"Kvittera först redan {OnOff(ack)}", false)
+                : new FieldChange($"Kvittera först {OnOff(target.IsAcknowledgeOnly)} → {OnOff(ack)}", true));
         if (DescriptionChanged)
         {
             var current = Clean(target.Description);

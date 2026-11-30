@@ -35,10 +35,10 @@ public class AlarmFieldEditTests
         var edit = AlarmFieldEdit.From(A(), "Kritisk", true, "Byt filter");
 
         Assert.Equal(
-            [new FieldChange("Prioritet Hög → Kritisk", true), new FieldChange("Kvitteringslarm av → på", true), new FieldChange("Beskrivning ändras", true)],
+            [new FieldChange("Prioritet Hög → Kritisk", true), new FieldChange("Kvittera först av → på", true), new FieldChange("Beskrivning ändras", true)],
             edit.ChangesFor(A()));
         Assert.Equal(
-            [new FieldChange("Prioritet redan Kritisk", false), new FieldChange("Kvitteringslarm redan på", false), new FieldChange("Beskrivning redan densamma", false)],
+            [new FieldChange("Prioritet redan Kritisk", false), new FieldChange("Kvittera först redan på", false), new FieldChange("Beskrivning redan densamma", false)],
             edit.ChangesFor(A("Kritisk", " Byt filter", true)));
 
         var cleared = AlarmFieldEdit.From(A(), "Hög", false, null);

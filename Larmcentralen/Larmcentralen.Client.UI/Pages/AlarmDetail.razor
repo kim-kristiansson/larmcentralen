@@ -60,42 +60,80 @@ else
             }
         </header>
 
-        @if (alarm.IsAcknowledgeOnly)
-        {
-            @* Kvitteringslarm: pressing Kvittera on the panel comes first; the åtgärder are for when that does not help. *@
-            <section class="ack-card" aria-labelledby="ack-title">
-                <span class="ack-mark" aria-hidden="true">✓</span>
-                <div>
-                    <h2 id="ack-title">Kvitteringslarm: kvittera först</h2>
-                    <p>@(_details.Solutions.Count == 0
-                        ? "Tryck på Kvittera-knappen på panelen. Du behöver inte göra något mer."
-                        : "Tryck på Kvittera-knappen på panelen.")</p>
-                </div>
-            </section>
-            @if (_details.Solutions.Count > 0)
-            {
-                <div class="ack-then">
-                    <h2 class="ack-then-title">Kommer larmet tillbaka?</h2>
-                    <p>Går det inte att kvittera, eller kommer larmet direkt igen: följ instruktionerna.</p>
-                </div>
-            }
-        }
-
-        @if (!alarm.IsAcknowledgeOnly || _details.Solutions.Count > 0 || CanEdit)
-        {
-        <section class="solutions">
+        @* Åtgärder: Kvittera (when it is a kvitteringslarm) is the first step, the instruktioner follow for when that
+           does not help. Admins switch "Kvittera först" on and off right here, next to the instruktioner it goes with. *@
+        <section class="solutions" aria-labelledby="atgarder-title">
             <div class="section-head">
-                <h2 class="section-title">Instruktioner</h2>
+                <h2 id="atgarder-title" class="section-title">Åtgärder</h2>
                 @if (CanEdit)
                 {
                     <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{Id}/losning/ny"))">Ny instruktion</OnlineButton>
                 }
             </div>
 
+            @if (CanEdit)
+            {
+                <div class="ack-row @(alarm.IsAcknowledgeOnly ? "on" : "off")">
+                    <div class="ack-row-text">
+                        <span class="ack-row-title">@(alarm.IsAcknowledgeOnly ? "✓ Kvittera först" : "Kvittera först")</span>
+                        <span id="ack-help" class="ack-row-help">@(alarm.IsAcknowledgeOnly
+                            ? "Operatören trycker Kvittera på panelen innan instruktionerna."
+                            : "Av. Slå på om operatören ska kvittera på panelen innan något annat.")</span>
+                        @if (ShowAlsoOn)
+                        {
+                            <button type="button" class="btn-link ack-also" aria-expanded="@(_ackAlsoOpen ? "true" : "false")"
+                                    @onclick="() => { _ackAlsoOpen = !_ackAlsoOpen; _ackCopyTo.Clear(); }">Ändra även på…</button>
+                        }
+                    </div>
+                    @* An on/off switch: a checkbox with role="switch", so screen readers say "på" or "av". Saves at once. *@
+                    <label class="switch" title="@(IsOnline ? null : "Kräver anslutning till servern")">
+                        <input type="checkbox" role="switch" checked="@alarm.IsAcknowledgeOnly" disabled="@(!IsOnline || _busy)"
+                               aria-label="Kvittera först" aria-describedby="ack-help" @onchange="e => SetAcknowledgeAsync(e.Value is true)" />
+                        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </label>
+                </div>
+                @if (_ackAlsoOpen && ShowAlsoOn)
+                {
+                    var edit = new AlarmFieldEdit(null, alarm.IsAcknowledgeOnly, false, null);
+                    <div class="ack-also-panel">
+                        <p class="muted hint">Samma larmkod på andra @Kb.Index.PluralOf(_details.Equipment). Ger dem samma Kvittera först (@(alarm.IsAcknowledgeOnly ? "på" : "av")) som här.</p>
+                        <SameCodePicker AlarmId="Id" Selected="_ackCopyTo" SelectedChanged="StateHasChanged" Disabled="_busy">
+                            <RowContent Context="row">
+                                @foreach (var change in edit.ChangesFor(row.Alarm))
+                                {
+                                    <span class="chip @(change.Changes ? "" : "chip-muted")">@change.Text</span>
+                                }
+                            </RowContent>
+                        </SameCodePicker>
+                        <div class="actions">
+                            <OnlineButton Class="btn btn-primary" Disabled="@(_busy || _ackCopyTo.Count == 0)" OnClick="CopyAcknowledgeAsync">Spara på valda</OnlineButton>
+                            <button type="button" class="btn" @onclick="() => _ackAlsoOpen = false">Avbryt</button>
+                        </div>
+                    </div>
+                }
+            }
+            else if (alarm.IsAcknowledgeOnly)
+            {
+                <div class="step step-ack">
+                    <span class="step-mark" aria-hidden="true">✓</span>
+                    <div>
+                        <h3>Kvittera</h3>
+                        <p>@(_details.Solutions.Count == 0
+                            ? "Tryck på Kvittera-knappen på panelen. Du behöver inte göra något mer."
+                            : "Tryck på Kvittera-knappen på panelen.")</p>
+                    </div>
+                </div>
+            }
+
+            @if (alarm.IsAcknowledgeOnly && _details.Solutions.Count > 0)
+            {
+                <p class="ack-then">Hjälper det inte, eller kommer larmet tillbaka?</p>
+            }
+
             @if (_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly)
             {
                 <div class="empty-state">
-                    <p>Ingen instruktion är skriven för det här larmet ännu.</p>
+                    <p>Det finns ingen åtgärd för det här larmet ännu.</p>
                 </div>
             }
             @foreach (var (solution, index) in _details.Solutions.Select((s, i) => (s, i)))
@@ -104,7 +142,7 @@ else
                 <section class="solution-card" @key="solution.Id">
                     <header>
                         <h3>
-                            @if (_details.Solutions.Count > 1)
+                            @if (_details.Solutions.Count > 1 || alarm.IsAcknowledgeOnly)
                             {
                                 <span class="solution-number">@(index + 1).</span>
                             }
@@ -132,7 +170,6 @@ else
                 </section>
             }
         </section>
-        }
 
         @if (Kb.Index.SameCode(Id) is { Count: > 0 } related)
         {
@@ -307,6 +344,60 @@ else
         catch (Exception ex)
         {
             Show($"Instruktionen kunde inte läggas till. {ex.Message}", error: true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private bool _ackAlsoOpen;
+    private readonly HashSet<int> _ackCopyTo = [];
+
+    /// <summary>"Ändra även på…" on the Kvittera row: only when other units of the same type have the same code.</summary>
+    private bool ShowAlsoOn => Kb.Index.SupportsAlarmCodes && Kb.Index.SameCode(Id).Count > 0;
+
+    /// <summary>"Kvittera först" on or off: saves the alarm with everything else as it is.</summary>
+    private async Task SetAcknowledgeAsync(bool on)
+    {
+        if (_details is null) return;
+        var a = _details.Alarm;
+        _busy = true;
+        try
+        {
+            var request = new SaveAlarmRequest(a.Title, a.AlarmCode, a.Severity, a.Description, a.EquipmentId,
+                Kb.Index.SupportsAlarmCodes ? a.AlarmCodeId : null, on);
+            await Kb.WriteAsync((api, ct) => api.UpdateAlarmAsync(Id, request, ct));
+            Show(on ? "Kvittera först är på." : "Kvittera först är av.", error: false);
+        }
+        catch (Exception ex)
+        {
+            Show($"Kvittera först kunde inte sparas. {ex.Message}", error: true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>"Ändra även på…": gives the ticked alarms the same "Kvittera först" as this one.</summary>
+    private async Task CopyAcknowledgeAsync()
+    {
+        if (_details is null || _ackCopyTo.Count == 0) return;
+        var on = _details.Alarm.IsAcknowledgeOnly;
+        var ids = _ackCopyTo.Order().ToList();
+        _busy = true;
+        try
+        {
+            await Kb.WriteAsync((api, ct) => api.CopyAlarmFieldsAsync(Id, new CopyAlarmFieldsRequest(ids, IsAcknowledgeOnly: on), ct));
+            Show($"Kvittera först ({(on ? "på" : "av")}) sparades även på {Format.Count(ids.Count, "larm", "larm")} till.", error: false);
+            _ackAlsoOpen = false;
+            _ackCopyTo.Clear();
+        }
+        catch (Exception ex)
+        {
+            var reason = ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } detail } ? detail : ex.Message;
+            Show($"De andra enheterna ändrades inte. {reason}", error: true);
         }
         finally
         {
