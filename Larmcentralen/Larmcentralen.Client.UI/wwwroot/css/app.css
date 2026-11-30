@@ -329,6 +329,24 @@ main:has(> .content-container > .admin-shell) { padding: 0; }
   .side-panel { position: static; max-height: none; order: -1; }
   .side-panel:has(> .panel-hint) { display: none; }
 }
+/* Wide windows: an admin page with a list and a panel fits the window, so the page itself never scrolls. The list
+   scrolls in its column and the panel in its body, with the panel's buttons always visible at its bottom. */
+@media (min-width: 1281px) {
+  .app:has(.admin-shell .admin-split) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .app:has(.admin-shell .admin-split) > * { flex: none; }
+  .app:has(.admin-shell .admin-split) > main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  main > .content-container:has(> .admin-shell .admin-split) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .app .admin-shell:has(.admin-split) { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .app .admin-shell:has(.admin-split) > .admin-nav { overflow-y: auto; }
+  .app .admin-main:has(> .admin-split) { display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--space-4); }
+  .admin-main:has(> .admin-split) > * { flex: none; }
+  .admin-main > .admin-split { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .admin-split > * { max-height: 100%; }
+  .admin-split > :not(.side-panel) { overflow-y: auto; }
+  .side-panel { position: static; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+  .side-panel > .panel-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  .side-panel > .panel-footer { flex: none; position: static; }
+}
 
 /* Tables: small uppercase headers, thin row lines, hover and selected rows. */
 .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); overflow-x: auto; }
