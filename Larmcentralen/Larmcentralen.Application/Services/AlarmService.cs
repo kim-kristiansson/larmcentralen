@@ -30,7 +30,7 @@ public class AlarmService(
     public async Task<AlarmWriteResult> CreateAsync(CreateAlarmDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Title)) return AlarmWriteResult.Invalid("Ange larmtexten.");
-        if (await equipment.GetByIdAsync(dto.EquipmentId) is null) return AlarmWriteResult.Invalid("Utrustningen finns inte.");
+        if (await equipment.GetByIdAsync(dto.EquipmentId) is null) return AlarmWriteResult.Invalid("Enheten finns inte.");
 
         var (code, error) = await ResolveCodeAsync(dto.AlarmCodeId, dto.AlarmCode, dto.EquipmentId, exceptAlarmId: null);
         if (error is not null) return error;
@@ -56,7 +56,7 @@ public class AlarmService(
         if (alarm is null) return AlarmWriteResult.NotFound();
         if (string.IsNullOrWhiteSpace(dto.Title)) return AlarmWriteResult.Invalid("Ange larmtexten.");
         if (dto.EquipmentId != alarm.EquipmentId && await equipment.GetByIdAsync(dto.EquipmentId) is null)
-            return AlarmWriteResult.Invalid("Utrustningen finns inte.");
+            return AlarmWriteResult.Invalid("Enheten finns inte.");
 
         var (code, error) = await ResolveCodeAsync(dto.AlarmCodeId, dto.AlarmCode, dto.EquipmentId, exceptAlarmId: id);
         if (error is not null) return error;

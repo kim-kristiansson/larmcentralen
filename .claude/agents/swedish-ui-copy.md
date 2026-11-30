@@ -12,7 +12,7 @@ shop floor of a heat treatment plant: they read quickly, often while an alarm is
 Rules:
 
 - Plain, short, everyday Swedish. Imperative for actions ("Sök larm", "Spara lösning").
-- Use the same word for the same thing everywhere (larm, lösning, utrustning, område, steg).
+- Use the same word for the same thing everywhere (larm, lösning, enhet, område, steg; the page is "Enheter", never "Utrustning").
   Grep existing `.razor` files for a term before introducing a new one.
 - Sentence case, no exclamation marks, no English left in the UI.
 - Error messages say what happened and what to do next ("Ingen anslutning. Du kan fortfarande

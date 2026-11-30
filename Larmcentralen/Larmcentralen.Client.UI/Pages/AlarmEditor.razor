@@ -28,9 +28,9 @@ else
         <DataAnnotationsValidator />
 
         <label>
-            <span>Utrustning</span>
+            <span>Enhet</span>
             <InputSelect @bind-Value="_form.EquipmentId">
-                <option value="0">Välj utrustning…</option>
+                <option value="0">Välj enhet…</option>
                 @foreach (var area in Kb.Index.Areas)
                 {
                     <optgroup label="@area.Name">
@@ -98,7 +98,7 @@ else
 
                 @if (CodeOrUnitChanged)
                 {
-                    <p class="muted hint">Du har ändrat larmkod eller utrustning. Spara först och öppna larmet igen för att ändra på andra @plural.</p>
+                    <p class="muted hint">Du har ändrat larmkod eller enhet. Spara först och öppna larmet igen för att ändra på andra @plural.</p>
                 }
                 else
                 {
@@ -310,7 +310,7 @@ else
         /// <summary>Kvitteringslarm: acknowledged on the panel first.</summary>
         public bool IsAcknowledgeOnly { get; set; }
 
-        [Range(1, int.MaxValue, ErrorMessage = "Välj utrustning.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Välj enhet.")]
         public int EquipmentId { get; set; }
     }
 }

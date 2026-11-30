@@ -13,7 +13,7 @@
         <input id="code-picker-input" @ref="_input" type="text" autocomplete="off" spellcheck="false"
                role="combobox" aria-autocomplete="list" aria-expanded="@(_open ? "true" : "false")"
                aria-controls="code-picker-list" aria-activedescendant="@(_open ? OptionId(_active) : null)"
-               placeholder="@(EquipmentId == 0 ? "Välj utrustning först" : "Sök larmkod, t.ex. M200.1")"
+               placeholder="@(EquipmentId == 0 ? "Välj enhet först" : "Sök larmkod, t.ex. M200.1")"
                disabled="@(EquipmentId == 0 || Disabled)"
                value="@_query" @oninput="OnInput" @onkeydown="OnKeyDown" @onfocus="Open" @onblur="OnBlur" />
     </div>
