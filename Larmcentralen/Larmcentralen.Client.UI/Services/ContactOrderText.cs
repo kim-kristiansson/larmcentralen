@@ -31,6 +31,9 @@ public static class ContactOrderText
     /// <summary>"rings först", "rings som 2:a".</summary>
     public static string Calls(int position) => position == 1 ? "rings först" : $"rings som {Ordinal(position)}";
 
+    /// <summary>"Mario Luigi flyttad till plats 3." (read out after a move).</summary>
+    public static string MovedTo(string name, int position) => $"{name} flyttad till plats {position}.";
+
     /// <summary>
     /// Where the contact is called from, short: "1:a i SQ-linjen (OCSS), 2:a på T101, 1:a på 3 larm". Alarms are counted
     /// per position; a single alarm is named with its unit. Null when the contact is in no order.

@@ -1,7 +1,11 @@
 @* "Vem ringer man?" for one avdelning, unit or alarm. An avdelning's order is the default; a unit or alarm either
-   inherits ("Ärv") or has its own ("Egen ordning"). One way to reorder: the drag handle, which also takes the arrow keys.
-   Every change is saved at once. Admin only; needs a connection. *@
+   inherits ("Ärv") or has its own ("Egen ordning"). Reordering: drag the ⠿ handle (pointer events, js/order-drag.js),
+   the ▲ ▼ buttons, or Alt+↑ / Alt+↓ on a row (plain ↑ ↓ on the handle). Every change is saved at once.
+   Narrow places (the edit panels) get compact rows, wide ones (Kontakter → Kontaktordning) a table; a container
+   query picks. Admin only; needs a connection. *@
 @inherits KnowledgeBaseComponent
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @using Larmcentralen.Client.Core.Api
 
 <section class="order" aria-labelledby="@(ShowHeading ? HeadingId : null)" aria-label="@(ShowHeading ? null : IsArea ? "Kontaktordning" : "Vem ringer man?")">
@@ -22,11 +26,16 @@
     {
         @if (!IsArea)
         {
-            <div class="segmented" role="group" aria-label="Ärv eller egen ordning">
-                <button type="button" aria-pressed="@(Own ? "false" : "true")" class="segment @(Own ? "" : "on")"
-                        disabled="@_busy" @onclick="AskInherit">Ärv från @InheritedTitle</button>
-                <button type="button" aria-pressed="@(Own ? "true" : "false")" class="segment @(Own ? "on" : "")"
-                        disabled="@_busy" @onclick="StartOwnAsync">Egen ordning för @OwnTitle</button>
+            <div class="choice">
+                <div class="toggle" role="group" aria-label="Ärv eller egen ordning">
+                    <button type="button" aria-pressed="@(Own ? "false" : "true")" class="toggle-option @(Own ? "" : "on")"
+                            disabled="@_busy" @onclick="AskInherit">Ärv</button>
+                    <button type="button" aria-pressed="@(Own ? "true" : "false")" class="toggle-option @(Own ? "on" : "")"
+                            disabled="@_busy" @onclick="StartOwnAsync">Egen ordning</button>
+                </div>
+                <p class="muted order-note">
+                    @(Own ? $"{OwnTitle} har en egen ordning. Välj Ärv för att använda ordningen för {InheritedTitle} igen." : $"Ärver från {InheritedTitle}.")
+                </p>
             </div>
         }
 
@@ -39,13 +48,16 @@
             }
             else
             {
+                <div class="order-head inherited" aria-hidden="true"><span>#</span><span>Namn</span><span>Roll</span><span>Telefon</span></div>
                 <ol class="order-list inherited" aria-label="Ärvd ordning från @source.Title">
                     @foreach (var (person, i) in source.Contacts.Select((p, i) => (p, i)))
                     {
                         <li class="order-row" @key="person.ContactId">
-                            <span class="pos">@(i + 1)</span>
-                            <span class="who"><span class="name" title="@person.Name">@person.Name</span><span class="role">@person.RoleName</span></span>
-                            <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
+                            <span class="badge">@(i + 1)</span>
+                            <span class="text">
+                                <span class="name" title="@person.Name">@person.Name</span>
+                                <span class="meta"><span class="role">@person.RoleName</span><span class="sep" aria-hidden="true"> · </span><span class="phone">@ContactDisplay.Phone(person.Phone)</span></span>
+                            </span>
                         </li>
                     }
                 </ol>
@@ -65,35 +77,42 @@
             {
                 @if (_list.Count > 0)
                 {
-                <ol class="order-list" aria-label="Ordning för @OwnTitle">
+                <div class="order-head" aria-hidden="true"><span></span><span>#</span><span>Namn</span><span>Roll</span><span>Telefon</span><span></span></div>
+                <ol class="order-list own" aria-label="Ordning för @OwnTitle" @ref="_listElement">
                     @foreach (var (person, i) in _list.Select((p, i) => (p, i)))
                     {
                         var index = i;
-                        <li class="order-row @(_dragIndex == index ? "dragging" : "") @(_overIndex == index && _dragIndex != index ? "drop-target" : "")"
-                            @key="person.ContactId"
-                            @ondragover="() => _overIndex = index" @ondragover:preventDefault="true"
-                            @ondrop="() => DropAsync(index)" @ondrop:preventDefault="true">
-                            <button type="button" class="handle" draggable="true" @ref="_handles[person.ContactId]"
-                                    aria-label="@($"Flytta {person.Name}, {ContactOrderText.Calls(index + 1)}. Pil upp eller ner flyttar.")"
+                        var last = index == _list.Count - 1;
+                        <li class="order-row" data-order-row @key="person.ContactId" @onkeydown="e => RowKeyAsync(e, person.ContactId)">
+                            <button type="button" class="handle" data-drag-handle @ref="_refs[(person.ContactId, Part.Handle)]"
+                                    aria-label="@($"Flytta {person.Name}, {ContactOrderText.Calls(index + 1)}. Dra, eller tryck pil upp eller ner.")"
                                     title="Dra för att flytta, eller använd pil upp och ner"
-                                    disabled="@(!IsOnline)"
-                                    @ondragstart="() => _dragIndex = index" @ondragend="EndDrag"
-                                    @onkeydown="e => KeyAsync(e, person.ContactId)">
-                                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                                    disabled="@(!IsOnline)" @onkeydown="e => HandleKeyAsync(e, person.ContactId)">
+                                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor">
                                     <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" />
                                     <circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
                                 </svg>
                             </button>
-                            <span class="pos">@(index + 1)</span>
-                            <span class="who"><span class="name" title="@person.Name">@person.Name</span><span class="role">@person.RoleName</span></span>
-                            <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
-                            <button type="button" class="remove" disabled="@(!IsOnline || _busy)"
-                                    aria-label="@($"Ta bort {person.Name} ur ordningen")" title="Ta bort ur ordningen"
-                                    @onclick="() => RemoveAsync(person)">✕</button>
+                            <span class="badge">@(index + 1)</span>
+                            <span class="text">
+                                <span class="name" title="@person.Name">@person.Name</span>
+                                <span class="meta"><span class="role">@person.RoleName</span><span class="sep" aria-hidden="true"> · </span><span class="phone">@ContactDisplay.Phone(person.Phone)</span></span>
+                            </span>
+                            <span class="row-tools">
+                                <button type="button" class="tool" disabled="@(!IsOnline || index == 0)" @ref="_refs[(person.ContactId, Part.Up)]"
+                                        aria-label="@($"Flytta upp {person.Name}")" title="Flytta upp" @onclick="() => MoveAsync(person.ContactId, -1, Part.Up)">▲</button>
+                                <button type="button" class="tool" disabled="@(!IsOnline || last)" @ref="_refs[(person.ContactId, Part.Down)]"
+                                        aria-label="@($"Flytta ner {person.Name}")" title="Flytta ner" @onclick="() => MoveAsync(person.ContactId, 1, Part.Down)">▼</button>
+                                <button type="button" class="tool remove" disabled="@(!IsOnline || _busy)"
+                                        aria-label="@($"Ta bort {person.Name} ur ordningen")" title="Ta bort ur ordningen"
+                                        @onclick="() => RemoveAsync(person)">✕</button>
+                            </span>
                         </li>
                     }
                 </ol>
+                <p class="muted order-hint">Dra i ⠿ för att flytta, eller använd ▲ ▼. Med tangentbordet: markera en rad och tryck Alt+↑ / Alt+↓.</p>
                 }
+
 
                 @if (_picking)
                 {
@@ -200,15 +219,23 @@
     private string? _search;
     private string? _error;
     private string? _announce;
-    private int? _dragIndex;
-    private int? _overIndex;
-    private int? _focusContactId;
+    private (int ContactId, Part Part)? _focus;
     private bool _focusSearch;
     private bool _loadedOnline;
     private int _version;
     private (string Scope, int Id)? _loadedFor;
-    private readonly Dictionary<int, ElementReference> _handles = [];
     private ElementReference _searchInput;
+
+    /// <summary>The parts of a row that get focus back after a move: the handle, ▲ or ▼.</summary>
+    private enum Part { Handle, Up, Down }
+    private readonly Dictionary<(int ContactId, Part Part), ElementReference> _refs = [];
+
+    // Dragging: js/order-drag.js watches the list and tells DropFromScript where a row was dropped.
+    private ElementReference _listElement;
+    private string? _attachedTo;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _drag;
+    private DotNetObjectReference<ContactOrderEditor>? _self;
 
     private bool IsArea => Scope == ContactScopes.Areas;
     private bool Own => IsArea || _list.Count > 0 || _ownChosen;
@@ -263,16 +290,40 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusContactId is { } id && _handles.TryGetValue(id, out var handle))
+        if (_focus is { } focus && _refs.TryGetValue(focus, out var element))
         {
-            _focusContactId = null;
-            try { await handle.FocusAsync(); } catch (InvalidOperationException) { }
+            _focus = null;
+            try { await element.FocusAsync(); } catch (Exception ex) when (ex is InvalidOperationException or JSException) { }
         }
         if (_focusSearch)
         {
             _focusSearch = false;
             try { await _searchInput.FocusAsync(); } catch (InvalidOperationException) { }
         }
+        await AttachDragAsync();
+    }
+
+    /// <summary>Lets js/order-drag.js watch the own list, once per list element (it is new after Ärv and back).</summary>
+    private async Task AttachDragAsync()
+    {
+        var id = Own && _list.Count > 0 ? _listElement.Id : null;
+        if (id == _attachedTo) return;
+        try
+        {
+            if (_drag is not null)
+            {
+                await _drag.InvokeVoidAsync("dispose");
+                await _drag.DisposeAsync();
+                _drag = null;
+            }
+            _attachedTo = id;
+            if (id is null) return;
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Larmcentralen.Client.UI/js/order-drag.js");
+            _self ??= DotNetObjectReference.Create(this);
+            _drag = await _module.InvokeAsync<IJSObjectReference>("attach", _listElement, _self);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { _attachedTo = null; }
     }
 
     /// <summary>Saves the new list. The screen shows it at once; an older answer never overwrites a newer change.</summary>
@@ -310,41 +361,52 @@
     private readonly SemaphoreSlim _saveLock = new(1, 1);
 
 
-    // Reordering: drag the handle onto another row, or arrow up and down on it.
+    // Reordering: drag the ⠿ handle (js/order-drag.js), ▲ ▼, Alt+↑ / Alt+↓ on a row, or ↑ ↓ on the handle.
 
-    private async Task DropAsync(int to)
-    {
-        var from = _dragIndex;
-        EndDrag();
-        if (from is not { } f || f == to) return;
-        var person = _list[f];
-        await SaveAsync(ContactOrderText.Moved(_list, f, to), $"{person.Name} {ContactOrderText.Calls(to + 1)}.");
-    }
+    /// <summary>A row dragged from <paramref name="from"/> and dropped so that it lands at <paramref name="to"/>.</summary>
+    [JSInvokable]
+    public Task DropFromScript(int from, int to)
+        => InvokeAsync(async () =>
+        {
+            if (!IsOnline || from < 0 || from >= _list.Count || to < 0 || to >= _list.Count || from == to) return;
+            await MoveToAsync(_list[from].ContactId, to, Part.Handle);
+            StateHasChanged();
+        });
 
-    private void EndDrag()
-    {
-        _dragIndex = null;
-        _overIndex = null;
-    }
-
-    /// <summary>By contact, not by row: quick presses can come before the list is redrawn.</summary>
-    private async Task KeyAsync(KeyboardEventArgs e, int contactId)
+    /// <summary>One step up (-1) or down (+1), by contact, not by row: quick presses can come before the list is redrawn.</summary>
+    private Task MoveAsync(int contactId, int step, Part focus)
     {
         var index = _list.FindIndex(p => p.ContactId == contactId);
-        if (index < 0) return;
-        var to = e.Key switch
-        {
-            "ArrowUp" => index - 1,
-            "ArrowDown" => index + 1,
-            "Home" => 0,
-            "End" => _list.Count - 1,
-            _ => index
-        };
-        if (to == index || to < 0 || to >= _list.Count) return;
-        var person = _list[index];
-        _focusContactId = person.ContactId;
-        await SaveAsync(ContactOrderText.Moved(_list, index, to), $"{person.Name} {ContactOrderText.Calls(to + 1)}.");
+        return index < 0 ? Task.CompletedTask : MoveToAsync(contactId, index + step, focus);
     }
+
+    private async Task MoveToAsync(int contactId, int to, Part focus)
+    {
+        var index = _list.FindIndex(p => p.ContactId == contactId);
+        if (index < 0 || to == index || to < 0 || to >= _list.Count) return;
+        var person = _list[index];
+        // ▲ on the new first row is disabled: focus goes to the handle then.
+        _focus = (person.ContactId, (focus == Part.Up && to == 0) || (focus == Part.Down && to == _list.Count - 1) ? Part.Handle : focus);
+        await SaveAsync(ContactOrderText.Moved(_list, index, to), ContactOrderText.MovedTo(person.Name, to + 1));
+    }
+
+    /// <summary>On the handle: ↑ ↓ one step, Home and End to the top and bottom (Alt is left to the row).</summary>
+    private Task HandleKeyAsync(KeyboardEventArgs e, int contactId) => e.AltKey ? Task.CompletedTask : e.Key switch
+    {
+        "ArrowUp" => MoveAsync(contactId, -1, Part.Handle),
+        "ArrowDown" => MoveAsync(contactId, 1, Part.Handle),
+        "Home" => MoveToAsync(contactId, 0, Part.Handle),
+        "End" => MoveToAsync(contactId, _list.Count - 1, Part.Handle),
+        _ => Task.CompletedTask
+    };
+
+    /// <summary>Anywhere in a row: Alt+↑ and Alt+↓ move it.</summary>
+    private Task RowKeyAsync(KeyboardEventArgs e, int contactId) => !e.AltKey ? Task.CompletedTask : e.Key switch
+    {
+        "ArrowUp" => MoveAsync(contactId, -1, Part.Handle),
+        "ArrowDown" => MoveAsync(contactId, 1, Part.Handle),
+        _ => Task.CompletedTask
+    };
 
     private async Task RemoveAsync(ContactInOrder person)
     {
@@ -491,4 +553,16 @@
         => source is { Scope: "Equipment" } ? $"ordningen för {source.Title}" : $"kontaktordningen för {source?.Title}";
 
     private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        try
+        {
+            if (_drag is not null) { await _drag.InvokeVoidAsync("dispose"); await _drag.DisposeAsync(); }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
 }

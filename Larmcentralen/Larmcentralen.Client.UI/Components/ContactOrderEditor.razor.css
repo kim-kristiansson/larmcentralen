@@ -1,47 +1,117 @@
-/* "Vem ringer man?": a quiet numbered list with thin dividers. */
-.order { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); container-type: inline-size; }
+/* "Vem ringer man?". One markup, two layouts picked by the room the editor has (a container query): compact rows in
+   the narrow edit panels (Avdelningar, Enheter), a table on Kontakter → Kontaktordning. */
+.order { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); container-type: inline-size; }
 .order-title { font-size: var(--text-md); font-weight: 700; margin: 0; }
 .order-note { margin: 0; font-size: var(--text-sm); }
+.order-hint { display: none; margin: 0; font-size: var(--text-sm); }
 
-.segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; justify-self: start; max-width: 100%; }
-.segment {
-  min-height: var(--control-h); padding: 0 var(--space-4); font: inherit; font-weight: 600; color: var(--ink-soft);
-  background: var(--surface); border: none; cursor: pointer;
+/* Ärv | Egen ordning: two equal halves, the chosen one filled. */
+.choice { display: grid; gap: var(--space-1); }
+.toggle {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; max-width: 22rem;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
 }
-.segment + .segment { border-left: 1px solid var(--border-strong); }
-.segment.on { background: var(--action); color: var(--on-action); }
-.segment:not(.on):hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); }
-.segment:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-.segment:disabled { cursor: not-allowed; }
+.toggle-option {
+  min-height: calc(var(--control-h) - 6px); padding: 0 var(--space-3); border: none; border-radius: calc(var(--radius) - 2px);
+  font: inherit; font-weight: 600; color: var(--ink-soft); background: none; cursor: pointer; white-space: nowrap;
+}
+.toggle-option.on { background: var(--action); color: var(--on-action); }
+.toggle-option:not(.on):hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); }
+.toggle-option:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.toggle-option:disabled { cursor: not-allowed; }
 
-.order-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+/* The list. Narrow (the default): [handle][number][name, with "roll · telefon" under it]; ▲ ▼ ✕ lie over the
+   right end of the row on hover or focus, so they take no width of their own. */
+.order-head { display: none; }
+.order-list {
+  position: relative; list-style: none; margin: 0; padding: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
 .order-list > li + li { border-top: 1px solid var(--border); }
-.order-row { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1); }
-.order-list.inherited { background: var(--surface-2); }
-.order-list.inherited .order-row { padding-left: var(--space-4); color: var(--muted); }
-.order-list.inherited .name { color: var(--ink-soft); }
-.order-row.dragging { opacity: 0.5; }
-.order-row.drop-target { box-shadow: inset 0 3px 0 var(--ink); }
-
-.handle, .remove {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px;
-  background: none; border: none; border-radius: var(--radius-sm); color: var(--muted); cursor: grab; font: inherit;
+.order-row {
+  position: relative; display: grid; grid-template-columns: 18px 22px minmax(0, 1fr); align-items: center;
+  gap: var(--space-2); min-height: 44px; padding: 4px var(--space-2) 4px 4px; background: var(--surface);
 }
-.remove { cursor: pointer; font-size: var(--text-lg); }
-.handle:hover:not(:disabled), .remove:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink); }
-.remove:hover:not(:disabled) { color: var(--error); }
-.handle:focus-visible, .remove:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-.handle:disabled, .remove:disabled { opacity: 0.45; cursor: not-allowed; }
+.order-list > .order-row:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+.order-list > .order-row:last-of-type { border-radius: 0 0 var(--radius) var(--radius); }
+.order-list.inherited { background: var(--surface-2); }
+.order-list.inherited .order-row { grid-template-columns: 22px minmax(0, 1fr); padding-left: var(--space-2); background: var(--surface-2); }
+.order-list.inherited .name { color: var(--ink-soft); }
 
-.pos { flex: none; min-width: 1.5em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
-.who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.name { font-weight: 600; overflow-wrap: anywhere; }
-.role { font-size: var(--text-sm); color: var(--muted); }
-.phone { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-soft); font-size: var(--text-sm); }
+.handle {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 32px; padding: 0;
+  background: none; border: none; border-radius: var(--radius-sm); color: var(--muted); cursor: grab; touch-action: none;
+}
+.handle:hover:not(:disabled) { color: var(--ink); background: var(--surface-hover); }
+.handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.handle:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.order-list.inherited .badge { background: var(--surface); }
+
+.text { display: flex; flex-direction: column; min-width: 0; }
+.name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.row-tools {
+  position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 28px;
+  background: linear-gradient(to right, transparent, var(--surface) 22px); opacity: 0; pointer-events: none;
+}
+.order-row:hover .row-tools, .order-row:focus-within .row-tools { opacity: 1; pointer-events: auto; }
+.order-list.is-dragging .row-tools { opacity: 0; pointer-events: none; }
+.tool {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0;
+  font: inherit; font-size: 11px; line-height: 1; color: var(--ink-soft); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
+}
+.tool:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
+.tool.remove { font-size: 13px; }
+.tool.remove:hover:not(:disabled) { color: var(--error); border-color: var(--error); }
+.tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tool:disabled { opacity: 0.35; cursor: not-allowed; }
+@media (hover: none) { .row-tools { opacity: 1; pointer-events: auto; } }
+
+/* While dragging (js/order-drag.js): the row stays faint in its place, a lifted copy follows the pointer, and a line
+   shows where it will land. */
+.order-row.drag-source { opacity: 0.35; }
+.order-list.is-dragging, .order-list.is-dragging * { cursor: grabbing; user-select: none; }
+.order-ghost {
+  border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-2);
+  transform: rotate(-1.2deg); opacity: 0.96; list-style: none;
+}
+.order-ghost .row-tools { display: none; }
+.order-drop-line {
+  position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--bar);
+  pointer-events: none; z-index: 2;
+}
+.order-drop-line[hidden] { display: none; }
+
+/* Wide (Kontakter → Kontaktordning): a table, ⠿ | # | Namn | Roll | Telefon | ▲ ▼ ✕. */
+@container (min-width: 560px) {
+  .order-head, .order-row { --cols: 24px 32px minmax(0, 1.3fr) minmax(0, 1fr) 9rem 6.5rem; }
+  .order-head {
+    display: grid; grid-template-columns: var(--cols); gap: var(--space-3); padding: 0 var(--space-2) 0 4px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
+  }
+  .order-head.inherited, .order-list.inherited .order-row { --cols: 32px minmax(0, 1.3fr) minmax(0, 1fr) 9rem; }
+  .order-row { grid-template-columns: var(--cols); gap: var(--space-3); min-height: 40px; }
+  .order-list.inherited .order-row { grid-template-columns: var(--cols); }
+  .order-head.inherited { padding-left: var(--space-2); }
+  .text, .meta { display: contents; }
+  .sep { display: none; }
+  .role { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phone { color: var(--ink-soft); font-size: var(--text-sm); }
+  .row-tools { position: static; padding: 0; background: none; justify-content: flex-end; }
+  .order-hint { display: block; }
+}
 
 .add-row {
-  display: flex; align-items: center; width: 100%; min-height: var(--control-h); padding: 0 var(--space-4);
-  font: inherit; font-weight: 600; color: var(--ink-soft); text-align: left; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 34px; padding: 0 var(--space-3);
+  font: inherit; font-weight: 600; color: var(--ink-soft); cursor: pointer;
   background: none; border: 1px dashed var(--border-strong); border-radius: var(--radius);
 }
 .add-row:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); background: var(--surface-hover); }
@@ -59,19 +129,19 @@
 .picker-list { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .picker-list > li + li { border-top: 1px solid var(--border); }
 .pick {
-  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control-h); padding: var(--space-1) var(--space-4);
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control-h); padding: var(--space-1) var(--space-3);
   font: inherit; color: var(--ink); text-align: left; background: none; border: none; cursor: pointer;
 }
+.pick .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pick .name { overflow-wrap: anywhere; white-space: normal; }
+.pick .role { font-size: var(--text-sm); color: var(--muted); }
 .pick:hover:not(:disabled) { background: var(--surface-hover); }
 .pick:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .picker > .btn { justify-self: start; }
 
-@media (max-width: 520px) {
-  .phone { display: none; }
-}
-
 @media (forced-colors: active) {
-  .segment.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .toggle-option.on { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .order-drop-line { background: Highlight; }
 }
 
 /* "Använd samma ordning på andra …": a one-time copy of the alarm's own order. */
@@ -79,28 +149,3 @@
 .copy-open .btn { justify-self: start; }
 .copy-box { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
 .copy-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-
-/* Narrow places (the edit panels on Avdelningar and Enheter): one compact row per person, never wider than the
-   panel. Handle | number | name (one line, the whole name in its title) with role and phone under it | remove.
-   Kontakter → Kontaktordning has the room for the wide row above. */
-@container (max-width: 480px) {
-  .order-row {
-    display: grid; align-items: center; gap: 0 var(--space-2); min-height: 44px; padding: 4px 4px 4px 0;
-    grid-template-columns: 32px auto minmax(0, 1fr) auto 32px;
-    grid-template-areas: "handle pos name name remove" "handle pos role phone remove";
-  }
-  .order-list.inherited .order-row {
-    grid-template-columns: auto minmax(0, 1fr) auto; padding-left: var(--space-3);
-    grid-template-areas: "pos name name" "pos role phone";
-  }
-  .order-row .who { display: contents; }
-  .order-row .handle { grid-area: handle; width: 32px; height: 36px; }
-  .order-row .remove { grid-area: remove; width: 32px; height: 36px; font-size: var(--text-md); }
-  .order-row .pos { grid-area: pos; min-width: 1.2em; }
-  .order-row .name { grid-area: name; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
-  .order-row .role { grid-area: role; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .order-row .phone { grid-area: phone; display: inline; font-size: var(--text-xs); }
-  .segment { padding: 0 var(--space-3); }
-  .pick { gap: var(--space-2); padding: var(--space-1) var(--space-3); }
-  .pick .name { overflow-wrap: anywhere; }
-}

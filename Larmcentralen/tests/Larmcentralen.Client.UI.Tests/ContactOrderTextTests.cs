@@ -42,6 +42,10 @@ public class ContactOrderTextTests
         Assert.Equal(["A", "B", "C"], items);
     }
 
+    [Fact]
+    public void A_move_is_read_out_with_the_new_place()
+        => Assert.Equal("Mario Luigi flyttad till plats 3.", ContactOrderText.MovedTo("Mario Luigi", 3));
+
     private static ContactUsage Area(string title, int position, string? next = null) => new("Area", 1, title, position, next, null);
     private static ContactUsage Unit(string title, int position, string? next = null) => new("Equipment", 2, title, position, next, title);
     private static ContactUsage Alarm(string title, int position, string? next = null, string unit = "T101") => new("Alarm", 3, title, position, next, unit);
