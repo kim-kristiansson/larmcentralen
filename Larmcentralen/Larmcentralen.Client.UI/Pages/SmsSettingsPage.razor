@@ -38,81 +38,42 @@ else
     {
         var settings = _settings;
         var missing = Missing(settings);
-        var latest = _incoming?.Items.FirstOrDefault();
-        var firstSender = settings.Senders?.FirstOrDefault();
+        var latest = _incoming?.Items.FirstOrDefault()?.ReceivedAt ?? settings.LastSms?.ReceivedAt;
+        var fetch = settings.LastFetch;
 
-        @* 1. Is it working? *@
-        <section class="status" aria-label="Läge">
-            <div class="status-cell">
-                <span class="status-label">Mottagning</span>
+        @* Is it working? One line; the latest SMS itself is the first row of Inkomna SMS. *@
+        <div class="status" role="status" aria-label="Läge">
+            <p class="status-line">
                 @if (missing.Count > 0)
                 {
-                    <span class="status-value"><span class="dot off" aria-hidden="true"></span>Inte inställd</span>
-                    <span class="status-sub">Saknas: @string.Join(", ", missing).</span>
+                    <span class="dot off" aria-hidden="true"></span><strong>Inte inställd</strong>
+                    <span class="muted">· saknas: @string.Join(", ", missing)</span>
                 }
-                else if (settings.LastFetch?.Error is not null && Fetches)
+                else if (Fetches && fetch?.Error is not null)
                 {
-                    <span class="status-value"><span class="dot off" aria-hidden="true"></span>Stoppad</span>
-                    <span class="status-sub">Hämtningen från 46elks misslyckas, se Senast hämtat.</span>
+                    <span class="dot off" aria-hidden="true"></span><strong>Stoppad</strong>
+                    <span class="muted">· servern kan inte hämta från 46elks</span>
                 }
                 else
                 {
-                    <span class="status-value"><span class="dot ok" aria-hidden="true"></span>Igång</span>
-                    <span class="status-sub">@FetchText</span>
+                    <span class="dot ok" aria-hidden="true"></span><strong>Igång</strong>
+                    <span class="muted">· @FetchText@(latest is { } at ? $" · senaste SMS {Format.When(Utc(at))}" : " · inget SMS ännu")</span>
                 }
-            </div>
-            <div class="status-cell">
-                <span class="status-label">Senast hämtat</span>
-                @if (settings.LastFetch is { } fetch)
+            </p>
+            @if (Fetches && missing.Count == 0)
+            {
+                @if (fetch?.Error is { } problem)
                 {
-                    <span class="status-value">@Format.Short(Utc(fetch.At))</span>
-                    @if (fetch.Error is not null)
-                    {
-                        <span class="status-sub error-text">@fetch.Error</span>
-                    }
-                    else
-                    {
-                        <span class="status-sub">@Ago(fetch.At) · inga fel</span>
-                    }
+                    <p class="status-problem error-text">Senaste hämtningen @(Ago(fetch.At)): @problem</p>
                 }
-                else
+                else if (FetchIsStale(fetch))
                 {
-                    <span class="status-value">Aldrig</span>
-                    <span class="status-sub">@(Fetches ? "Servern har inte hämtat från 46elks ännu." : "Servern hämtar inte själv: SMS kommer via webhook.")</span>
+                    <p class="status-problem warn-text">@(fetch is null ? "Servern har inte hämtat från 46elks ännu." : $"Servern hämtade senast {Ago(fetch.At)}. Den ska hämta var {IntervalText}.")</p>
                 }
-            </div>
-            <div class="status-cell">
-                <span class="status-label">Senaste SMS</span>
-                @if (latest is not null)
-                {
-                    <span class="status-value">@Format.Short(Utc(latest.ReceivedAt)) <SmsResultPill Result="@latest.Result" /></span>
-                    <span class="status-sub">@Describe(latest) · från @FromText(latest.From)</span>
-                }
-                else if (settings.LastSms is { } last)
-                {
-                    <span class="status-value">@Format.Short(Utc(last.ReceivedAt))</span>
-                    <span class="status-sub">@last.Result</span>
-                }
-                else
-                {
-                    <span class="status-value">Inget ännu</span>
-                    <span class="status-sub">Inget SMS har kommit in.</span>
-                }
-            </div>
-        </section>
+            }
+        </div>
 
-        @* 2. Where the SMS go. *@
-        <ol class="flow" aria-label="Så går ett larm">
-            <li class="flow-box"><strong>Larmsystemet</strong><span>OCSS, SQ-linjen</span></li>
-            <li class="flow-arrow"><span>skickar SMS från @(firstSender is null ? "…" : firstSender.Name)</span></li>
-            <li class="flow-box"><strong>46elks-numret</strong><span class="mono">@(settings.ElksNumber is null ? "inte inställt" : Phone(settings.ElksNumber))</span></li>
-            <li class="flow-arrow"><span>@(Fetches ? $"servern hämtar var {IntervalText}" : "46elks skickar till servern")</span></li>
-            <li class="flow-box"><strong>Larmcentralen</strong><span>Aviseringar och Statistik</span></li>
-            <li class="flow-arrow"><span>aviserar i appen</span></li>
-            <li class="flow-box"><strong>Telefoner och datorer</strong><span>som valt Aviseringar</span></li>
-        </ol>
-
-        @* 3. The settings. *@
+        @* The settings. *@
         <div class="panels">
             <section class="panel account" aria-labelledby="account-title">
                 <div class="panel-head">
@@ -261,11 +222,11 @@ else
                         </table>
                     </div>
                 }
-                <p class="hint">Bara SMS från de här numren tas emot. Namnet visas i Inkomna SMS och i flödet ovan.</p>
+                <p class="hint">Bara SMS från de här numren tas emot. Namnet visas i Inkomna SMS.</p>
             </section>
         </div>
 
-        @* 4. What came in. *@
+        @* What came in. *@
         <section class="panel incoming" aria-labelledby="incoming-title">
             <div class="panel-head">
                 <h2 id="incoming-title">Inkomna SMS</h2>
@@ -360,7 +321,7 @@ else
             </p>
         </section>
 
-        @* 5. Rarely needed. *@
+        @* Rarely needed. *@
         <details class="advanced">
             <summary>Avancerat</summary>
             <h3>Ta emot via webhook i stället</h3>
@@ -377,7 +338,7 @@ else
             <p class="error" role="alert">@_error</p>
         }
 
-        @* 6. Saving: only when something changed. *@
+        @* Saving: only when something changed. *@
         @if (Dirty)
         {
             <div class="save-bar" role="region" aria-label="Osparade ändringar">
@@ -537,7 +498,11 @@ else
 
     private static string Ordinal(int n) => n % 10 is 1 or 2 && n % 100 is not (11 or 12) ? $"{n}:a" : $"{n}:e";
 
-    private string FetchText => Fetches ? $"Servern hämtar nya SMS var {IntervalText}" : "SMS kommer via webhook";
+    private string FetchText => Fetches ? $"servern hämtar var {IntervalText}" : "SMS kommer via webhook";
+
+    /// <summary>Fetching should have happened by now: never fetched, or not for three rounds (and at least two minutes).</summary>
+    private bool FetchIsStale(LastFetch? fetch)
+        => fetch is null || DateTime.UtcNow - DateTime.SpecifyKind(fetch.At, DateTimeKind.Utc) > TimeSpan.FromSeconds(Math.Max(120, 3 * Interval));
 
     private bool HasSavedLogin => _settings is { ElksUsername: not null, HasElksPassword: true };
 
@@ -555,9 +520,6 @@ else
     private SmsConnectionTest? TestShown
         => _test ?? (_settings?.LastTest is { } last ? new SmsConnectionTest(last.Ok, last.Messages) : null);
 
-    /// <summary>The name of a known sender and its number, else the number alone (Swedish style).</summary>
-    private string FromText(string? from) => _settings?.NameOf(from) is { } name ? $"{name} ({Phone(from)})" : from is null ? "okänt nummer" : Phone(from);
-
     /// <summary>When the latest SMS from this number came, among those loaded.</summary>
     private string LastFrom(string number)
     {
@@ -565,10 +527,6 @@ else
         var at = _incoming?.Items.FirstOrDefault(i => i.From == international)?.ReceivedAt;
         return at is { } time ? Format.When(Utc(time)) : "–";
     }
-
-    private static string Describe(IncomingSms sms) => sms.Result == IncomingSms.Accepted && sms.EquipmentTitle is not null
-        ? $"{sms.EquipmentTitle} · {sms.AlarmCode} {sms.AlarmTitle}"
-        : sms.Result == IncomingSms.Unrecognised ? "Okänt format" : RejectReason(sms);
 
     /// <summary>"Okänd avsändare" for the usual reason, else the server's own text.</summary>
     private static string RejectReason(IncomingSms sms)

@@ -1,48 +1,24 @@
-/* SMS-larm (admin, inside AdminSettingsShell): status, flow, settings, incoming SMS, and a save bar when something changed. */
+/* SMS-larm (admin, inside AdminSettingsShell): status, settings, incoming SMS, and a save bar when something changed. */
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .hint { font-size: var(--text-sm); color: var(--muted); font-weight: 400; }
 .error-text { color: var(--error); font-weight: 600; }
+.warn-text { color: var(--warn); font-weight: 600; }
 .nowrap { white-space: nowrap; }
 .spacer { flex: 1; }
 
-/* 1. Status row: three cells in one bordered surface. */
+/* Status: one line (and one more only when fetching has a problem). */
 .status {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4); padding: var(--space-2) var(--space-4);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1);
 }
-.status-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--space-3) var(--space-4); }
-.status-cell + .status-cell { border-left: 1px solid var(--border); }
-.status-label { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.status-value { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-lg); font-weight: 700; }
-.status-sub { font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; }
+.status-problem { margin: 2px 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .dot.ok { background: var(--ok-dot); }
 .dot.off { background: var(--off-dot); }
+.status-line .dot { margin-right: 2px; }
 
-/* 2. Flow strip: boxes joined by a line with a small label. Stacks in narrow windows. */
-.flow {
-  list-style: none; margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
-  display: flex; align-items: center; gap: var(--space-2);
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1);
-}
-.flow-box {
-  flex: none; display: flex; flex-direction: column; gap: 1px; padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface);
-}
-.flow-box strong { font-size: var(--text-md); }
-.flow-box span { font-size: var(--text-sm); color: var(--muted); }
-.flow-box .mono { color: var(--ink); }
-.flow-arrow { flex: 1; min-width: 6rem; position: relative; display: flex; justify-content: center; padding: 0 var(--space-2) 10px; }
-.flow-arrow span { font-size: 12px; color: var(--muted); text-align: center; }
-.flow-arrow::after {
-  content: ""; position: absolute; left: 0; right: 6px; bottom: 3px; border-top: 1px solid var(--border-strong);
-}
-.flow-arrow::before {
-  content: ""; position: absolute; right: 0; bottom: 0; width: 0; height: 0;
-  border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 7px solid var(--border-strong);
-}
-
-/* 3. Two panels side by side. */
+/* Two panels side by side. */
 .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); align-items: start; }
 .panel {
   display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
@@ -90,18 +66,8 @@
 }
 .save-text { display: flex; flex-direction: column; flex: 1; min-width: 14rem; }
 
-@media (max-width: 1280px) {
-  .flow { flex-wrap: wrap; }
-  .flow-arrow { min-width: 4rem; }
-}
 @media (max-width: 900px) {
-  .status { grid-template-columns: minmax(0, 1fr); }
-  .status-cell + .status-cell { border-left: none; border-top: 1px solid var(--border); }
   .panels { grid-template-columns: minmax(0, 1fr); }
-  .flow { flex-direction: column; align-items: stretch; }
-  .flow-arrow { padding: var(--space-1) 0; }
-  .flow-arrow::after, .flow-arrow::before { display: none; }
-  .flow-arrow span::before { content: "↓ "; }
 }
 
 /* Panel header with an action or state on the right, and a footer with the test button. */
