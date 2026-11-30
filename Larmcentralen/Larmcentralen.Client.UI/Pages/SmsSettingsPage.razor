@@ -57,18 +57,18 @@ else
                 else
                 {
                     <span class="dot ok" aria-hidden="true"></span><strong>Igång</strong>
-                    <span class="muted">· @FetchText@(latest is { } at ? $" · senaste SMS {Format.When(Utc(at))}" : " · inget SMS ännu")</span>
+                    <span class="muted">· @(latest is { } at ? $"senaste SMS {Format.When(Utc(at))}" : "inget SMS ännu")</span>
                 }
             </p>
             @if (Fetches && missing.Count == 0)
             {
                 @if (fetch?.Error is { } problem)
                 {
-                    <p class="status-problem error-text">Senaste hämtningen @(Ago(fetch.At)): @problem</p>
+                    <p class="status-problem error-text">Kunde inte hämta SMS från 46elks: @problem</p>
                 }
                 else if (FetchIsStale(fetch))
                 {
-                    <p class="status-problem warn-text">@(fetch is null ? "Servern har inte hämtat från 46elks ännu." : $"Servern hämtade senast {Ago(fetch.At)}. Den ska hämta var {IntervalText}.")</p>
+                    <p class="status-problem warn-text">@(fetch is null ? "Inga SMS har hämtats från 46elks ännu." : $"Inga nya SMS har hämtats sedan {Since(fetch.At)}.")</p>
                 }
             }
         </div>
@@ -321,14 +321,6 @@ else
             </p>
         </section>
 
-        @* Rarely needed. *@
-        <details class="advanced">
-            <summary>Avancerat</summary>
-            <h3>Ta emot via webhook i stället</h3>
-            <p>Behövs bara om servern får en publik adress. Då kan 46elks skicka SMS direkt till servern i stället för att servern hämtar dem.</p>
-            <code class="url">https://&lt;serverns adress&gt;/api/webhooks/sms?secret=&lt;Security:SmsWebhookSecret&gt;</code>
-        </details>
-
         @if (_message is not null)
         {
             <p class="success" role="status">@_message</p>
@@ -487,19 +479,6 @@ else
     private int Interval => _settings?.FetchIntervalSeconds ?? 15;
     private bool Fetches => Interval > 0;
 
-    /// <summary>"15:e sekund", "minut", "2:a minut"… as in "var 15:e sekund".</summary>
-    private string IntervalText => Interval switch
-    {
-        1 => "sekund",
-        60 => "minut",
-        var s when s % 60 == 0 => $"{Ordinal(s / 60)} minut",
-        var s => $"{Ordinal(s)} sekund"
-    };
-
-    private static string Ordinal(int n) => n % 10 is 1 or 2 && n % 100 is not (11 or 12) ? $"{n}:a" : $"{n}:e";
-
-    private string FetchText => Fetches ? $"servern hämtar var {IntervalText}" : "SMS kommer via webhook";
-
     /// <summary>Fetching should have happened by now: never fetched, or not for three rounds (and at least two minutes).</summary>
     private bool FetchIsStale(LastFetch? fetch)
         => fetch is null || DateTime.UtcNow - DateTime.SpecifyKind(fetch.At, DateTimeKind.Utc) > TimeSpan.FromSeconds(Math.Max(120, 3 * Interval));
@@ -563,17 +542,8 @@ else
         return text;
     }
 
-    private static string Ago(DateTime at)
-    {
-        var seconds = Math.Max(0, (int)(DateTime.UtcNow - DateTime.SpecifyKind(at, DateTimeKind.Utc)).TotalSeconds);
-        return seconds switch
-        {
-            < 60 => $"för {Format.Count(seconds, "sekund", "sekunder")} sedan",
-            < 3600 => $"för {Format.Count(seconds / 60, "minut", "minuter")} sedan",
-            < 86400 => $"för {Format.Count(seconds / 3600, "timme", "timmar")} sedan",
-            _ => $"för {Format.Count(seconds / 86400, "dag", "dagar")} sedan"
-        };
-    }
+    /// <summary>"07:21" today, else "i går 07:21" or "28 nov 07:21": as in "sedan 07:21".</summary>
+    private static string Since(DateTime at) => Format.Short(Utc(at));
 
     // Editing
 
