@@ -20,8 +20,8 @@
 .toggle-option:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .toggle-option:disabled { cursor: not-allowed; }
 
-/* The list. Narrow (the default): [handle][number][name, with "roll · telefon" under it]; ▲ ▼ ✕ lie over the
-   right end of the row on hover or focus, so they take no width of their own. */
+/* The list. Narrow (the default): [handle][number][name, with "roll · telefon" under it]; ✕ lies over the
+   right end of the row on hover or focus, so it takes no width of its own. */
 .order-head { display: none; }
 .order-list {
   position: relative; list-style: none; margin: 0; padding: 0;
@@ -93,9 +93,9 @@
 }
 .order-drop-line[hidden] { display: none; }
 
-/* Wide (Kontakter → Kontaktordning): a table, ⠿ | # | Namn | Roll | Telefon | ▲ ▼ ✕. */
+/* Wide (Kontakter → Kontaktordning): a table, ⠿ | # | Namn | Roll | Telefon | ✕. */
 @container (min-width: 560px) {
-  .order-head, .order-row { --cols: 24px 32px minmax(0, 1.3fr) minmax(0, 1fr) 9rem 6.5rem; }
+  .order-head, .order-row { --cols: 24px 32px minmax(0, 1.3fr) minmax(0, 1fr) 9rem 2.5rem; }
   .order-head {
     display: grid; grid-template-columns: var(--cols); gap: var(--space-3); padding: 0 var(--space-2) 0 4px;
     font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);

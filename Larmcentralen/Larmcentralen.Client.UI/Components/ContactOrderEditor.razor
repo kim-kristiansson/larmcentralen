@@ -1,6 +1,6 @@
 @* "Vem ringer man?" for one avdelning, unit or alarm. An avdelning's order is the default; a unit or alarm either
    inherits ("Ärv") or has its own ("Egen ordning"). Reordering: drag the ⠿ handle (pointer events, js/order-drag.js),
-   the ▲ ▼ buttons, or Alt+↑ / Alt+↓ on a row (plain ↑ ↓ on the handle). Every change is saved at once.
+   or Alt+↑ / Alt+↓ on a row (plain ↑ ↓ on the handle). Every change is saved at once.
    Narrow places (the edit panels) get compact rows, wide ones (Kontakter → Kontaktordning) a table; a container
    query picks. Admin only; needs a connection. *@
 @inherits KnowledgeBaseComponent
@@ -82,7 +82,6 @@
                     @foreach (var (person, i) in _list.Select((p, i) => (p, i)))
                     {
                         var index = i;
-                        var last = index == _list.Count - 1;
                         <li class="order-row" data-order-row @key="person.ContactId" @onkeydown="e => RowKeyAsync(e, person.ContactId)">
                             <button type="button" class="handle" data-drag-handle draggable="false" @ref="_refs[(person.ContactId, Part.Handle)]"
                                     aria-label="@($"Flytta {person.Name}, {ContactOrderText.Calls(index + 1)}. Dra, eller tryck pil upp eller ner.")"
@@ -99,10 +98,6 @@
                                 <span class="meta"><span class="role">@person.RoleName</span><span class="sep" aria-hidden="true"> · </span><span class="phone">@ContactDisplay.Phone(person.Phone)</span></span>
                             </span>
                             <span class="row-tools">
-                                <button type="button" class="tool" disabled="@(!IsOnline || index == 0)" @ref="_refs[(person.ContactId, Part.Up)]"
-                                        aria-label="@($"Flytta upp {person.Name}")" title="Flytta upp" @onclick="() => MoveAsync(person.ContactId, -1, Part.Up)">▲</button>
-                                <button type="button" class="tool" disabled="@(!IsOnline || last)" @ref="_refs[(person.ContactId, Part.Down)]"
-                                        aria-label="@($"Flytta ner {person.Name}")" title="Flytta ner" @onclick="() => MoveAsync(person.ContactId, 1, Part.Down)">▼</button>
                                 <button type="button" class="tool remove" disabled="@(!IsOnline || _busy)"
                                         aria-label="@($"Ta bort {person.Name} ur ordningen")" title="Ta bort ur ordningen"
                                         @onclick="() => RemoveAsync(person)">✕</button>
@@ -110,7 +105,7 @@
                         </li>
                     }
                 </ol>
-                <p class="muted order-hint">Dra i ⠿ för att flytta, eller använd ▲ ▼. Med tangentbordet: markera en rad och tryck Alt+↑ / Alt+↓.</p>
+                <p class="muted order-hint">Dra i ⠿ för att flytta. Med tangentbordet: markera en rad och tryck Alt+↑ / Alt+↓.</p>
                 }
 
 
@@ -226,8 +221,8 @@
     private (string Scope, int Id)? _loadedFor;
     private ElementReference _searchInput;
 
-    /// <summary>The parts of a row that get focus back after a move: the handle, ▲ or ▼.</summary>
-    private enum Part { Handle, Up, Down }
+    /// <summary>The part of a row that gets focus back after a move: the handle.</summary>
+    private enum Part { Handle }
     private readonly Dictionary<(int ContactId, Part Part), ElementReference> _refs = [];
 
     // Dragging: js/order-drag.js watches the list and tells DropFromScript where a row was dropped.
@@ -367,7 +362,7 @@
     private static readonly TimeSpan SyncAfterChanges = TimeSpan.FromSeconds(10);
 
 
-    // Reordering: drag the ⠿ handle (js/order-drag.js), ▲ ▼, Alt+↑ / Alt+↓ on a row, or ↑ ↓ on the handle.
+    // Reordering: drag the ⠿ handle (js/order-drag.js), Alt+↑ / Alt+↓ on a row, or ↑ ↓ on the handle.
 
     /// <summary>A row dragged from <paramref name="from"/> and dropped so that it lands at <paramref name="to"/>.</summary>
     [JSInvokable]
@@ -395,8 +390,7 @@
         var index = _list.FindIndex(p => p.ContactId == contactId);
         if (index < 0 || to == index || to < 0 || to >= _list.Count) return;
         var person = _list[index];
-        // ▲ on the new first row is disabled: focus goes to the handle then.
-        _focus = (person.ContactId, (focus == Part.Up && to == 0) || (focus == Part.Down && to == _list.Count - 1) ? Part.Handle : focus);
+        _focus = (person.ContactId, focus);
         await SaveAsync(ContactOrderText.Moved(_list, index, to), ContactOrderText.MovedTo(person.Name, to + 1));
     }
 
