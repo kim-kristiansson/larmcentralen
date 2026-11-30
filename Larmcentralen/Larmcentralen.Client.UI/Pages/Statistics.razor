@@ -270,7 +270,7 @@ else if (_stats is { } s)
                         <thead>
                             <tr>
                                 <th scope="col">Enhet</th>
-                                <th scope="col">Larm</th>
+                                <th scope="col">Kod · Larm</th>
                                 <th scope="col">Prioritet</th>
                                 <th scope="col" class="barcell"><span class="visually-hidden">Andel</span></th>
                                 <th scope="col" class="n">Antal</th>
@@ -336,7 +336,7 @@ else if (_stats is { } s)
                             <thead>
                                 <tr>
                                     <th scope="col">Enhet</th>
-                                    <th scope="col">Larm</th>
+                                    <th scope="col">Kod · Larm</th>
                                     <th scope="col">Prioritet</th>
                                     <th scope="col" class="n">Antal</th>
                                     @if (CanEdit)
@@ -403,7 +403,7 @@ else if (_stats is { } s)
                     <div class="table-wrap">
                         <table class="rank">
                             <thead class="visually-hidden">
-                                <tr><th scope="col">Enhet</th><th scope="col">Larm</th><th scope="col">Ändring</th></tr>
+                                <tr><th scope="col">Enhet</th><th scope="col">Kod · Larm</th><th scope="col">Ändring</th></tr>
                             </thead>
                             <tbody>
                                 @foreach (var r in s.NewAndRising)
@@ -758,9 +758,9 @@ else if (_stats is { } s)
         _ => @<span>±0 %</span>,
     };
 
-    /// <summary>The code in the same line as the alarm text, as in the search results.</summary>
+    /// <summary>"M200.1 · Temperatur elskåp", as in the search results.</summary>
     private static RenderFragment AlarmName(StatisticsAlarm r) =>
-        @<span class="alarm-name">@if (r.AlarmCode is { } alarmCode) {<code class="title-code">@alarmCode</code>}<a class="t" href="larm/@r.AlarmId">@r.Title</a></span>;
+        @<span class="alarm-name">@if (r.AlarmCode is { } alarmCode) {<code class="title-code">@alarmCode</code><span class="title-sep" aria-hidden="true"> · </span>}<a class="t" href="larm/@r.AlarmId">@r.Title</a></span>;
 
     /// <summary>Severity as coloured text with its shape, quieter than the badge for tables.</summary>
     private static RenderFragment SeverityText(string severity) =>

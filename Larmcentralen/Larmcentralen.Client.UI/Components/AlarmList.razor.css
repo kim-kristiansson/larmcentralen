@@ -33,9 +33,10 @@
 .col-unit { min-width: 0; }
 .unit-title { font-weight: 700; overflow-wrap: anywhere; }
 
-/* The code is part of the alarm's name: plain monospace text in the same line, no chip. */
+/* "Kod · Larm": the code, a middle dot, then the alarm text, in one line of the same size. */
 .col-title { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-.title-code { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; font-size: 0.9em; font-weight: 600; color: var(--ink-soft); margin-right: 0.5em; white-space: nowrap; }
+.title-code { font: inherit; font-variant-numeric: tabular-nums slashed-zero; color: inherit; white-space: nowrap; }
+.title-sep { color: var(--muted); }
 
 .col-guidance { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; text-align: right; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .guidance-icon { flex: none; font-weight: 700; }
