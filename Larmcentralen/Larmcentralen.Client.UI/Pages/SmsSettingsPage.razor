@@ -160,7 +160,7 @@ else
                 </div>
             </section>
 
-            <section class="panel" aria-labelledby="senders-title">
+            <section class="panel senders-panel" aria-labelledby="senders-title">
                 <div class="panel-head">
                     <h2 id="senders-title">Larmsystemets nummer</h2>
                     <span class="spacer"></span>
@@ -178,7 +178,7 @@ else
                                 <tr>
                                     <th scope="col">Namn</th>
                                     <th scope="col">Nummer</th>
-                                    <th scope="col">Senaste SMS</th>
+                                    <th scope="col" class="last-col">Senaste SMS</th>
                                     <th scope="col" class="actions-col"><span class="visually-hidden">Åtgärder</span></th>
                                 </tr>
                             </thead>
@@ -187,15 +187,23 @@ else
                                 {
                                     @if (row.Editing)
                                     {
+                                        @* Edited as a small form across the whole row, so it never makes the table wider than the panel. *@
                                         <tr class="selected editing" @key="row">
-                                            <td><input class="admin-input" @bind="row.Name" @bind:event="oninput" placeholder="t.ex. OCSS SQ-linjen" maxlength="60" aria-label="Namn" /></td>
-                                            <td><input class="admin-input mono" @bind="row.Number" @bind:event="oninput" placeholder="070-123 45 67" inputmode="tel" autocomplete="off" aria-label="Nummer" /></td>
-                                            <td class="muted">@LastFrom(row.Number)</td>
-                                            <td class="actions-col">
-                                                <span class="edit-actions">
-                                                    <button type="button" class="btn btn-small btn-primary" disabled="@(!RowValid(row))" @onclick="@(() => FinishEdit(row))">OK</button>
-                                                    <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => CancelEdit(row))">Avbryt</button>
-                                                </span>
+                                            <td colspan="4">
+                                                <div class="sender-form">
+                                                    <label class="sender-field">
+                                                        <span class="visually-hidden">Namn</span>
+                                                        <input class="admin-input" @bind="row.Name" @bind:event="oninput" placeholder="Namn, t.ex. OCSS SQ-linjen" maxlength="60" />
+                                                    </label>
+                                                    <label class="sender-field">
+                                                        <span class="visually-hidden">Nummer</span>
+                                                        <input class="admin-input mono" @bind="row.Number" @bind:event="oninput" placeholder="070-123 45 67" inputmode="tel" autocomplete="off" />
+                                                    </label>
+                                                    <span class="edit-actions">
+                                                        <button type="button" class="btn btn-small btn-primary" disabled="@(!RowValid(row))" @onclick="@(() => FinishEdit(row))">OK</button>
+                                                        <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => CancelEdit(row))">Avbryt</button>
+                                                    </span>
+                                                </div>
                                                 @if (row.Problem is not null)
                                                 {
                                                     <span class="error-text small">@row.Problem</span>
@@ -208,7 +216,7 @@ else
                                         <tr @key="row">
                                             <td class="cell-main">@row.Name</td>
                                             <td class="mono">@Phone(row.Number)</td>
-                                            <td class="muted nowrap">@LastFrom(row.Number)</td>
+                                            <td class="muted nowrap last-col">@LastFrom(row.Number)</td>
                                             <td class="actions-col">
                                                 <span class="row-actions">
                                                     <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => StartEdit(row))" aria-label="@($"Ändra {row.Name}")">Ändra</button>

@@ -100,6 +100,20 @@
 .help p { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--ink-soft); }
 
 /* Larmsystemets nummer: a small table edited in its rows. */
-.senders input { width: 100%; min-width: 8rem; }
+.senders-panel { container-type: inline-size; }
+.senders { table-layout: fixed; }
+.senders th:nth-child(1) { width: 32%; }
+.senders th:nth-child(2) { width: 28%; }
+.senders th:nth-child(4) { width: 8.5rem; }
+/* A narrow panel leaves out Senaste SMS rather than squeezing the rows. */
+@container (max-width: 600px) {
+  .senders .last-col { display: none; }
+  .senders th:nth-child(1) { width: 45%; }
+}
+.senders td { overflow-wrap: anywhere; }
+/* The row being added or changed: name and number side by side, shrinking with the panel; the buttons wrap under them when it is narrow. */
+.sender-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sender-field { flex: 1 1 9rem; min-width: 0; }
+.sender-field input { width: 100%; min-width: 0; }
 .edit-actions { display: inline-flex; gap: 4px; }
 .from-number { margin-left: var(--space-2); font-size: var(--text-sm); }
