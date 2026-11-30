@@ -7,7 +7,8 @@
     <div class="alarm-table-head" aria-hidden="true">
         <span>Prioritet</span>
         <span>Enhet</span>
-        <span>Kod · Larm</span>
+        <span>Kod</span>
+        <span>Larm</span>
         <span class="col-guidance">Gör så här</span>
     </div>
     <ul class="alarm-list">
@@ -24,8 +25,9 @@
                     <span class="col-unit">
                         <span class="unit-title">@item.Equipment.Title</span>
                     </span>
-                    @* "[M200.1] Temperatur elskåp": the code first, then the alarm text, as the panel shows it. *@
-                    <span class="col-title">@if (!string.IsNullOrEmpty(alarm.AlarmCode)) {<code class="alarm-code">@alarm.AlarmCode</code>}<span class="alarm-text">@alarm.Title</span></span>
+                    @* Kod gets its own tight column (empty when the alarm has none), so the headers line up. *@
+                    <span class="col-code">@if (!string.IsNullOrEmpty(alarm.AlarmCode)) {<code class="alarm-code">@alarm.AlarmCode</code>}</span>
+                    <span class="col-title"><span class="alarm-text">@alarm.Title</span></span>
                     @* The hover text is not there for touch or screen readers: say the avdelning (and everyday name) for them. *@
                     <span class="visually-hidden">, @HiddenPlace(item)</span>
                     <span class="col-guidance guidance-@guidance.Kind.ToString().ToLowerInvariant()">

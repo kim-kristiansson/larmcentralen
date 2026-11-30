@@ -69,12 +69,10 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .rank .link-row:hover td { background: var(--surface-hover); }
 .rank .n { text-align: right; font-weight: 700; width: 3.5rem; }
 .rank th.n, .rank th.trend { text-align: right; }
-.rank td.unit { white-space: nowrap; }
+.rank td.unit { width: 1%; white-space: nowrap; }
 .rank td.unit b { font-weight: 600; }
-/* "Kod · Larm": the code chip (app.css), then the alarm text, as in the search results. */
-.alarm-name .alarm-code { white-space: nowrap; margin-right: 0.5em; }
-.unit-code { white-space: nowrap; }
-.unit-code code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-soft); margin-left: 6px; }
+/* Kod has its own tight column, as in the search results. */
+.rank td.code { width: 1%; white-space: nowrap; }
 .rank a.t { font-weight: 600; color: var(--ink); text-decoration: none; }
 .rank a.t:hover, .rank .link-row:hover a.t { text-decoration: underline; }
 .rank .sub { display: block; font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
@@ -139,7 +137,10 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
   .rank thead { display: none; }
   .rank tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
   .rank td { padding: 0; border: 0; width: auto; text-align: left; }
-  .rank td:nth-child(2) { flex-basis: 100%; }
+  .rank td.unit { flex-basis: 100%; }
+  .rank td.code { width: auto; }
+  .rank td.code:has(> span:empty) { display: none; }
+  .rank td.title { flex: 1 1 60%; min-width: 0; }
   .rank .n { width: auto; white-space: nowrap; }
   .rank .n::after { content: " larm"; font-weight: 400; color: var(--ink-soft); }
   /* Room for every other week label only, and counts on hover. */
@@ -161,7 +162,6 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .panel h2.keep-case, .empty-state h2.keep-case { text-transform: none; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
 .grid2 .panel { margin-bottom: 0; }
-.unit-code code.only { margin-left: 0; color: var(--ink); font-weight: 600; }
 .hbars .lbl a { color: var(--ink); }
 
 /* Trend 12 veckor: a tiny bar per week. */

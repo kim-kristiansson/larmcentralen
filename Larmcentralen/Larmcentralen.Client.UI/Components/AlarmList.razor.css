@@ -1,8 +1,8 @@
 /* "C3": a quiet, table-like list. Columns line up in the head and every row. */
-/* One grid for the whole table (rows are subgrids), so Prioritet, Enhet and Gör så här are only as wide as
+/* One grid for the whole table (rows are subgrids), so Prioritet, Enhet, Kod and Gör så här are only as wide as
    their widest cell and Larm gets the rest. */
 .alarm-table {
-  display: grid; grid-template-columns: max-content fit-content(11rem) minmax(0, 1fr) max-content; column-gap: var(--space-4);
+  display: grid; grid-template-columns: max-content fit-content(11rem) max-content minmax(0, 1fr) max-content; column-gap: var(--space-4);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .alarm-table-head, .alarm-list, .alarm-list > li, .alarm-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
@@ -33,9 +33,9 @@
 .col-unit { min-width: 0; }
 .unit-title { font-weight: 700; overflow-wrap: anywhere; }
 
-/* "Kod · Larm": the code (the app-wide chip from app.css), then the alarm text, in one line. The dot is only in the header. */
+/* Kod: the app-wide chip from app.css, in its own column. */
 .col-title { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-.col-title .alarm-code { white-space: nowrap; margin-right: 0.5em; }
+.col-code .alarm-code { white-space: nowrap; }
 
 .col-guidance { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; text-align: right; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .guidance-icon { flex: none; font-weight: 700; }
@@ -44,8 +44,15 @@
 @media (max-width: 700px) {
   .alarm-table, .alarm-list, .alarm-list > li { display: block; }
   .alarm-table-head { display: none; }
-  .alarm-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
-  .col-title { grid-column: 1 / -1; grid-row: 2; }
+  /* Phone: code and text share the second line, the code first. */
+  .alarm-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
+  .col-severity { grid-column: 1 / 3; grid-row: 1; }
+  .col-unit { grid-column: 3; grid-row: 1; text-align: right; }
+  .col-code { grid-column: 1; grid-row: 2; }
+  .col-code:empty { display: none; }
+  .col-title { grid-column: 2 / -1; grid-row: 2; }
+  .col-code:empty + .col-title { grid-column: 1 / -1; }
+  .col-guidance { grid-column: 1 / -1; }
 }
 
 @media (forced-colors: active) {

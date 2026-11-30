@@ -152,8 +152,8 @@ else if (IsUnitView && _unit is { } u)
                             {
                                 var r = a.Alarm;
                                 <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
-                                    <td class="unit"><span class="unit-code">@if (r.AlarmCode is { } code1) {<code class="only">@code1</code>} else {<span class="muted">utan kod</span>}</span></td>
-                                    <td><a class="t" href="larm/@r.AlarmId">@r.Title</a></td>
+                                    <td class="code">@if (r.AlarmCode is { } code1) {<code class="alarm-code">@code1</code>} else {<span class="muted">utan kod</span>}</td>
+                                    <td class="title"><a class="t" href="larm/@r.AlarmId">@r.Title</a></td>
                                     <td>@SeverityText(r.Severity)</td>
                                     <td class="spark-col">@Sparkline(a.LastWeeks, sparkWeeks)</td>
                                     <td class="n">@r.Count</td>
@@ -270,7 +270,7 @@ else if (_stats is { } s)
                         <thead>
                             <tr>
                                 <th scope="col">Enhet</th>
-                                <th scope="col">Kod · Larm</th>
+                                <th scope="col">Kod</th><th scope="col">Larm</th>
                                 <th scope="col">Prioritet</th>
                                 <th scope="col" class="barcell"><span class="visually-hidden">Andel</span></th>
                                 <th scope="col" class="n">Antal</th>
@@ -282,9 +282,9 @@ else if (_stats is { } s)
                             @foreach (var r in s.TopAlarms)
                             {
                                 <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
-                                    <td class="unit"><b>@r.EquipmentTitle</b></td>
-                                    <td>
-                                        @AlarmName(r)
+                                    <td class="unit"><b>@r.EquipmentTitle</b></td><td class="code">@CodeChip(r)</td>
+                                    <td class="title">
+                                        <a class="t" href="larm/@r.AlarmId">@r.Title</a>
                                         <span class="sub">@(r.EquipmentType ?? r.AreaTitle)</span>
                                     </td>
                                     <td>@SeverityText(r.Severity)</td>
@@ -336,7 +336,7 @@ else if (_stats is { } s)
                             <thead>
                                 <tr>
                                     <th scope="col">Enhet</th>
-                                    <th scope="col">Kod · Larm</th>
+                                    <th scope="col">Kod</th><th scope="col">Larm</th>
                                     <th scope="col">Prioritet</th>
                                     <th scope="col" class="n">Antal</th>
                                     @if (CanEdit)
@@ -349,8 +349,8 @@ else if (_stats is { } s)
                                 @foreach (var r in s.MissingSolution)
                                 {
                                     <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
-                                        <td class="unit"><b>@r.EquipmentTitle</b></td>
-                                        <td>@AlarmName(r)</td>
+                                        <td class="unit"><b>@r.EquipmentTitle</b></td><td class="code">@CodeChip(r)</td>
+                                        <td class="title"><a class="t" href="larm/@r.AlarmId">@r.Title</a></td>
                                         <td>@SeverityText(r.Severity)</td>
                                         <td class="n">@r.Count</td>
                                         @if (CanEdit)
@@ -403,16 +403,16 @@ else if (_stats is { } s)
                     <div class="table-wrap">
                         <table class="rank">
                             <thead class="visually-hidden">
-                                <tr><th scope="col">Enhet</th><th scope="col">Kod · Larm</th><th scope="col">Ändring</th></tr>
+                                <tr><th scope="col">Enhet</th><th scope="col">Kod</th><th scope="col">Larm</th><th scope="col">Ändring</th></tr>
                             </thead>
                             <tbody>
                                 @foreach (var r in s.NewAndRising)
                                 {
                                     var isNew = r.Trend == StatisticsAlarm.TrendNew;
                                     <tr @key="r.AlarmId" class="link-row" @onclick="() => Open(r.AlarmId)">
-                                        <td class="unit"><b>@r.EquipmentTitle</b></td>
-                                        <td>
-                                            @AlarmName(r)
+                                        <td class="unit"><b>@r.EquipmentTitle</b></td><td class="code">@CodeChip(r)</td>
+                                        <td class="title">
+                                            <a class="t" href="larm/@r.AlarmId">@r.Title</a>
                                             <span class="sub">
                                                 @(isNew
                                                     ? $"{Format.Count(r.Count, "larm", "larm")} sedan {StatisticsFormat.Day(r.FirstAt)}"
@@ -758,9 +758,9 @@ else if (_stats is { } s)
         _ => @<span>±0 %</span>,
     };
 
-    /// <summary>"[M200.1] Temperatur elskåp", as in the search results.</summary>
-    private static RenderFragment AlarmName(StatisticsAlarm r) =>
-        @<span class="alarm-name">@if (r.AlarmCode is { } alarmCode) {<code class="alarm-code">@alarmCode</code>}<a class="t" href="larm/@r.AlarmId">@r.Title</a></span>;
+    /// <summary>The alarm code in the app-wide chip, in its own "Kod" column.</summary>
+    private static RenderFragment CodeChip(StatisticsAlarm r) =>
+        @<span>@if (r.AlarmCode is { } alarmCode) {<code class="alarm-code">@alarmCode</code>}</span>;
 
     /// <summary>Severity as coloured text with its shape, quieter than the badge for tables.</summary>
     private static RenderFragment SeverityText(string severity) =>
