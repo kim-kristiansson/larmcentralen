@@ -2,6 +2,7 @@ using Larmcentralen.Api.Security;
 using Larmcentralen.Api.Services;
 using Larmcentralen.Application.DTOs;
 using Larmcentralen.Application.Interfaces;
+using Larmcentralen.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -94,35 +95,24 @@ public class SmsSettingsController(ISmsSettingsService service, ElksAccount acco
             return new SmsConnectionTestDto(false, [ex.Message]);
         }
 
-        var messages = new List<string> { "Inloggningen till 46elks fungerar." };
+        // Only what is wrong is said; when everything works one line says so. Numbers as people write them.
+        static string Show(string number) => SwedishPhoneNumber.Display(number);
         if (settings.ElksNumber is null)
-        {
-            messages.Add("Ange 46elks-numret också.");
-            return new SmsConnectionTestDto(false, messages);
-        }
+            return new SmsConnectionTestDto(false, ["Inloggningen fungerar, men 46elks-numret är inte inställt."]);
 
-        var number = numbers.FirstOrDefault(n => Larmcentralen.Domain.Entities.SwedishPhoneNumber.SameNumber(n.Number, settings.ElksNumber));
+        var number = numbers.FirstOrDefault(n => SwedishPhoneNumber.SameNumber(n.Number, settings.ElksNumber));
         if (number is null)
         {
-            var onAccount = numbers.Where(n => n.Active).Select(n => n.Number).ToList();
-            messages.Add($"{settings.ElksNumber} finns inte på kontot."
-                         + (onAccount.Count > 0 ? $" Kontot har {string.Join(", ", onAccount)}." : " Kontot har inga nummer."));
-            return new SmsConnectionTestDto(false, messages);
+            var onAccount = numbers.Where(n => n.Active).Select(n => Show(n.Number)).ToList();
+            return new SmsConnectionTestDto(false, [$"{Show(settings.ElksNumber)} finns inte på 46elks-kontot."
+                + (onAccount.Count > 0 ? $" Kontot har {string.Join(", ", onAccount)}." : " Kontot har inga nummer.")]);
         }
         if (!number.Active)
-        {
-            messages.Add($"{number.Number} är inte aktivt hos 46elks.");
-            return new SmsConnectionTestDto(false, messages);
-        }
+            return new SmsConnectionTestDto(false, [$"{Show(number.Number)} är inte aktivt hos 46elks."]);
         if (!number.Capabilities.Contains("sms"))
-        {
-            messages.Add($"{number.Number} kan inte ta emot SMS.");
-            return new SmsConnectionTestDto(false, messages);
-        }
+            return new SmsConnectionTestDto(false, [$"{Show(number.Number)} kan inte ta emot SMS."]);
 
-        messages.Add($"{number.Number} finns på kontot och kan ta emot SMS.");
-        if (!string.IsNullOrWhiteSpace(number.SmsUrl))
-            messages.Add("Numret skickar också SMS vidare till en adress (sms_url) i 46elks. Det går bra: varje SMS hanteras en gång.");
-        return new SmsConnectionTestDto(true, messages);
+        // A forwarding address (sms_url) on the number is no problem: an SMS that comes both ways is handled once.
+        return new SmsConnectionTestDto(true, [$"Inloggningen fungerar och {Show(number.Number)} kan ta emot SMS."]);
     }
 }

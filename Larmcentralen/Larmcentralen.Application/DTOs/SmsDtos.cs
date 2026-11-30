@@ -24,7 +24,7 @@ public record LastSmsDto(DateTime ReceivedAt, string? From, bool Accepted, strin
 /// <summary>
 /// A change to the SMS settings. Numbers may be written any Swedish way (070-123 45 67, +4670…).
 /// A field left out (null) keeps its value; "" clears the 46elks number and [] removes every sender.
-/// <see cref="ElksUsername"/> and <see cref="ElksPassword"/> are the company's own 46elks API login (best a subaccount);
+/// <see cref="ElksUsername"/> and <see cref="ElksPassword"/> are the company's own 46elks API login;
 /// "" as username removes the saved login (then nothing is fetched). <see cref="Senders"/> (numbers with names) wins
 /// over <see cref="SenderNumbers"/> (numbers only: a number already there keeps its name, a new one is called "Larmsystemet").
 /// </summary>

@@ -149,7 +149,7 @@ else
                         <div class="login-summary">
                             <div class="login-text">
                                 <span>API-användare <span class="mono user" title="@settings.ElksUsername">@Elide(settings.ElksUsername!)</span></span>
-                                <span class="muted small">Lösenordet är sparat krypterat@(settings.LoginChangedAt is { } changed ? $" · ändrat {Format.When(Utc(changed))}" : "")</span>
+                                <span class="muted small">Lösenord sparat@(settings.LoginChangedAt is { } changed ? $" · ändrat {Format.When(Utc(changed))}" : "")</span>
                             </div>
                             <button type="button" class="btn btn-small" disabled="@_saving" @onclick="StartChangeLogin">Byt inloggning</button>
                             <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_saving" OnClick="@(() => _confirmRemoveLogin = true)">Ta bort</OnlineButton>
@@ -173,30 +173,29 @@ else
                         }
                     }
 
-                    @if (TestShown is { } test)
+                    @* A working test is said by the chip in the header; a failed one lists only what is wrong. *@
+                    @if (TestShown is { Ok: false } test)
                     {
-                        <ul class="test-lines" role="status" aria-label="Senaste test">
-                            @for (var i = 0; i < test.Messages.Count; i++)
+                        <ul class="test-lines" role="status" aria-label="Fel vid testet">
+                            @foreach (var line in Problems(test))
                             {
-                                var good = test.Ok || i < test.Messages.Count - 1;
-                                <li class="@(good ? "good" : "bad")"><span class="mark" aria-hidden="true">@(good ? "✓" : "✕")</span>@test.Messages[i]</li>
+                                <li class="bad"><span class="mark" aria-hidden="true">✕</span>@line</li>
                             }
                         </ul>
                     }
 
                     <details class="help" open="@(!HasSavedLogin)">
                         <summary>Var hittar jag inloggningen?</summary>
-                        <ol>
-                            <li>Logga in på 46elks.se.</li>
-                            <li>Öppna <em>Account</em>. Där står API-användarnamn och API-lösenord.</li>
-                            <li>Använd helst ett eget underkonto (<em>subaccount</em>) för Larmcentralen.</li>
-                        </ol>
+                        <p>Logga in på 46elks.se och öppna <em>Account</em>. Där står API-användarnamn och API-lösenord.</p>
                     </details>
                 </div>
 
                 <div class="panel-foot">
                     <OnlineButton Class="btn" Disabled="@(_testing || !HasSavedLogin || Dirty)" OnClick="TestAsync">@(_testing ? "Testar…" : "Testa anslutningen")</OnlineButton>
-                    <span class="hint">@(!HasSavedLogin || Dirty ? "Spara inloggningen först." : "Kontrollerar inloggningen och numret. Inga SMS skickas.")</span>
+                    @if (!HasSavedLogin || Dirty)
+                    {
+                        <span class="hint">Spara inloggningen först.</span>
+                    }
                 </div>
             </section>
 
@@ -590,7 +589,14 @@ else
     private static string Phone(string? number) => ContactDisplay.Phone(number);
 
     /// <summary>A long API username with the middle left out, so the row keeps its width.</summary>
-    private static string Elide(string text) => text.Length <= 28 ? text : $"{text[..12]}…{text[^12..]}";
+    private static string Elide(string text) => text.Length <= 12 ? text : $"{text[..6]}…{text[^4..]}";
+
+    /// <summary>
+    /// What went wrong. A test kept from before the server only reported problems also has the "it works" lines:
+    /// those are left out.
+    /// </summary>
+    private static IEnumerable<string> Problems(SmsConnectionTest test)
+        => test.Messages.Where(m => !m.StartsWith("Inloggningen till 46elks fungerar", StringComparison.Ordinal));
 
     /// <summary>
     /// The international form the server stores (+46…), for comparing what is typed with what is saved. Only for

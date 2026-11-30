@@ -160,7 +160,7 @@ public sealed class ElksApi(HttpClient http) : IElksApi
 }
 
 /// <summary>
-/// The 46elks login: the company's own, saved under SMS-larm (best a subaccount). There is no other: nothing about
+/// The 46elks login: the company's own, saved under SMS-larm. There is no other: nothing about
 /// 46elks is kept in appsettings or user-secrets.
 /// </summary>
 public sealed class ElksAccount(ISmsSettingsService settings)

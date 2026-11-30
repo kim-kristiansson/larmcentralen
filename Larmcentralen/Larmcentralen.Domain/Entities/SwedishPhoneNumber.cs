@@ -31,6 +31,19 @@ public static partial class SwedishPhoneNumber
     public static bool SameNumber(string? a, string? b)
         => Normalise(a) is { } x && x == Normalise(b);
 
+    /// <summary>
+    /// How people write it: a mobile number as 076-686 60 04, any other Swedish number with its trunk 0 (08…); a
+    /// number that isn't Swedish as it was given.
+    /// </summary>
+    public static string Display(string? number)
+    {
+        if (Normalise(number) is not { } international) return number?.Trim() ?? "";
+        var national = "0" + international[3..];
+        return national.Length == 10 && national.StartsWith("07", StringComparison.Ordinal)
+            ? $"{national[..3]}-{national[3..6]} {national[6..8]} {national[8..]}"
+            : national;
+    }
+
     [GeneratedRegex(@"[\s\-().\/]")]
     private static partial Regex Separators();
 

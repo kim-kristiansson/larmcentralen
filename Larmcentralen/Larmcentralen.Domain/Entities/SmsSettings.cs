@@ -24,7 +24,7 @@ public class SmsSettings
     public SmsSender? SenderFor(string? number) => number is null ? null : Senders.FirstOrDefault(s => s.Number == number);
 
     /// <summary>
-    /// The company's own 46elks API username (best a subaccount's). The only 46elks login: until it is set, nothing
+    /// The company's own 46elks API username. The only 46elks login: until it is set, nothing
     /// is fetched from 46elks.
     /// </summary>
     public string? ElksUsername { get; set; }

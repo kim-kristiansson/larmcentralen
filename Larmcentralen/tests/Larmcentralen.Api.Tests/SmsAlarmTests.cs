@@ -107,6 +107,14 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
     [InlineData("+46")]
     public void Other_numbers_are_not_Swedish(string typed) => Assert.Null(SwedishPhoneNumber.Normalise(typed));
 
+    [Theory]
+    [InlineData("+46766866004", "076-686 60 04")]
+    [InlineData("0701234567", "070-123 45 67")]
+    [InlineData("+46812345678", "0812345678")]
+    [InlineData("OCSS", "OCSS")]
+    public void Numbers_are_shown_the_Swedish_way(string number, string shown)
+        => Assert.Equal(shown, SwedishPhoneNumber.Display(number));
+
     [Fact]
     public async Task Settings_are_admin_only()
     {

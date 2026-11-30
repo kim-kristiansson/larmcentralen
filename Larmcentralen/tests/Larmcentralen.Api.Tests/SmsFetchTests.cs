@@ -215,8 +215,24 @@ public sealed class SmsFetchTests : IClassFixture<ApiFactory>
         using var test = await c.PostAsync("api/settings/sms/test", null, Ct);
         var result = (await test.Content.ReadFromJsonAsync<ConnectionTest>(Json, Ct))!;
 
+        // Only the problem, with the numbers as people write them.
         Assert.False(result.Ok);
-        Assert.Contains(result.Messages, m => m.Contains($"{ElksNumber} finns inte på kontot") && m.Contains("+46766869999"));
+        Assert.Equal(["076-686 00 00 finns inte på 46elks-kontot. Kontot har 076-686 99 99."], result.Messages);
+    }
+
+    [Fact]
+    public async Task A_working_connection_is_one_line_even_when_the_number_also_forwards_to_an_address()
+    {
+        using var c = Admin();
+        using (var put = await c.PutAsJsonAsync("api/settings/sms", new { elksNumber = ElksNumber, senderNumbers = new[] { Sender }, elksUsername = "u-test", elksPassword = "test-password" }, Ct))
+            Assert.True(put.IsSuccessStatusCode);
+        _history.Numbers.Add(new ElksNumber(ElksNumber, true, ["sms"], "https://example.invalid/sms"));
+
+        using var test = await c.PostAsync("api/settings/sms/test", null, Ct);
+        var result = (await test.Content.ReadFromJsonAsync<ConnectionTest>(Json, Ct))!;
+
+        Assert.True(result.Ok);
+        Assert.Equal(["Inloggningen fungerar och 076-686 00 00 kan ta emot SMS."], result.Messages);
     }
 
     [Fact]

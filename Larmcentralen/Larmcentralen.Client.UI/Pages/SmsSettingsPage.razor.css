@@ -137,12 +137,11 @@
 .test-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--text-sm); }
 .test-lines li { display: flex; gap: var(--space-2); }
 .test-lines .mark { flex: none; width: 1em; font-weight: 700; }
-.test-lines .good .mark { color: var(--success); }
 .test-lines .bad .mark { color: var(--error); }
 .test-lines .bad { color: var(--error); }
 
 .help summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; }
-.help ol { margin: var(--space-2) 0 0; padding-left: 1.4em; font-size: var(--text-sm); color: var(--ink-soft); display: grid; gap: 2px; }
+.help p { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--ink-soft); }
 
 /* Larmsystemets nummer: a small table edited in its rows. */
 .senders input { width: 100%; min-width: 8rem; }

@@ -144,9 +144,8 @@ Inställningar → SMS-larm (`GET/PUT /api/settings/sms`, admin key). Until both
 away. Numbers can be typed any Swedish way (`070-123 45 67`, `+46 70 123 45 67`) and are stored as `+4670…`.
 
 **The 46elks login.** 46elks only has HTTP Basic auth (API username and API password); there is no
-OAuth or "log in with 46elks". The company enters its own login on the same page, best a 46elks
-*subaccount* made for Larmcentralen (`POST /a1/subaccounts` with a `usagelimit`), so the main account's
-password is never handed out and costs are capped. The password is write-only: the API encrypts it with
+OAuth or "log in with 46elks". The company enters its own login on the same page (the API only reads
+SMS, it never sends any). The password is write-only: the API encrypts it with
 ASP.NET Data Protection and never returns it, and it is not part of the sync. The Data Protection keys
 live in `data/keys/` next to the database (DPAPI-protected on Windows, git-ignored); back them up with
 the database, or the saved password has to be typed in again. This is the only place for the login:
