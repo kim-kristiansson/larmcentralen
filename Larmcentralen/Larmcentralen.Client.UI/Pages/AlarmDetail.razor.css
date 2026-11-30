@@ -88,3 +88,5 @@
 .ack-shared { margin: var(--space-1) 0 0; }
 .ack-differ { color: var(--muted); }
 .ack-also-title { margin: 0 0 var(--space-1); font-weight: 700; }
+.same-code-link { color: var(--ink); }
+.same-code-link strong { font-weight: 700; }

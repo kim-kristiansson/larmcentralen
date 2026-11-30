@@ -89,10 +89,10 @@ else
                             @if (alarm.IsAcknowledgeOnly && alike.Count > 0)
                             {
                                 <p class="shared-with ack-shared">
-                                    <span class="shared-label">Gäller även:</span> @string.Join(", ", alike.Select(v => v.Equipment.Title))
+                                    <span class="shared-label">Gäller även:</span> @UnitLinks(alike)
                                     @if (differ.Count > 0)
                                     {
-                                        <span class="ack-differ"> · inte @string.Join(", ", differ.Select(v => v.Equipment.Title))</span>
+                                        <span class="ack-differ"> · inte @UnitLinks(differ)</span>
                                     }
                                 </p>
                             }
@@ -177,7 +177,7 @@ else
                     @if (alsoFor.Count > 0)
                     {
                         <p class="shared-with" title="Instruktionen är delad. En ändring gäller alla de här larmen.">
-                            <span class="shared-label">Gäller även:</span> @string.Join(", ", alsoFor.Select(a => a.Equipment.Title).Distinct())
+                            <span class="shared-label">Gäller även:</span> @UnitLinks(alsoFor)
                         </p>
                     }
                     <RichContent Markdown="@solution.Content" />
@@ -203,8 +203,7 @@ else
                         .Where(s => _details.Solutions.All(own => own.Id != s.Id)).ToList() ?? [];
                     <div class="same-code-alarm" @key="other.Alarm.Id">
                         <p class="same-code-head">
-                            <a href="larm/@other.Alarm.Id"><strong>@other.Equipment.Title</strong></a>
-                            <span class="muted">· @other.Alarm.Title</span>
+                            <a class="same-code-link" href="larm/@other.Alarm.Id"><strong>@other.Equipment.Title</strong> · @other.Alarm.Title</a>
                             <SeverityBadge Value="@other.Alarm.Severity" />
                         </p>
                         @if (foreign.Count == 0)
@@ -402,6 +401,17 @@ else
             _busy = false;
         }
     }
+
+    /// <summary>"T102, T103": each unit links to its own larm (the same code there), comma separated.</summary>
+    private static RenderFragment UnitLinks(IEnumerable<AlarmView> alarms) => __builder =>
+    {
+        var list = alarms.ToList();
+        for (var i = 0; i < list.Count; i++)
+        {
+            var v = list[i];
+            <a href="larm/@v.Alarm.Id" title="@v.Alarm.Title">@v.Equipment.Title</a>@(i < list.Count - 1 ? ", " : "")
+        }
+    };
 
     /// <summary>Opens "Slå på/av Kvittera först även på samma larm?" with the differing alarms ticked (closed when none differ).</summary>
     private void OfferSame(IReadOnlyList<AlarmView> differ)
