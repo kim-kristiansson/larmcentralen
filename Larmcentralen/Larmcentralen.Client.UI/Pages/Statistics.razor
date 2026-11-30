@@ -341,7 +341,7 @@ else if (_stats is { } s)
                                     <th scope="col" class="n">Antal</th>
                                     @if (CanEdit)
                                     {
-                                        <th scope="col"><span class="visually-hidden">Instruktion</span></th>
+                                        <th scope="col"><span class="visually-hidden">Lägg till åtgärd</span></th>
                                     }
                                 </tr>
                             </thead>
@@ -355,7 +355,7 @@ else if (_stats is { } s)
                                         <td class="n">@r.Count</td>
                                         @if (CanEdit)
                                         {
-                                            <td class="write"><a href="larm/@r.AlarmId/losning/ny" @onclick:stopPropagation="true">Skriv instruktion</a></td>
+                                            <td class="write"><a href="larm/@r.AlarmId#atgarder" @onclick:stopPropagation="true">Lägg till åtgärd</a></td>
                                         }
                                     </tr>
                                 }

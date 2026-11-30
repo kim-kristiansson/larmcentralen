@@ -324,7 +324,7 @@ else
                                     @foreach (var view in shown)
                                     {
                                         <li>
-                                            <a href="larm/@view.Alarm.Id/losning/ny" title="Skriv en instruktion">
+                                            <a href="larm/@view.Alarm.Id#atgarder" title="Lägg till åtgärd">
                                                 @if (!string.IsNullOrWhiteSpace(view.Alarm.AlarmCode))
                                                 {
                                                     <span class="alarm-code">@view.Alarm.AlarmCode</span>
