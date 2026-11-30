@@ -21,6 +21,6 @@ public interface ISmsSettingsRepository
     /// <summary>How many there are of each result.</summary>
     Task<Dictionary<IncomingSmsResult, int>> CountIncomingAsync();
 
-    /// <summary>Removes one unrecognised SMS (by id) or, when null, all of them. False when the one wasn't there.</summary>
-    Task<bool> DeleteUnrecognisedAsync(int? id);
+    /// <summary>Removes one logged SMS with this result (by id) or, when null, all of them. False when the one wasn't there.</summary>
+    Task<bool> DeleteIncomingAsync(IncomingSmsResult result, int? id);
 }

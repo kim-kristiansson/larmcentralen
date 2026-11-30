@@ -219,7 +219,9 @@ public class SmsSettingsService(ISmsSettingsRepository repo, ISecretProtector pr
         => (await repo.GetIncomingAsync(IncomingSms.MaxUnrecognised, IncomingSmsResult.Unrecognised))
             .Select(s => new UnrecognisedSmsDto(s.Id, s.ReceivedAt, s.From, s.Message)).ToList();
 
-    public Task<bool> DeleteUnrecognisedAsync(int? id) => repo.DeleteUnrecognisedAsync(id);
+    public Task<bool> DeleteUnrecognisedAsync(int? id) => repo.DeleteIncomingAsync(IncomingSmsResult.Unrecognised, id);
+
+    public Task<bool> DeleteRejectedAsync(int? id) => repo.DeleteIncomingAsync(IncomingSmsResult.Rejected, id);
 
     private static string Show(string? number) => string.IsNullOrWhiteSpace(number) ? "okänt nummer" : number.Trim();
 

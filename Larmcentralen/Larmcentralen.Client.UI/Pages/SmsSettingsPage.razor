@@ -278,9 +278,9 @@ else
                             @onclick="@(() => SetFilterAsync(IncomingSms.Rejected))">Avvisade <span class="count">@(_incoming?.Rejected ?? 0)</span></button>
                 </div>
                 <span class="spacer"></span>
-                @if (_filter == IncomingSms.Unrecognised && (_incoming?.Unrecognised ?? 0) > 0)
+                @if (_filter is { } shownKind && (shownKind == IncomingSms.Unrecognised ? _incoming?.Unrecognised : _incoming?.Rejected) > 0)
                 {
-                    <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_saving" OnClick="@(() => DeleteUnknownAsync(null))">Rensa alla</OnlineButton>
+                    <OnlineButton Class="btn btn-small btn-danger-outline" Disabled="_saving" OnClick="@(() => DeleteLoggedAsync(shownKind, null))">Rensa alla</OnlineButton>
                 }
             </div>
             @{ var rows = Shown; }
@@ -342,13 +342,10 @@ else
                                         }
                                     </td>
                                     <td class="actions-col">
-                                        @if (sms.Result == IncomingSms.Unrecognised)
+                                        @* Larm rows stay: they are the record of what came in. Unknown and turned-away SMS can be removed. *@
+                                        @if (sms.Result is IncomingSms.Unrecognised or IncomingSms.Rejected)
                                         {
-                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" Disabled="_saving" AriaLabel="Ta bort SMS:et" OnClick="@(() => DeleteUnknownAsync(sms.Id))">Ta bort</OnlineButton>
-                                        }
-                                        else if (IsUnknownSender(sms))
-                                        {
-                                            <button type="button" class="btn btn-small btn-ghost" @onclick="@(() => UseSender(sms.From!))">Byt till det här numret</button>
+                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" Disabled="_saving" AriaLabel="Ta bort SMS:et" OnClick="@(() => DeleteLoggedAsync(sms.Result, sms.Id))">Ta bort</OnlineButton>
                                         }
                                     </td>
                                 </tr>
@@ -577,10 +574,6 @@ else
     private static string RejectReason(IncomingSms sms)
         => sms.ResultText.Contains("godkänd avsändare", StringComparison.Ordinal) ? "Okänd avsändare" : sms.ResultText;
 
-    private bool IsUnknownSender(IncomingSms sms)
-        => sms.Result == IncomingSms.Rejected && sms.From is not null && sms.ResultText.Contains("godkänd avsändare", StringComparison.Ordinal)
-           && !_senders.Any(s => Normalise(s.Number) == sms.From);
-
     private static DateTimeOffset Utc(DateTime at) => new(DateTime.SpecifyKind(at, DateTimeKind.Utc));
 
     private static string Clock(DateTime at) => Utc(at).ToLocalTime().ToString("HH:mm", Format.Swedish);
@@ -712,15 +705,6 @@ else
         row.Problem = null;
     }
 
-    /// <summary>"Byt till det här numret": the first number becomes this one, as a change to save.</summary>
-    private void UseSender(string number)
-    {
-        if (_senders.Count == 0) _senders.Add(new SenderRow { Name = "Larmsystemet" });
-        _senders[0].Number = Phone(number);
-        _senders[0].Editing = false;
-        _message = null;
-    }
-
     private void StartChangeLogin()
     {
         _changingLogin = true;
@@ -783,14 +767,22 @@ else
         }
     }
 
-    /// <summary>Removes one SMS in an unknown format, or all of them when <paramref name="id"/> is null.</summary>
-    private async Task DeleteUnknownAsync(int? id)
+    /// <summary>
+    /// Removes one logged SMS in an unknown format or turned away (<paramref name="result"/>), or all of that kind when
+    /// <paramref name="id"/> is null.
+    /// </summary>
+    private async Task DeleteLoggedAsync(string result, int? id)
     {
         _saving = true;
         _message = _error = null;
         try
         {
-            await Kb.CallApiAsync(async (api, ct) => { await api.DeleteUnrecognisedSmsAsync(id, ct); return true; });
+            await Kb.CallApiAsync(async (api, ct) =>
+            {
+                if (result == IncomingSms.Rejected) await api.DeleteRejectedSmsAsync(id, ct);
+                else await api.DeleteUnrecognisedSmsAsync(id, ct);
+                return true;
+            });
         }
         catch (Exception ex)
         {

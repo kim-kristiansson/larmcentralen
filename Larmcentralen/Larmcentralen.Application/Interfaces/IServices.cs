@@ -117,6 +117,9 @@ public interface ISmsSettingsService
 
     /// <summary>Removes one or, when <paramref name="id"/> is null, all. False when the one wasn't there.</summary>
     Task<bool> DeleteUnrecognisedAsync(int? id);
+
+    /// <summary>Removes one turned-away SMS from the log or, when <paramref name="id"/> is null, all. False when the one wasn't there.</summary>
+    Task<bool> DeleteRejectedAsync(int? id);
 }
 
 /// <summary>Encrypts secrets kept in the database (the 46elks password). Implemented by the API.</summary>

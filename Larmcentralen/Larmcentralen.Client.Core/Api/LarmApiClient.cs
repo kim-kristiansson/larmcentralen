@@ -236,6 +236,13 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    /// <summary>Removes one turned-away SMS from the incoming log, or all of them when <paramref name="id"/> is null.</summary>
+    public async Task DeleteRejectedSmsAsync(int? id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync(id is null ? "api/settings/sms/rejected" : $"api/settings/sms/rejected/{id}", ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     /// <summary>Logs in to 46elks with the saved login and checks the 46elks number. Sends nothing.</summary>
     public async Task<SmsConnectionTest> TestSmsConnectionAsync(CancellationToken ct = default)
     {

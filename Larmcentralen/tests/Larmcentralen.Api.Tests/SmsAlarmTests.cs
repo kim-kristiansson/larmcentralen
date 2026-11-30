@@ -393,4 +393,40 @@ public sealed class SmsAlarmTests : IClassFixture<ApiFactory>
         // Nothing of the refused changes was kept.
         Assert.Equal(named.Senders, (await c.GetFromJsonAsync<NamedSettings>("api/settings/sms", Json, Ct))!.Senders);
     }
+
+    [Fact]
+    public async Task Turned_away_SMS_can_be_removed_from_the_log_but_alarms_cannot()
+    {
+        using var c = Admin();
+        var unit = await SeedUnitAsync(c);
+        await PutSettingsAsync(c, new { elksNumber = ElksNumber, senderNumbers = new[] { Sender } });
+        var first = $"Hej {Unique("")}";
+        var second = $"Hej igen {Unique("")}";
+        var alarmText = $"06:56 / T10-T7 Line : {unit} : M206.6 Ingen svarssignal {Unique("")}";
+        (await SmsAsync("+46709990000", ElksNumber, first)).Dispose();
+        (await SmsAsync("+46709990001", ElksNumber, second)).Dispose();
+        (await SmsAsync(Sender, ElksNumber, alarmText)).Dispose();
+        var log = await IncomingAsync(c);
+        var one = Assert.Single(log.Items, i => i.Message == first);
+        var alarm = Assert.Single(log.Items, i => i.Message == alarmText);
+
+        using (var removed = await c.DeleteAsync($"api/settings/sms/rejected/{one.Id}", Ct))
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        // Only turned-away SMS: an alarm is not found there.
+        using (var notRejected = await c.DeleteAsync($"api/settings/sms/rejected/{alarm.Id}", Ct))
+            Assert.Equal(HttpStatusCode.NotFound, notRejected.StatusCode);
+        log = await IncomingAsync(c);
+        Assert.DoesNotContain(log.Items, i => i.Message == first);
+        Assert.Contains(log.Items, i => i.Message == second);
+
+        using (var all = await c.DeleteAsync("api/settings/sms/rejected", Ct))
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        log = await IncomingAsync(c);
+        Assert.Equal(0, log.Rejected);
+        Assert.Contains(log.Items, i => i.Message == alarmText);
+
+        using var reader = Client(ApiFactory.ReadKey);
+        using var forbidden = await reader.DeleteAsync("api/settings/sms/rejected", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
 }

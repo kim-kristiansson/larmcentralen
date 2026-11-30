@@ -57,6 +57,18 @@ public class SmsSettingsController(ISmsSettingsService service, ElksAccount acco
         return NoContent();
     }
 
+    /// <summary>Removes a turned-away SMS from the incoming log (404 for an id that isn't a turned-away SMS).</summary>
+    [HttpDelete("rejected/{id:int}")]
+    public async Task<IActionResult> DeleteRejected(int id)
+        => await service.DeleteRejectedAsync(id) ? NoContent() : NotFound();
+
+    [HttpDelete("rejected")]
+    public async Task<IActionResult> DeleteAllRejected()
+    {
+        await service.DeleteRejectedAsync(null);
+        return NoContent();
+    }
+
     /// <summary>
     /// Logs in to 46elks with the saved login and checks that the 46elks number is on the account and can take SMS.
     /// Sends nothing; only the result is kept (LastTest in the settings).
