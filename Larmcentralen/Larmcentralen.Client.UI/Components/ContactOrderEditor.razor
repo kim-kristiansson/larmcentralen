@@ -44,7 +44,7 @@
                     {
                         <li class="order-row" @key="person.ContactId">
                             <span class="pos">@(i + 1)</span>
-                            <span class="who"><span class="name">@person.Name</span><span class="role">@person.RoleName</span></span>
+                            <span class="who"><span class="name" title="@person.Name">@person.Name</span><span class="role">@person.RoleName</span></span>
                             <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
                         </li>
                     }
@@ -85,7 +85,7 @@
                                 </svg>
                             </button>
                             <span class="pos">@(index + 1)</span>
-                            <span class="who"><span class="name">@person.Name</span><span class="role">@person.RoleName</span></span>
+                            <span class="who"><span class="name" title="@person.Name">@person.Name</span><span class="role">@person.RoleName</span></span>
                             <span class="phone">@ContactDisplay.Phone(person.Phone)</span>
                             <button type="button" class="remove" disabled="@(!IsOnline || _busy)"
                                     aria-label="@($"Ta bort {person.Name} ur ordningen")" title="Ta bort ur ordningen"

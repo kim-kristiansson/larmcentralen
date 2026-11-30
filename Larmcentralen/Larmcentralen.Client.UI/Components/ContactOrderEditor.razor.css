@@ -1,5 +1,5 @@
 /* "Vem ringer man?": a quiet numbered list with thin dividers. */
-.order { display: grid; gap: var(--space-3); }
+.order { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); container-type: inline-size; }
 .order-title { font-size: var(--text-md); font-weight: 700; margin: 0; }
 .order-note { margin: 0; font-size: var(--text-sm); }
 
@@ -79,3 +79,28 @@
 .copy-open .btn { justify-self: start; }
 .copy-box { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
 .copy-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+/* Narrow places (the edit panels on Avdelningar and Enheter): one compact row per person, never wider than the
+   panel. Handle | number | name (one line, the whole name in its title) with role and phone under it | remove.
+   Kontakter → Kontaktordning has the room for the wide row above. */
+@container (max-width: 480px) {
+  .order-row {
+    display: grid; align-items: center; gap: 0 var(--space-2); min-height: 44px; padding: 4px 4px 4px 0;
+    grid-template-columns: 32px auto minmax(0, 1fr) auto 32px;
+    grid-template-areas: "handle pos name name remove" "handle pos role phone remove";
+  }
+  .order-list.inherited .order-row {
+    grid-template-columns: auto minmax(0, 1fr) auto; padding-left: var(--space-3);
+    grid-template-areas: "pos name name" "pos role phone";
+  }
+  .order-row .who { display: contents; }
+  .order-row .handle { grid-area: handle; width: 32px; height: 36px; }
+  .order-row .remove { grid-area: remove; width: 32px; height: 36px; font-size: var(--text-md); }
+  .order-row .pos { grid-area: pos; min-width: 1.2em; }
+  .order-row .name { grid-area: name; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .order-row .role { grid-area: role; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .order-row .phone { grid-area: phone; display: inline; font-size: var(--text-xs); }
+  .segment { padding: 0 var(--space-3); }
+  .pick { gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+  .pick .name { overflow-wrap: anywhere; }
+}
