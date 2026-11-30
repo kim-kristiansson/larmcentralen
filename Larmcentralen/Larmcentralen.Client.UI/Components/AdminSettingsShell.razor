@@ -104,6 +104,7 @@ else
         new("nav-equipment", "Larm och enheter",
         [
             new("Nytt larm", "larm/ny", Path("larm/ny")),
+            new("Avdelningar", AreaLinks.AreasPage, Path(AreaLinks.AreasPage), Kb.Index.Areas.Count),
             new("Enheter", "installningar/utrustning", Path("installningar/utrustning"), Kb.Index.Equipment.Count),
             new("Enhetstyper", "installningar/enhetstyper", Path("installningar/enhetstyper"),
                 Kb.Index.SupportsEquipmentTypes ? Kb.Index.Types.Count : null),

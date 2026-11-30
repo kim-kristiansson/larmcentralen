@@ -1,0 +1,13 @@
+.trash-link { margin-left: var(--space-2); }
+.list-side { min-width: 0; }
+.note { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.small { font-size: var(--text-sm); }
+
+.areas-table .order-cell { white-space: nowrap; }
+
+/* The avdelning's units as small links in the panel. */
+.unit-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.unit-chip { text-decoration: none; font-weight: 600; color: var(--ink); }
+.unit-chip:hover { border-color: var(--ink); }
+.more { font-size: var(--text-sm); }
+.show-link { font-weight: 600; font-size: var(--text-sm); }
