@@ -45,7 +45,7 @@ interface ToolbarState {
   codeBlock: boolean;
 }
 
-export async function create(root: HTMLElement, markdown: string, placeholder: string, label = "Åtgärd"): Promise<MarkdownEditorHandle> {
+export async function create(root: HTMLElement, markdown: string, placeholder: string, label = "Instruktion"): Promise<MarkdownEditorHandle> {
   const surface = root.querySelector<HTMLElement>(".md-surface");
   const toolbar = root.querySelector<HTMLElement>(".md-toolbar");
   const linkBar = root.querySelector<HTMLElement>(".md-linkbar");

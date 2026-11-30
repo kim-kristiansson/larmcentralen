@@ -9,7 +9,7 @@ public static class HomeModes
 
     public static readonly IReadOnlyList<Info> All =
     [
-        new(HomeMode.Search, "sok", "Sök", "Sök larm och åtgärder. Passar operatörsdatorn."),
+        new(HomeMode.Search, "sok", "Sök", "Sök larm och instruktioner. Passar operatörsdatorn."),
         new(HomeMode.Alerts, "aviseringar", "Aviseringar", "Se larm som kommer in och få aviseringar. Passar mobilen."),
         new(HomeMode.Statistics, "statistik", "Statistik", "Hur ofta larmen kommer. Passar kontoret och underhåll."),
     ];

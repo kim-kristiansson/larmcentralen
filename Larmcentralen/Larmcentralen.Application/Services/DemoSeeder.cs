@@ -278,7 +278,7 @@ public class DemoSeeder(
             var alarmIds = created.Where(c => c.Template.Solution == key).Select(c => c.Id).ToList();
             if (alarmIds.Count == 0) continue;
             var result = await solutions.CreateAsync(new CreateSolutionDto(text.Title, text.Content, 10, text.Time, AlarmIds: alarmIds));
-            if (result.Status != WriteStatus.Ok) throw new SeedException($"Åtgärden {text.Title}: {result.Error}");
+            if (result.Status != WriteStatus.Ok) throw new SeedException($"Instruktionen {text.Title}: {result.Error}");
             solutionCount++;
         }
         // A second åtgärd on one alarm only, so the numbered list and an unshared åtgärd show too.
@@ -287,7 +287,7 @@ public class DemoSeeder(
             1. Regulatorn sitter i skåp **U3**.
             2. Byt säkringen F12 (2 A trög). Reservsäkringar finns i skåpdörren.
             """, 20, "10 min", AlarmIds: [t901Temp]));
-        if (extra.Status != WriteStatus.Ok) throw new SeedException($"Extra åtgärd: {extra.Error}");
+        if (extra.Status != WriteStatus.Ok) throw new SeedException($"Extra instruktion: {extra.Error}");
         solutionCount++;
 
         // Contacts, roles and Kontaktordning, with a unit and an alarm that have their own order.
@@ -330,7 +330,7 @@ public class DemoSeeder(
         }
 
         return new Result(Outcome.Seeded,
-            $"Demodata klar: {AreaNames.Length} avdelningar, {Units.Length} enheter, {created.Count} larm, {solutionCount} åtgärder, "
+            $"Demodata klar: {AreaNames.Length} avdelningar, {Units.Length} enheter, {created.Count} larm, {solutionCount} instruktioner, "
             + $"{People.Length} kontakter och {eventCount} larmhändelser.",
             AreaNames.Length, Units.Length, created.Count, solutionCount, People.Length, eventCount);
     }

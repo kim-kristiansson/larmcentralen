@@ -29,19 +29,20 @@ public static class Format
     public static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     /// <summary>
-    /// "Gör så här" in the search list: "Kvittera", "Kvittera · 2 åtgärder", "1 åtgärd" or "Ingen åtgärd ännu".
+    /// "Gör så här" in the search list: "Kvittera", "Kvittera · 2 instruktioner", "1 instruktion" or "Ingen åtgärd ännu"
+    /// (neither Kvittera nor an instruktion: both are åtgärder).
     /// Kvittera always comes first. The icons are added by the list.
     /// </summary>
     public static string Guidance(AlarmGuidance guidance) => guidance.Kind switch
     {
         GuidanceKind.Acknowledge => "Kvittera",
-        GuidanceKind.AcknowledgeThenSolutions => $"Kvittera · {Count(guidance.SolutionCount, "åtgärd", "åtgärder")}",
-        GuidanceKind.Solutions => Count(guidance.SolutionCount, "åtgärd", "åtgärder"),
+        GuidanceKind.AcknowledgeThenSolutions => $"Kvittera · {Count(guidance.SolutionCount, "instruktion", "instruktioner")}",
+        GuidanceKind.Solutions => Count(guidance.SolutionCount, "instruktion", "instruktioner"),
         _ => "Ingen åtgärd ännu"
     };
 
     /// <summary>
-    /// What a removal takes with it, as a list: "2 enheter, 14 larm och 3 åtgärder". Leaves out what is zero;
+    /// What a removal takes with it, as a list: "2 enheter, 14 larm och 3 instruktioner". Leaves out what is zero;
     /// null when nothing goes along.
     /// </summary>
     public static string? Contents(int units, int alarms, int solutions)
@@ -49,7 +50,7 @@ public static class Format
         var parts = new List<string>();
         if (units > 0) parts.Add(Count(units, "enhet", "enheter"));
         if (alarms > 0) parts.Add(Count(alarms, "larm", "larm"));
-        if (solutions > 0) parts.Add(Count(solutions, "åtgärd", "åtgärder"));
+        if (solutions > 0) parts.Add(Count(solutions, "instruktion", "instruktioner"));
         return parts.Count switch
         {
             0 => null,

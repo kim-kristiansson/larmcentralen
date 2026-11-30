@@ -109,9 +109,9 @@
 
     /// <summary>The Markdown the editor starts with. Read the current text with <see cref="GetMarkdownAsync"/>.</summary>
     [Parameter] public string? InitialMarkdown { get; set; }
-    [Parameter] public string Placeholder { get; set; } = "Skriv åtgärden här…";
+    [Parameter] public string Placeholder { get; set; } = "Skriv instruktionen här…";
     /// <summary>Accessible name of the text area, read by screen readers.</summary>
-    [Parameter] public string Label { get; set; } = "Åtgärd, steg för steg";
+    [Parameter] public string Label { get; set; } = "Instruktion, steg för steg";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

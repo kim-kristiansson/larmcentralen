@@ -76,7 +76,7 @@ else
             {
                 <div class="ack-then">
                     <h2 class="ack-then-title">Kommer larmet tillbaka?</h2>
-                    <p>Går det inte att kvittera, eller kommer larmet direkt igen: följ åtgärderna.</p>
+                    <p>Går det inte att kvittera, eller kommer larmet direkt igen: följ instruktionerna.</p>
                 </div>
             }
         }
@@ -85,17 +85,17 @@ else
         {
         <section class="solutions">
             <div class="section-head">
-                <h2 class="section-title">Åtgärder</h2>
+                <h2 class="section-title">Instruktioner</h2>
                 @if (CanEdit)
                 {
-                    <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{Id}/losning/ny"))">Ny åtgärd</OnlineButton>
+                    <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{Id}/losning/ny"))">Ny instruktion</OnlineButton>
                 }
             </div>
 
             @if (_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly)
             {
                 <div class="empty-state">
-                    <p>Ingen åtgärd är skriven för det här larmet ännu.</p>
+                    <p>Ingen instruktion är skriven för det här larmet ännu.</p>
                 </div>
             }
             @foreach (var (solution, index) in _details.Solutions.Select((s, i) => (s, i)))
@@ -117,7 +117,7 @@ else
                     </header>
                     @if (alsoFor.Count > 0)
                     {
-                        <p class="shared-with" title="Åtgärden är delad. En ändring gäller alla de här larmen.">
+                        <p class="shared-with" title="Instruktionen är delad. En ändring gäller alla de här larmen.">
                             <span class="shared-label">Gäller även:</span> @string.Join(", ", alsoFor.Select(a => a.Equipment.Title).Distinct())
                         </p>
                     }
@@ -138,7 +138,7 @@ else
         {
             <section class="same-code" aria-labelledby="same-code-title">
                 <h2 id="same-code-title" class="section-title">Samma larmkod på andra @Kb.Index.PluralOf(_details.Equipment)</h2>
-                <p class="muted hint">@alarm.AlarmCode på andra enheter av samma typ. Texten är deras egen; en åtgärd som fungerar där kan du använda även här.</p>
+                <p class="muted hint">@alarm.AlarmCode på andra enheter av samma typ. Texten är deras egen; en instruktion som fungerar där kan du använda även här.</p>
                 @foreach (var other in related)
                 {
                     var foreign = Kb.Index.GetDetails(other.Alarm.Id)?.Solutions
@@ -151,7 +151,7 @@ else
                         </p>
                         @if (foreign.Count == 0)
                         {
-                            <p class="muted same-code-none">@(Kb.Index.GetDetails(other.Alarm.Id)?.Solutions.Count > 0 ? "Samma åtgärder som här." : "Ingen åtgärd skriven.")</p>
+                            <p class="muted same-code-none">@(Kb.Index.GetDetails(other.Alarm.Id)?.Solutions.Count > 0 ? "Samma instruktioner som här." : "Ingen instruktion skriven.")</p>
                         }
                         @foreach (var solution in foreign)
                         {
@@ -161,7 +161,7 @@ else
                                     @if (CanEdit)
                                     {
                                         <OnlineButton Class="btn btn-small" Disabled="_busy" OnClick="@(() => UseHereAsync(solution))"
-                                                      Title="Åtgärden visas då även på det här larmet. En ändring gäller båda.">Använd även här</OnlineButton>
+                                                      Title="Instruktionen visas då även på det här larmet. En ändring gäller båda.">Använd även här</OnlineButton>
                                     }
                                 </summary>
                                 <RichContent Markdown="@solution.Content" />
@@ -179,14 +179,14 @@ else
     <ConfirmDialog Open="_confirmDeleteAlarm"
                    Title="Ta bort larmet?"
                    Message="@(_details.Solutions.Any(s => AlsoFor(s).Count > 0)
-                       ? $"”{alarm.Title}” tas bort för alla användare, med åtgärder som bara gäller det här larmet. Delade åtgärder finns kvar för de andra larmen. Det går inte att ångra."
-                       : $"”{alarm.Title}” och alla dess åtgärder tas bort för alla användare. Det går inte att ångra.")"
+                       ? $"”{alarm.Title}” tas bort för alla användare, med instruktioner som bara gäller det här larmet. Delade instruktioner finns kvar för de andra larmen. Det går inte att ångra."
+                       : $"”{alarm.Title}” och alla dess instruktioner tas bort för alla användare. Det går inte att ångra.")"
                    OnConfirm="DeleteAlarmAsync" OnCancel="@(() => _confirmDeleteAlarm = false)" />
 
     @if (_solutionToDelete is { } toDelete && AlsoFor(toDelete) is { Count: > 0 } others)
     {
         <ConfirmDialog Open="true"
-                       Title="Ta bort åtgärden?"
+                       Title="Ta bort instruktionen?"
                        Message="@($"”{toDelete.Title}” gäller även {string.Join(", ", others.Select(a => a.Equipment.Title).Distinct())}. Ta bort den bara här, eller överallt? Det går inte att ångra.")"
                        SecondaryText="Ta bort från det här larmet"
                        ConfirmText="@($"Ta bort överallt ({others.Count + 1} larm)")"
@@ -196,7 +196,7 @@ else
     else
     {
         <ConfirmDialog Open="@(_solutionToDelete is not null)"
-                       Title="Ta bort åtgärden?"
+                       Title="Ta bort instruktionen?"
                        Message="@($"”{_solutionToDelete?.Title}” tas bort för alla användare. Det går inte att ångra.")"
                        OnConfirm="DeleteSolutionAsync" OnCancel="@(() => _solutionToDelete = null)" />
     }
@@ -263,11 +263,11 @@ else
         try
         {
             await Kb.WriteAsync((api, ct) => api.DeleteSolutionAsync(solution.Id, ct));
-            Show("Åtgärden är borttagen.", error: false);
+            Show("Instruktionen är borttagen.", error: false);
         }
         catch (Exception ex)
         {
-            Show($"Åtgärden kunde inte tas bort. {ex.Message}", error: true);
+            Show($"Instruktionen kunde inte tas bort. {ex.Message}", error: true);
         }
     }
 
@@ -285,11 +285,11 @@ else
         try
         {
             await Kb.WriteAsync((api, ct) => api.UnlinkSolutionAsync(Id, solution.Id, ct));
-            Show("Åtgärden är borttagen från det här larmet. De andra larmen har kvar den.", error: false);
+            Show("Instruktionen är borttagen från det här larmet. De andra larmen har kvar den.", error: false);
         }
         catch (Exception ex)
         {
-            Show($"Åtgärden kunde inte tas bort. {ex.Message}", error: true);
+            Show($"Instruktionen kunde inte tas bort. {ex.Message}", error: true);
         }
     }
 
@@ -306,7 +306,7 @@ else
         }
         catch (Exception ex)
         {
-            Show($"Åtgärden kunde inte läggas till. {ex.Message}", error: true);
+            Show($"Instruktionen kunde inte läggas till. {ex.Message}", error: true);
         }
         finally
         {

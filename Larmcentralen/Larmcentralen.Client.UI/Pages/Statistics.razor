@@ -262,7 +262,7 @@ else if (_stats is { } s)
                 <h2 id="top-title">Vanligaste larmen</h2>
                 <p class="panel-why">
                     De larm som kommer oftast@(s.HasPrevious ? ", med ändringen mot förra perioden" : "").
-                    Här lönar det sig mest att skriva bra åtgärder eller åtgärda grundorsaken.
+                    Här lönar det sig mest att skriva bra instruktioner eller åtgärda grundorsaken.
                 </p>
                 @{ var topMax = Math.Max(1, s.TopAlarms.Max(r => r.Count)); }
                 <div class="table-wrap">
@@ -341,7 +341,7 @@ else if (_stats is { } s)
                                     <th scope="col" class="n">Antal</th>
                                     @if (CanEdit)
                                     {
-                                        <th scope="col"><span class="visually-hidden">Åtgärd</span></th>
+                                        <th scope="col"><span class="visually-hidden">Instruktion</span></th>
                                     }
                                 </tr>
                             </thead>
@@ -355,7 +355,7 @@ else if (_stats is { } s)
                                         <td class="n">@r.Count</td>
                                         @if (CanEdit)
                                         {
-                                            <td class="write"><a href="larm/@r.AlarmId/losning/ny" @onclick:stopPropagation="true">Skriv åtgärd</a></td>
+                                            <td class="write"><a href="larm/@r.AlarmId/losning/ny" @onclick:stopPropagation="true">Skriv instruktion</a></td>
                                         }
                                     </tr>
                                 }

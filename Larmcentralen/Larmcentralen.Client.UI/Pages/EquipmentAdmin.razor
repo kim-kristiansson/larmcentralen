@@ -324,7 +324,7 @@ else
                                     @foreach (var view in shown)
                                     {
                                         <li>
-                                            <a href="larm/@view.Alarm.Id/losning/ny" title="Skriv en åtgärd">
+                                            <a href="larm/@view.Alarm.Id/losning/ny" title="Skriv en instruktion">
                                                 @if (!string.IsNullOrWhiteSpace(view.Alarm.AlarmCode))
                                                 {
                                                     <span class="alarm-code">@view.Alarm.AlarmCode</span>
@@ -690,7 +690,7 @@ else
             ? $"{what} flyttas till papperskorgen och försvinner för alla."
             : $"{what} flyttas till papperskorgen med {along} och försvinner för alla.";
         if (preview.AlarmCount > 0)
-            message += " Åtgärder som delas med larm som finns kvar stannar kvar.";
+            message += " Instruktioner som delas med larm som finns kvar stannar kvar.";
         message += " Du kan återställa allt i Inställningar → Papperskorg i 30 dagar.";
         _confirm = new PendingDelete($"Ta bort {name}?", message, delete, done);
     }

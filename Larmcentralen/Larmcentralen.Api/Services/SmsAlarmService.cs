@@ -88,7 +88,7 @@ public partial class SmsAlarmService(
             var title = description.Length > 0 ? description : alarmCode;
             if (title.Length > 300) title = title[..300];
             var result = await alarmService.CreateAsync(new CreateAlarmDto(title, alarmCode, "Låg",
-                $"Lades till automatiskt från ett SMS-larm {DateTime.Now:yyyy-MM-dd HH:mm}. Saknar åtgärder.", unitId.Value));
+                $"Lades till automatiskt från ett SMS-larm {DateTime.Now:yyyy-MM-dd HH:mm}. Saknar instruktioner.", unitId.Value));
             alarm = await alarmRepo.FindByCodeAsync(unitId.Value, alarmCode); // another SMS may have added it meanwhile
             if (alarm is null)
                 return Done($"{alarmCode} på {equipment} finns inte och kunde inte läggas till: {result.Error ?? result.Status.ToString()}");
@@ -101,7 +101,7 @@ public partial class SmsAlarmService(
         // A unit or alarm added from the SMS isn't a write through a controller, so tell the apps here.
         if (added is not null) live.DataChanged();
         await RecordEventAsync(alarm, code, unit, description);
-        var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till åtgärder i larmcentralen.";
+        var addedText = added is null ? "" : $" {added} fanns inte och har lagts till. Lägg till instruktioner i larmcentralen.";
         logger.LogInformation("Alarm {Code} on {Equipment} ({Severity}) received", code, unit, alarm.Severity);
         return new SmsReceived(from, message, IncomingSmsResult.Accepted, $"{code} på {unit} ({alarm.Severity}).{addedText}",
             alarm.Id, unit, code, alarm.Title);
