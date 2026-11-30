@@ -71,9 +71,8 @@ table.rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 .rank th.n, .rank th.trend { text-align: right; }
 .rank td.unit { white-space: nowrap; }
 .rank td.unit b { font-weight: 600; }
-/* "Kod · Larm": the code chip (app.css), a middle dot, then the alarm text, as in the search results. */
-.alarm-name .alarm-code { white-space: nowrap; }
-.title-sep { color: var(--muted); }
+/* "Kod · Larm": the code chip (app.css), then the alarm text, as in the search results. */
+.alarm-name .alarm-code { white-space: nowrap; margin-right: 0.5em; }
 .unit-code { white-space: nowrap; }
 .unit-code code { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-soft); margin-left: 6px; }
 .rank a.t { font-weight: 600; color: var(--ink); text-decoration: none; }

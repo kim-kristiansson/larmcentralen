@@ -33,10 +33,9 @@
 .col-unit { min-width: 0; }
 .unit-title { font-weight: 700; overflow-wrap: anywhere; }
 
-/* "Kod · Larm": the code (the app-wide chip from app.css), a middle dot, then the alarm text, in one line. */
+/* "Kod · Larm": the code (the app-wide chip from app.css), then the alarm text, in one line. The dot is only in the header. */
 .col-title { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-.col-title .alarm-code { white-space: nowrap; }
-.title-sep { color: var(--muted); }
+.col-title .alarm-code { white-space: nowrap; margin-right: 0.5em; }
 
 .col-guidance { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; text-align: right; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .guidance-icon { flex: none; font-weight: 700; }

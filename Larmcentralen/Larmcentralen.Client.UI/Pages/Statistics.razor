@@ -758,9 +758,9 @@ else if (_stats is { } s)
         _ => @<span>±0 %</span>,
     };
 
-    /// <summary>"M200.1 · Temperatur elskåp", as in the search results.</summary>
+    /// <summary>"[M200.1] Temperatur elskåp", as in the search results.</summary>
     private static RenderFragment AlarmName(StatisticsAlarm r) =>
-        @<span class="alarm-name">@if (r.AlarmCode is { } alarmCode) {<code class="alarm-code">@alarmCode</code><span class="title-sep" aria-hidden="true"> · </span>}<a class="t" href="larm/@r.AlarmId">@r.Title</a></span>;
+        @<span class="alarm-name">@if (r.AlarmCode is { } alarmCode) {<code class="alarm-code">@alarmCode</code>}<a class="t" href="larm/@r.AlarmId">@r.Title</a></span>;
 
     /// <summary>Severity as coloured text with its shape, quieter than the badge for tables.</summary>
     private static RenderFragment SeverityText(string severity) =>
