@@ -15,3 +15,4 @@
 .without-list a:hover span:last-child { text-decoration: underline; }
 .without-list .alarm-code { flex: none; }
 .show-all { padding: 0; font-weight: 600; font-size: var(--text-sm); cursor: pointer; }
+.units-table .group-row th:focus { outline: none; }

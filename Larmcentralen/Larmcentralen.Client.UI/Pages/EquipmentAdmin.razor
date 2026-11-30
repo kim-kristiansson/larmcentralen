@@ -20,14 +20,13 @@ else
     <div class="admin-head">
         <h1>Enheter</h1>
         <div class="admin-head-actions">
-            <OnlineButton Class="btn" OnClick="StartNewArea">Ny avdelning</OnlineButton>
             <OnlineButton Class="btn btn-primary" Disabled="@(Kb.Index.Areas.Count == 0)"
-                          Title="@(Kb.Index.Areas.Count == 0 ? "Lägg till en avdelning först" : null)"
+                          Title="@(Kb.Index.Areas.Count == 0 ? "Lägg till en avdelning först, under Avdelningar" : null)"
                           OnClick="@(() => StartNewUnit(null))">+ Ny enhet</OnlineButton>
         </div>
     </div>
     <p class="admin-sub">
-        @Format.Count(Kb.Index.Areas.Count, "avdelning", "avdelningar") · @Format.Count(Kb.Index.Equipment.Count, "enhet", "enheter").
+        @Format.Count(Kb.Index.Equipment.Count, "enhet", "enheter") på @Format.Count(Kb.Index.Areas.Count, "avdelning", "avdelningar"). Avdelningarna lägger du till och ändrar under <a href="@AreaLinks.AreasPage">Avdelningar</a>.
         Borttaget hamnar i <a href="installningar/papperskorg">papperskorgen</a> i 30 dagar.
         Typerna och vilken typ en ny enhet får bestämmer du under <a href="installningar/enhetstyper">Enhetstyper</a>.
     </p>
@@ -79,8 +78,8 @@ else
             {
                 <div class="empty-state">
                     <h2>Inga avdelningar ännu</h2>
-                    <p>Börja med en avdelning, till exempel en linje. Sedan lägger du till enheterna på den.</p>
-                    <OnlineButton Class="btn btn-primary" OnClick="StartNewArea">Ny avdelning</OnlineButton>
+                    <p>Lägg till en avdelning först, till exempel en linje. Sedan lägger du till enheterna på den här.</p>
+                    <a class="btn btn-primary" href="@AreaLinks.AreasPage">Gå till Avdelningar</a>
                 </div>
             }
             else
@@ -107,10 +106,11 @@ else
                             var units = all.Where(Matches).OrderBy(e => e.Title, AlarmIndex.NaturalOrder).ToList();
                             if (Filtering && units.Count == 0) continue;
                             shownAny = true;
-                            var areaSelected = _mode == Mode.EditArea && _editingId == area.Id;
+                            var areaShown = _shownArea == area.Id;
+                            var areaId = area.Id;
                             <tbody @key="area.Id">
-                                <tr class="group-row @(areaSelected ? "selected" : "")">
-                                    <th scope="colgroup" colspan="4">
+                                <tr class="group-row @(areaShown ? "selected" : "")">
+                                    <th scope="colgroup" colspan="4" id="area-@area.Id" tabindex="-1" @ref="_groupHeads[areaId]">
                                         <span class="group-name">@area.Name</span>
                                         <span class="group-count">· @Format.Count(all.Count, "enhet", "enheter")</span>
                                     </th>
@@ -133,8 +133,6 @@ else
                                     <td class="actions-col">
                                         <span class="row-actions">
                                             <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Ny enhet på {area.Name}")" OnClick="@(() => StartNewUnit(area.Id))">+ Enhet</OnlineButton>
-                                            <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Byt namn på {area.Name}")" OnClick="@(() => StartEditArea(area))">Byt namn</OnlineButton>
-                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" AriaLabel="@($"Ta bort {area.Name}")" OnClick="@(() => AskDeleteArea(area))">Ta bort</OnlineButton>
                                         </span>
                                     </td>
                                 </tr>
@@ -209,54 +207,6 @@ else
             @if (_mode == Mode.None)
             {
                 <p class="panel-hint">Välj en enhet i listan för att ändra den, eller lägg till en med Ny enhet.</p>
-            }
-            else if (_mode is Mode.NewArea or Mode.EditArea)
-            {
-                <div class="panel-body">
-                    <EditForm Model="_area" OnValidSubmit="SaveAreaAsync" class="form" id="panel-form" @key="(_mode, _editingId)">
-                        <DataAnnotationsValidator />
-                        <h2 class="panel-title">@(_mode == Mode.NewArea ? "Ny avdelning" : _editingTitle)</h2>
-                        @if (_mode == Mode.EditArea)
-                        {
-                            <p class="panel-sub">Avdelning · @Format.Count(Kb.Index.EquipmentInArea(_editingId).Count(), "enhet", "enheter")</p>
-                        }
-                        <label>
-                            <span>Namn</span>
-                            <InputText @bind-Value="_area.Title" placeholder="t.ex. SQ-linjen (OCSS)" />
-                            <ValidationMessage For="() => _area.Title" />
-                        </label>
-                        @if (_error is not null)
-                        {
-                            <p class="error" role="alert">@_error</p>
-                        }
-                    </EditForm>
-                    @if (_mode == Mode.EditArea && _editingId is { } areaId && Kb.Index.SupportsContacts)
-                    {
-                        var areaOrder = Kb.Index.AreaOrder(areaId);
-                        <section class="panel-section" aria-labelledby="panel-order-title">
-                            <h3 id="panel-order-title">Kontaktordning</h3>
-                            <p>
-                                @if (areaOrder.Count == 0)
-                                {
-                                    <span class="muted">Ingen kontaktordning.</span>
-                                }
-                                else
-                                {
-                                    @string.Join(", ", areaOrder.Select(c => c.Name))
-                                }
-                            </p>
-                            <p><a href="@ContactLinks.Kontaktordning(areaId)">@(areaOrder.Count == 0 ? "Välj kontaktordning" : "Ändra kontaktordningen") →</a></p>
-                        </section>
-                    }
-                </div>
-                <div class="panel-footer">
-                    <OnlineButton Type="submit" Form="panel-form" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : "Spara")</OnlineButton>
-                    <button type="button" class="btn" @onclick="Close" disabled="@_saving">Avbryt</button>
-                    @if (_mode == Mode.EditArea && Kb.Index.Areas.FirstOrDefault(a => a.Id == _editingId) is { } editingArea)
-                    {
-                        <OnlineButton Class="btn btn-danger-outline push" Disabled="_saving" OnClick="@(() => AskDeleteArea(editingArea))">Ta bort</OnlineButton>
-                    }
-                </div>
             }
             else
             {
@@ -387,6 +337,12 @@ else
     [SupplyParameterFromQuery(Name = "avdelning")] public int? OldAreaLink { get; set; }
     private int? _openedFromQuery;
 
+    /// <summary>?visa=3 (from Avdelningar): scrolls to that avdelning's units and marks its header.</summary>
+    [SupplyParameterFromQuery(Name = "visa")] public int? ShowArea { get; set; }
+    private int? _shownArea;
+    private int? _focusArea;
+    private readonly Dictionary<int, ElementReference> _groupHeads = [];
+
     protected override void OnParametersSet()
     {
         if (OldAreaLink is { } areaId)
@@ -394,7 +350,21 @@ else
             Back.Replace(ContactLinks.Kontaktordning(areaId));
             return;
         }
+        if (ShowArea is { } shown && shown != _shownArea)
+        {
+            _shownArea = _focusArea = shown;
+            ClearFilter();
+        }
         OpenFromQuery();
+    }
+
+    /// <summary>A link to one avdelning's units puts its header in view (and focus) once it is on screen.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusArea is not { } id || !_groupHeads.TryGetValue(id, out var head)) return;
+        _focusArea = null;
+        try { await head.FocusAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { }
     }
 
     /// <summary>Tried again after each sync: on a cold start the unit may not be in the local copy yet.</summary>
@@ -408,12 +378,11 @@ else
         _openedFromQuery = unitId;
     }
 
-    private enum Mode { None, NewArea, EditArea, NewUnit, EditUnit }
+    private enum Mode { None, NewUnit, EditUnit }
 
     private Mode _mode;
     private int? _editingId;
     private string? _editingTitle;
-    private readonly AreaForm _area = new();
     private readonly UnitForm _unit = new();
     private bool _saving;
     private string? _error;
@@ -439,8 +408,6 @@ else
 
     private string PanelLabel => _mode switch
     {
-        Mode.NewArea => "Ny avdelning",
-        Mode.EditArea => $"Avdelningen {_editingTitle}",
         Mode.NewUnit => "Ny enhet",
         Mode.EditUnit => $"Enheten {_editingTitle}",
         _ => "Ändra"
@@ -525,22 +492,6 @@ else
         _editingTitle = null;
     }
 
-    private void StartNewArea()
-    {
-        Reset();
-        _area.Title = "";
-        _mode = Mode.NewArea;
-    }
-
-    private void StartEditArea(Area area)
-    {
-        Reset();
-        _editingId = area.Id;
-        _editingTitle = area.Name;
-        _area.Title = area.Title;
-        _mode = Mode.EditArea;
-    }
-
     private void StartNewUnit(int? areaId)
     {
         Reset();
@@ -598,37 +549,6 @@ else
         _error = null;
     }
 
-    private async Task SaveAreaAsync()
-    {
-        _saving = true;
-        _error = null;
-        var title = _area.Title.Trim();
-        var request = new SaveAreaRequest(title);
-        try
-        {
-            if (_mode == Mode.NewArea)
-            {
-                await Kb.WriteAsync((api, ct) => api.CreateAreaAsync(request, ct));
-                _message = $"Avdelningen {title} är tillagd.";
-            }
-            else
-            {
-                var id = _editingId!.Value;
-                await Kb.WriteAsync((api, ct) => api.UpdateAreaAsync(id, request, ct));
-                _message = $"Avdelningen heter nu {title}.";
-            }
-            _mode = Mode.None;
-        }
-        catch (Exception ex)
-        {
-            _error = $"Avdelningen kunde inte sparas. {Reason(ex)}";
-        }
-        finally
-        {
-            _saving = false;
-        }
-    }
-
     private async Task SaveUnitAsync()
     {
         _saving = true;
@@ -661,22 +581,18 @@ else
         }
     }
 
-    private Task AskDeleteArea(Area area) => AskDeleteAsync(true, area.Id, area.Name,
-        () => Kb.WriteAsync((api, ct) => api.DeleteAreaAsync(area.Id, ct)),
-        $"Avdelningen {area.Name} ligger nu i papperskorgen.");
-
-    private Task AskDeleteUnit(Equipment unit) => AskDeleteAsync(false, unit.Id, unit.Title,
+    private Task AskDeleteUnit(Equipment unit) => AskDeleteAsync(unit.Id, unit.Title,
         () => Kb.WriteAsync((api, ct) => api.DeleteEquipmentAsync(unit.Id, ct)),
         $"{unit.Title} ligger nu i papperskorgen.");
 
     /// <summary>Asks the server what would go along (the confirmation names it), then asks the admin.</summary>
-    private async Task AskDeleteAsync(bool isArea, int id, string name, Func<Task> delete, string done)
+    private async Task AskDeleteAsync(int id, string name, Func<Task> delete, string done)
     {
         Reset();
         TrashPreview preview;
         try
         {
-            preview = await Kb.CallApiAsync((api, ct) => api.PreviewRemovalAsync(isArea, id, ct));
+            preview = await Kb.CallApiAsync((api, ct) => api.PreviewRemovalAsync(false, id, ct));
         }
         catch (Exception ex)
         {
@@ -684,8 +600,8 @@ else
             return;
         }
 
-        var along = Format.Contents(isArea ? preview.EquipmentCount : 0, preview.AlarmCount, preview.SolutionCount);
-        var what = isArea ? "Avdelningen" : "Enheten";
+        var along = Format.Contents(0, preview.AlarmCount, preview.SolutionCount);
+        const string what = "Enheten";
         var message = along is null
             ? $"{what} flyttas till papperskorgen och försvinner för alla."
             : $"{what} flyttas till papperskorgen med {along} och försvinner för alla.";
@@ -715,13 +631,6 @@ else
 
     /// <summary>The API's own explanation (it writes it in Swedish) when there is one, else the general message.</summary>
     private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
-
-    private sealed class AreaForm
-    {
-        [Required(ErrorMessage = "Ange avdelningens namn.")]
-        [MaxLength(100, ErrorMessage = "Högst 100 tecken.")]
-        public string Title { get; set; } = "";
-    }
 
     private sealed class UnitForm
     {
