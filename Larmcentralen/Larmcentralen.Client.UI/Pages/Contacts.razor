@@ -284,12 +284,12 @@ else
         {
             @* Kontaktordning: each avdelning's default order, used for its units and alarms unless they have their own. *@
             <div id="panel-order" role="tabpanel" aria-labelledby="tab-order">
-                <p class="muted order-intro">Vem som rings, och i vilken ordning, när ett larm kommer från avdelningen. En enhet eller ett larm kan ha en egen ordning: den väljer du under Utrustning eller i Redigera larm.</p>
+                <p class="muted order-intro">Vem som rings, och i vilken ordning, när ett larm kommer från avdelningen. En enhet eller ett larm kan ha en egen ordning: den väljer du under Enheter eller i Redigera larm.</p>
                 @if (Kb.Index.Areas.Count == 0)
                 {
                     <div class="empty-state">
                         <h2>Inga avdelningar ännu</h2>
-                        <p>Lägg till avdelningarna under <a href="installningar/utrustning">Utrustning</a> först.</p>
+                        <p>Lägg till avdelningarna under <a href="installningar/utrustning">Enheter</a> först.</p>
                     </div>
                 }
                 @foreach (var area in Kb.Index.Areas)

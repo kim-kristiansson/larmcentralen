@@ -8,7 +8,7 @@ public enum ContactsTab { People, Roles, Order }
 
 /// <summary>
 /// Where contact things are edited. Each avdelning's default calling order ("Kontaktordning") lives on the Kontakter
-/// page, tab Kontaktordning; a unit's own order in its Ändra view on Utrustning; an alarm's in Redigera larm.
+/// page, tab Kontaktordning; a unit's own order in its Ändra view on Enheter; an alarm's in Redigera larm.
 /// </summary>
 public static class ContactLinks
 {

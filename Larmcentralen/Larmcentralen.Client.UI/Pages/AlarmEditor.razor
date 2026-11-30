@@ -6,7 +6,7 @@
 <PageTitle>@(IsNew ? "Nytt larm" : "Redigera larm") · Larmcentralen</PageTitle>
 
 <AdminSettingsShell Enabled="IsNew">
-<p class="back"><a href="@BackHref">← @(IsNew ? (FromUnit is null ? "Tillbaka till inställningar" : "Tillbaka till utrustning") : "Tillbaka till larmet")</a></p>
+<p class="back"><a href="@BackHref">← @(IsNew ? (FromUnit is null ? "Tillbaka till inställningar" : "Tillbaka till enheter") : "Tillbaka till larmet")</a></p>
 <h1 class="page-title">@(IsNew ? "Nytt larm" : "Redigera larm")</h1>
 
 @if (!CanEdit)
@@ -148,10 +148,10 @@ else
 @code {
     [Parameter] public int? Id { get; set; }
 
-    /// <summary>"Nytt larm" on a unit in Utrustning opens larm/ny?enhet=7: the unit is picked already.</summary>
+    /// <summary>"Nytt larm" on a unit in Enheter opens larm/ny?enhet=7: the unit is picked already.</summary>
     [SupplyParameterFromQuery(Name = "enhet")] public int? FromUnit { get; set; }
 
-    /// <summary>New alarms are started from Inställningar (or a unit in Utrustning), so that is where Back goes.</summary>
+    /// <summary>New alarms are started from Inställningar (or a unit in Enheter), so that is where Back goes.</summary>
     private string BackHref => !IsNew ? $"larm/{Id}" : FromUnit is null ? "installningar" : "installningar/utrustning";
 
     private bool IsNew => Id is null;

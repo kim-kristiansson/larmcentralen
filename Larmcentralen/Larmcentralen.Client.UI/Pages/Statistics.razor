@@ -570,7 +570,7 @@ else if (_stats is { } s)
             .OrderBy(e => e.Title, AlarmIndex.NaturalOrder);
     }
 
-    /// <summary>As in the server and Utrustning: Övrigt is every unit without one of the other types.</summary>
+    /// <summary>As in the server and Enheter: Övrigt is every unit without one of the other types.</summary>
     private bool HasType(Equipment unit, EquipmentType type)
     {
         var name = AlarmIndex.TypeOf(unit);

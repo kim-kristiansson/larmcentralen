@@ -4,20 +4,20 @@
 @inject NavigationManager Nav
 @inject SearchState Search
 
-<PageTitle>Utrustning · Larmcentralen</PageTitle>
+<PageTitle>Enheter · Larmcentralen</PageTitle>
 
 <AdminSettingsShell>
 <p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
 
 @if (!CanEdit)
 {
-    <h1 class="page-title">Utrustning</h1>
+    <h1 class="page-title">Enheter</h1>
     <NoEditAccess />
 }
 else
 {
     <div class="admin-head">
-        <h1>Utrustning</h1>
+        <h1>Enheter</h1>
         <div class="admin-head-actions">
             <OnlineButton Class="btn" OnClick="StartNewArea">Ny avdelning</OnlineButton>
             <OnlineButton Class="btn btn-primary" Disabled="@(Kb.Index.Areas.Count == 0)"
