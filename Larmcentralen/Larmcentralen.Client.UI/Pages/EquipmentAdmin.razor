@@ -571,7 +571,10 @@ else
         _typedTitle = e.Value as string;
         if (_typeFromRule) _unit.EquipmentType = Kb.Index.TypeForTitle(_typedTitle)?.Name ?? AlarmIndex.OtherType;
         // The handler is passed through InputText, which re-renders only itself: show the new type and help line now.
+        // BL0012 can't see that the event lands on InputText, not on this page, so the call is needed.
+#pragma warning disable BL0012
         StateHasChanged();
+#pragma warning restore BL0012
     }
 
     private void TypePickedByHand() => _typeFromRule = false;

@@ -480,7 +480,8 @@ else if (_stats is { } s)
         var cts = _cts = new CancellationTokenSource();
         _loading = true;
         _unitMissing = false;
-        StateHasChanged();
+        // No render here: every caller already renders the loading state once this method awaits
+        // (event handlers, OnParametersSetAsync, and Load through the base class's OnKbChanged).
         try
         {
             if (EquipmentId is { } unitId)
@@ -520,7 +521,10 @@ else if (_stats is { } s)
             if (ReferenceEquals(cts, _cts))
             {
                 _loading = false;
+                // Needed for the retry from Load (InvokeAsync, not an event), which nothing renders when it ends.
+#pragma warning disable BL0012
                 StateHasChanged();
+#pragma warning restore BL0012
             }
         }
     }
