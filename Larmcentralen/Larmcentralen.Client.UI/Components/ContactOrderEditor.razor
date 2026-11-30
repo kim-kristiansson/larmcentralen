@@ -84,11 +84,11 @@
                         var index = i;
                         var last = index == _list.Count - 1;
                         <li class="order-row" data-order-row @key="person.ContactId" @onkeydown="e => RowKeyAsync(e, person.ContactId)">
-                            <button type="button" class="handle" data-drag-handle @ref="_refs[(person.ContactId, Part.Handle)]"
+                            <button type="button" class="handle" data-drag-handle draggable="false" @ref="_refs[(person.ContactId, Part.Handle)]"
                                     aria-label="@($"Flytta {person.Name}, {ContactOrderText.Calls(index + 1)}. Dra, eller tryck pil upp eller ner.")"
                                     title="Dra för att flytta, eller använd pil upp och ner"
                                     disabled="@(!IsOnline)" @onkeydown="e => HandleKeyAsync(e, person.ContactId)">
-                                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor">
+                                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor" draggable="false">
                                     <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" />
                                     <circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
                                 </svg>

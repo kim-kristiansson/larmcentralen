@@ -203,10 +203,19 @@ export function attach(list: HTMLElement, target: DropTarget): { dispose: () => 
     if (drag && e.pointerId === drag.pointerId) end(false);
   };
 
+  // A press on the handle must not start the browser's own drag (of the button, its icon or a text selection): in
+  // the app's window that drag takes over the mouse until it is let go, so the page gets no moves at all and the
+  // list looks frozen. preventDefault on pointerdown does not stop it; it takes mousedown and dragstart.
+  const onMouseDown = (e: MouseEvent): void => {
+    if ((e.target as Element | null)?.closest("[data-drag-handle]")) e.preventDefault();
+  };
+  const onDragStart = (e: DragEvent): void => e.preventDefault();
   list.addEventListener("pointerdown", onDown);
   list.addEventListener("pointermove", onMove);
   list.addEventListener("pointerup", onUp);
   list.addEventListener("pointercancel", onCancel);
+  list.addEventListener("mousedown", onMouseDown);
+  list.addEventListener("dragstart", onDragStart);
   // Says the list can be dragged (the app's own checks wait for it).
   list.setAttribute("data-drag-ready", "");
   return {
@@ -217,6 +226,8 @@ export function attach(list: HTMLElement, target: DropTarget): { dispose: () => 
       list.removeEventListener("pointermove", onMove);
       list.removeEventListener("pointerup", onUp);
       list.removeEventListener("pointercancel", onCancel);
+      list.removeEventListener("mousedown", onMouseDown);
+      list.removeEventListener("dragstart", onDragStart);
     },
   };
 }
