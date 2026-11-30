@@ -1,0 +1,11 @@
+@inject BackNavigation Back
+@* "← Tillbaka": to the page you came from, or to Fallback (a parent page) when there is none. *@
+
+<p class="back"><a href="@Fallback" @onclick="GoBack" @onclick:preventDefault="true">← Tillbaka</a></p>
+
+@code {
+    /// <summary>Where Tillbaka goes when there is no earlier page, e.g. right after the app started.</summary>
+    [Parameter, EditorRequired] public string Fallback { get; set; } = "";
+
+    private Task GoBack() => Back.BackAsync(Fallback);
+}

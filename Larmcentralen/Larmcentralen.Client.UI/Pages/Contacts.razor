@@ -2,11 +2,12 @@
 @inherits KnowledgeBaseComponent
 @using Larmcentralen.Client.Core.Api
 @inject NavigationManager Nav
+@inject BackNavigation Back
 
 <PageTitle>Kontakter · Larmcentralen</PageTitle>
 
 <AdminSettingsShell>
-<p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
+<BackLink Fallback="installningar" />
 <h1 class="page-title">Kontakter</h1>
 
 @if (!CanEdit)
@@ -421,7 +422,7 @@ else
             _ => ContactLinks.ContactsPage
         };
         if (!string.Equals(Nav.ToBaseRelativePath(Nav.Uri), href, StringComparison.OrdinalIgnoreCase))
-            Nav.NavigateTo(href, replace: true);
+            Back.Replace(href);
     }
 
     /// <summary>Left and right arrows move between the tabs, Home and End to the first and last, as in any tab list.</summary>

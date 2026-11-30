@@ -2,11 +2,12 @@
 @inherits KnowledgeBaseComponent
 @inject RecentAlarms Recent
 @inject NavigationManager Nav
+@inject BackNavigation Back
 @inject IFileSaveService FileSaver
 
 <PageTitle>@(_details?.Alarm.Title ?? "Larm") · Larmcentralen</PageTitle>
 
-<p class="back"><a href="sok">← Tillbaka till sökningen</a></p>
+<BackLink Fallback="sok" />
 
 @if (_details is null)
 {
@@ -246,7 +247,7 @@ else
         {
             await Kb.WriteAsync((api, ct) => api.DeleteAlarmAsync(Id, ct));
             await Recent.RemoveAsync(Id);
-            Nav.NavigateTo("sok");
+            await Back.LeaveAsync("sok");
         }
         catch (Exception ex)
         {

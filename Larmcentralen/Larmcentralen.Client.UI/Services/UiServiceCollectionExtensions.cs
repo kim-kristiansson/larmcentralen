@@ -12,6 +12,7 @@ public static class UiServiceCollectionExtensions
     public static IServiceCollection AddLarmcentralenUi(this IServiceCollection services)
     {
         services.AddSingleton<SearchState>();
+        services.AddScoped<BackNavigation>();
         services.TryAddSingleton<IThemeStore, InMemoryThemeStore>();
         return services;
     }

@@ -2,12 +2,13 @@
 @inherits KnowledgeBaseComponent
 @using Larmcentralen.Client.Core.Api
 @inject NavigationManager Nav
+@inject BackNavigation Back
 @inject SearchState Search
 
 <PageTitle>Enheter · Larmcentralen</PageTitle>
 
 <AdminSettingsShell>
-<p class="back"><a href="installningar">← Tillbaka till inställningar</a></p>
+<BackLink Fallback="installningar" />
 
 @if (!CanEdit)
 {
@@ -390,7 +391,7 @@ else
     {
         if (OldAreaLink is { } areaId)
         {
-            Nav.NavigateTo(ContactLinks.Kontaktordning(areaId), replace: true);
+            Back.Replace(ContactLinks.Kontaktordning(areaId));
             return;
         }
         OpenFromQuery();

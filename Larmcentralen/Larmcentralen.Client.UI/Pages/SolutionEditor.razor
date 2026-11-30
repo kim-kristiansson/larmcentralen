@@ -1,11 +1,11 @@
 @page "/larm/{AlarmId:int}/losning/ny"
 @page "/larm/{AlarmId:int}/losning/{Id:int}/redigera"
 @inherits KnowledgeBaseComponent
-@inject NavigationManager Nav
+@inject BackNavigation Back
 
 <PageTitle>@(IsNew ? "Ny åtgärd" : "Redigera åtgärd") · Larmcentralen</PageTitle>
 
-<p class="back"><a href="@BackUrl">← @(_alarm is null ? "Tillbaka till sökningen" : "Tillbaka till larmet")</a></p>
+<BackLink Fallback="@BackUrl" />
 
 @if (!CanEdit)
 {
@@ -150,7 +150,7 @@ else
 
         <div class="form-actions">
             <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : SaveText)</OnlineButton>
-            <a class="btn" href="@BackUrl">Avbryt</a>
+            <button type="button" class="btn" @onclick="() => Back.BackAsync(BackUrl)">Avbryt</button>
         </div>
     </EditForm>
 }
@@ -182,7 +182,7 @@ else
     private string _search = "";
     private IReadOnlyList<AlarmView> _searchHits = [];
 
-    private string BackUrl => _alarm is null ? "" : $"larm/{_alarm.Alarm.Id}";
+    private string BackUrl => $"larm/{AlarmId}";
 
     protected override void OnParametersSet()
     {
@@ -300,7 +300,7 @@ else
             _selected.Add(AlarmId);
             _rows = Kb.Index.SameCode(AlarmId).ToList();
             _loadedFor = (AlarmId, copyId);
-            Nav.NavigateTo($"larm/{AlarmId}/losning/{copyId}/redigera", replace: true);
+            Back.Replace($"larm/{AlarmId}/losning/{copyId}/redigera");
         }
         catch (Exception ex)
         {
@@ -333,7 +333,7 @@ else
                 await Kb.WriteAsync((api, ct) => api.UpdateSolutionAsync(
                     _solutionId!.Value, new UpdateSolutionRequest(title, content, _form.SortOrder, time, alarmIds), ct));
 
-            Nav.NavigateTo($"larm/{AlarmId}");
+            await Back.LeaveAsync($"larm/{AlarmId}");
         }
         catch (Exception ex)
         {

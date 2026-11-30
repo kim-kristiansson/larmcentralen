@@ -2,13 +2,14 @@
 @page "/statistik/enhet/{EquipmentId:int}"
 @inherits KnowledgeBaseComponent
 @inject NavigationManager Nav
+@inject BackNavigation Back
 @inject SearchState Search
 
 <PageTitle>Statistik@(_unit is { } titled && IsUnitView ? $" {titled.Title}" : "") · Larmcentralen</PageTitle>
 
 @if (IsUnitView)
 {
-    <p class="back"><a href="statistik">‹ Statistik för alla enheter</a></p>
+    <BackLink Fallback="statistik" />
     @if (_unit is { } head)
     {
         <div class="unit-head">
@@ -552,12 +553,12 @@ else if (_stats is { } s)
     private Task FiltersChangedAsync()
     {
         if (!IsUnitView) return FetchAsync();
-        Nav.NavigateTo("statistik");
+        Back.Replace("statistik");
         return Task.CompletedTask;
     }
 
     private void OnUnitChanged(ChangeEventArgs e)
-        => Nav.NavigateTo(int.TryParse(e.Value?.ToString(), out var id) ? $"statistik/enhet/{id}" : "statistik");
+        => Back.Replace(int.TryParse(e.Value?.ToString(), out var id) ? $"statistik/enhet/{id}" : "statistik");
 
     /// <summary>The units in the chosen avdelning and of the chosen type, in natural order; the one shown is always there.</summary>
     private IEnumerable<Equipment> UnitOptions()

@@ -2,11 +2,12 @@
 @page "/larm/{Id:int}/redigera"
 @inherits KnowledgeBaseComponent
 @inject NavigationManager Nav
+@inject BackNavigation Back
 
 <PageTitle>@(IsNew ? "Nytt larm" : "Redigera larm") · Larmcentralen</PageTitle>
 
 <AdminSettingsShell Enabled="IsNew">
-<p class="back"><a href="@BackHref">← @(IsNew ? (FromUnit is null ? "Tillbaka till inställningar" : "Tillbaka till enheter") : "Tillbaka till larmet")</a></p>
+<BackLink Fallback="@BackHref" />
 <h1 class="page-title">@(IsNew ? "Nytt larm" : "Redigera larm")</h1>
 
 @if (!CanEdit)
@@ -130,7 +131,7 @@ else
 
         <div class="form-actions">
             <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : SaveText)</OnlineButton>
-            <a class="btn" href="@BackHref">Avbryt</a>
+            <button type="button" class="btn" @onclick="() => Back.BackAsync(BackHref)">Avbryt</button>
         </div>
     </EditForm>
 
@@ -288,7 +289,7 @@ else
             }
         }
         _saving = false;
-        Nav.NavigateTo($"larm/{id}");
+        await Back.LeaveAsync($"larm/{id}");
     }
 
     private sealed class AlarmForm
