@@ -90,3 +90,7 @@
 .ack-also-title { margin: 0 0 var(--space-1); font-weight: 700; }
 .same-code-link { color: var(--ink); }
 .same-code-link strong { font-weight: 700; }
+
+/* A larm without instruktion, for operators: they may suggest one. */
+.suggest-empty .lead { color: var(--ink); font-weight: 600; font-size: var(--text-lg); }
+.suggest-empty .btn { margin-top: var(--space-2); }

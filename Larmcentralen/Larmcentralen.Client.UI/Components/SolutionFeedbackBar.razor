@@ -1,0 +1,158 @@
+@implements IDisposable
+@inject OperatorFeedback Feedback
+@inject NavigationManager Nav
+@* "Hjälpte instruktionen?" at the bottom of an instruktion, for everyone. Nej opens "Vad saknades eller var fel?".
+   Anonymous: the vote carries no person or PC. Without a connection it waits in the outbox (OperatorFeedback).
+   This PC only remembers that it answered today, to show Tack instead of the question. *@
+<div class="helped">
+    @if (_state is State.Thanks)
+    {
+        <span class="helped-thanks" role="status"><span aria-hidden="true">✓</span> @(_saved ? "Tack!" : "Tack! Ditt svar hjälper oss förbättra instruktionen.")</span>
+        @if (_saved)
+        {
+            <span class="helped-queued">Sparat på datorn. Skickas när den är ansluten igen.</span>
+        }
+    }
+    else
+    {
+        <span class="helped-q" id="@QuestionId">Hjälpte instruktionen?</span>
+        <button type="button" class="vote" aria-pressed="false" aria-describedby="@QuestionId" disabled="@_busy" @onclick="() => VoteAsync(true)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@Thumb" /></svg>Ja
+        </button>
+        <button type="button" class="vote" aria-pressed="@(_state is State.Why ? "true" : "false")" aria-describedby="@QuestionId"
+                disabled="@(_busy || _state is State.Why)" @onclick="() => VoteAsync(false)">
+            <svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="@Thumb" /></svg>Nej
+        </button>
+    }
+    @if (!(_state is State.Thanks && _saved))
+    {
+        <a class="suggest-link" href="@SuggestUrl">Föreslå ändring</a>
+    }
+</div>
+
+@if (_state is State.Why)
+{
+    <div class="why" role="group" aria-labelledby="@($"why-{SolutionId}")">
+        <p class="why-title" id="@($"why-{SolutionId}")">Vad saknades eller var fel?</p>
+        <p class="why-hint">Valfritt. Skickas anonymt till de som skriver instruktionerna.</p>
+        <div class="why-chips">
+            @foreach (var reason in FeedbackReasons.All)
+            {
+                <button type="button" class="why-chip" aria-pressed="@(_reason == reason ? "true" : "false")"
+                        @onclick="() => _reason = _reason == reason ? null : reason">@FeedbackReasons.Label(reason)</button>
+            }
+        </div>
+        <textarea aria-label="Vad saknades? (valfritt)" placeholder="Skriv gärna vad som saknades (valfritt)" maxlength="1000"
+                  @bind="_text" @bind:event="oninput"></textarea>
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+        <div class="actions">
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SendAsync">Skicka</button>
+            <button type="button" class="btn" disabled="@_busy" @onclick="Skip">Hoppa över</button>
+            <span class="or">eller <a href="@SuggestUrl">skriv själv hur det ska vara</a></span>
+        </div>
+    </div>
+}
+else if (_error is not null)
+{
+    <p class="error" role="alert">@_error</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public int AlarmId { get; set; }
+    [Parameter, EditorRequired] public int SolutionId { get; set; }
+
+    private enum State { Question, Why, Thanks }
+
+    // Material "thumb up"; Nej turns it upside down (CSS).
+    private const string Thumb = "M2 21h4V9H2v12zm20-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L13.17 1 6.59 7.59C6.22 7.95 6 8.45 6 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z";
+
+    private State _state;
+    private bool _saved;
+    private bool _busy;
+    private string? _reason;
+    private string? _text;
+    private string? _error;
+    private int _shownFor;
+
+    private string QuestionId => $"helped-{SolutionId}";
+    private string SuggestUrl => $"larm/{AlarmId}/losning/{SolutionId}/forslag";
+
+    protected override void OnInitialized() => Feedback.Changed += OnFeedbackChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (_shownFor == SolutionId) return;
+        _shownFor = SolutionId;
+        _state = Feedback.AnsweredToday(SolutionId) ? State.Thanks : State.Question;
+        _saved = false;
+        _reason = null;
+        _text = null;
+        _error = null;
+    }
+
+    /// <summary>Saved offline and since sent: drop "Sparat på datorn".</summary>
+    private void OnFeedbackChanged(object? sender, EventArgs e) => _ = InvokeAsync(() =>
+    {
+        if (_saved && Feedback.PendingCount == 0)
+        {
+            _saved = false;
+            StateHasChanged();
+        }
+    });
+
+    /// <summary>Ja: thanks at once. Nej: counted at once too, then the optional "Vad saknades?".</summary>
+    private async Task VoteAsync(bool helped)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var outcome = await Feedback.VoteAsync(SolutionId, helped);
+            _saved = outcome == SendOutcome.Saved;
+            _state = helped ? State.Thanks : State.Why;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Svaret kunde inte skickas. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        if (_reason is null && string.IsNullOrWhiteSpace(_text))
+        {
+            Skip();
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            var outcome = await Feedback.SendFeedbackAsync(SolutionId, _reason, _text);
+            _saved |= outcome == SendOutcome.Saved;
+            _state = State.Thanks;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Det gick inte att skicka. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Skip() => _state = State.Thanks;
+
+    private static string Reason(Exception ex)
+        => ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } detail } ? detail : "Försök igen.";
+
+    public void Dispose() => Feedback.Changed -= OnFeedbackChanged;
+}

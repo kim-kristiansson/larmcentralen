@@ -153,9 +153,21 @@ else
 
             @if (_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly)
             {
-                <div class="empty-state">
-                    <p>Det finns ingen åtgärd för det här larmet ännu.</p>
-                </div>
+                @if (CanEdit)
+                {
+                    <div class="empty-state">
+                        <p>Det finns ingen åtgärd för det här larmet ännu.</p>
+                    </div>
+                }
+                else
+                {
+                    @* Operators can write one; it is shown to everyone only after an admin has approved it. *@
+                    <div class="empty-state suggest-empty">
+                        <p class="lead">Det finns ingen instruktion för det här larmet ännu.</p>
+                        <p>Vet du hur man gör? Skriv ett förslag. Det visas för alla när det har godkänts.</p>
+                        <a class="btn btn-primary" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
+                    </div>
+                }
             }
             @foreach (var (solution, index) in _details.Solutions.Select((s, i) => (s, i)))
             {
@@ -188,6 +200,7 @@ else
                             <OnlineButton Class="btn btn-small btn-danger-outline" OnClick="@(() => _solutionToDelete = solution)">Ta bort</OnlineButton>
                         </footer>
                     }
+                    <SolutionFeedbackBar AlarmId="Id" SolutionId="solution.Id" />
                 </section>
             }
         </section>

@@ -1,0 +1,42 @@
+/* "Hjälpte instruktionen?" at the bottom of each instruktion. Big pill buttons: operators may wear gloves. */
+.helped {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border);
+}
+.helped-q { font-weight: 600; color: var(--ink-soft); margin-right: var(--space-1); }
+.vote {
+  display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h); padding: 0 18px;
+  border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.vote svg { width: 22px; height: 22px; fill: currentColor; }
+.vote svg.down { transform: rotate(180deg); }
+.vote:hover:not(:disabled) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.vote:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.vote:disabled { cursor: default; }
+.vote[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); opacity: 1; }
+.suggest-link { margin-left: auto; font-weight: 600; font-size: var(--text-md); }
+.helped-thanks { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--success); }
+.helped-queued { font-size: var(--text-sm); color: var(--muted); }
+
+/* After Nej: what was missing. */
+.why { margin-top: var(--space-3); padding: var(--space-4); background: var(--surface-2); border-radius: var(--radius); display: grid; gap: var(--space-3); }
+.why-title { margin: 0; font-weight: 700; }
+.why-hint { margin: -8px 0 0; font-size: var(--text-sm); color: var(--muted); }
+.why-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.why-chip {
+  min-height: var(--control-h-sm); padding: 0 16px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-md); cursor: pointer;
+}
+.why-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.why-chip[aria-pressed="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); font-weight: 600; }
+.why textarea {
+  font: inherit; color: var(--ink); padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); min-height: 80px; resize: vertical; width: 100%; box-sizing: border-box;
+}
+.why .actions { margin-top: 0; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.or { font-size: var(--text-md); color: var(--ink-soft); }
+
+@media (forced-colors: active) {
+  .vote[aria-pressed="true"], .why-chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
