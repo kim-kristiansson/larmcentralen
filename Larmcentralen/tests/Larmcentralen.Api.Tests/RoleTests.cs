@@ -130,8 +130,17 @@ public sealed class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
             .Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.SignalR.HubMetadata>() is null)
             .ToList();
 
-        Assert.NotEmpty(writes);
-        Assert.All(writes, e => Assert.Contains(
+        // Operators may send votes, synpunkter and förslag (Contribute), nothing else.
+        var contribute = writes.Where(e => e.Metadata.GetMetadata<ContributeAttribute>() is not null).ToList();
+        Assert.Equal(
+            ["api/solutions/{id:int}/feedback", "api/solutions/{id:int}/votes", "api/suggestions"],
+            contribute.Select(e => (e as RouteEndpoint)!.RoutePattern.RawText!).Order());
+        Assert.All(contribute, e => Assert.Contains(
+            e.Metadata.GetOrderedMetadata<IAuthorizeData>(), a => a.Policy == Policies.Contribute));
+
+        var admin = writes.Except(contribute).ToList();
+        Assert.NotEmpty(admin);
+        Assert.All(admin, e => Assert.Contains(
             e.Metadata.GetOrderedMetadata<IAuthorizeData>(), a => a.Policy == Policies.Edit));
     }
 }
