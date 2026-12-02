@@ -41,3 +41,9 @@
 @media (forced-colors: active) {
   .nav-link.active { outline: 2px solid Highlight; }
 }
+
+/* Från operatörerna: waiting förslag and instruktioner to look over stand out. */
+.nav-count.new { color: var(--on-action); background: var(--action); border-radius: var(--radius-pill); padding: 0 7px; font-weight: 700; }
+@media (forced-colors: active) {
+  .nav-count.new { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

@@ -1,5 +1,6 @@
 @inherits KnowledgeBaseComponent
 @inject NavigationManager Nav
+@inject OperatorFeedback Feedback
 @* Inställningar for admins (CanEdit), who mostly sit at a PC: a side menu with every admin page, and the page itself
    in the full window width with a denser style (.admin-dense in app.css). Read-only PCs get the page as it is,
    in the shared layout. *@
@@ -25,7 +26,7 @@ else
                                     <span>@item.Title</span>
                                     @if (item.Count is { } count)
                                     {
-                                        <span class="nav-count">@count</span>
+                                        <span class="nav-count @(item.Highlight && count > 0 ? "new" : "")">@count</span>
                                     }
                                 </a>
                             </li>
@@ -50,7 +51,7 @@ else
     private string _query = "";
     private string _fragment = "";
 
-    private sealed record NavItem(string Title, string Href, Func<string, string, string, bool> IsActive, int? Count = null);
+    private sealed record NavItem(string Title, string Href, Func<string, string, string, bool> IsActive, int? Count = null, bool Highlight = false);
     private sealed record NavGroup(string Id, string Title, IReadOnlyList<NavItem> Items);
 
     protected override void OnInitialized()
@@ -58,6 +59,8 @@ else
         base.OnInitialized();
         ReadLocation(Nav.Uri);
         Nav.LocationChanged += OnLocationChanged;
+        Feedback.Changed += OnFeedbackChanged;
+        if (CanEdit) _ = Feedback.RefreshAdminCountsAsync();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(() =>
@@ -65,6 +68,8 @@ else
         ReadLocation(e.Location);
         StateHasChanged();
     });
+
+    private void OnFeedbackChanged(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
 
     private void ReadLocation(string uri)
     {
@@ -101,6 +106,12 @@ else
             new("Startsida och aviseringar", "installningar#startsida", Part("startsida")),
             new("Utseende", "installningar#utseende", Part("utseende")),
         ]),
+        // What operators sent: förslag to review and instruktioner many said Nej to. Counts fetched from the server.
+        new("nav-feedback", "Från operatörerna",
+        [
+            new("Förslag", FeedbackLinks.Suggestions, Path(FeedbackLinks.Suggestions), Feedback.AdminCounts?.PendingSuggestions, Highlight: true),
+            new("Behöver ses över", FeedbackLinks.Review, Path(FeedbackLinks.Review), Feedback.AdminCounts?.NeedsReview, Highlight: true),
+        ]),
         new("nav-equipment", "Larm och enheter",
         [
             new("Nytt larm", "larm/ny", Path("larm/ny")),
@@ -129,6 +140,7 @@ else
     public override void Dispose()
     {
         Nav.LocationChanged -= OnLocationChanged;
+        Feedback.Changed -= OnFeedbackChanged;
         base.Dispose();
     }
 }

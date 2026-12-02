@@ -1,0 +1,431 @@
+@page "/installningar/forslag"
+@inherits KnowledgeBaseComponent
+@inject OperatorFeedback Feedback
+@inject NavigationManager Nav
+@using Larmcentralen.Client.Core.Api
+
+@* Från operatörerna → Förslag: new instruktioner and changes operators suggested. Nothing reaches the operators until
+   an admin approves it. Not part of the sync: read from the server, so it needs a connection. *@
+
+<PageTitle>Förslag · Larmcentralen</PageTitle>
+
+<AdminSettingsShell>
+<BackLink Fallback="installningar" />
+
+@if (!CanEdit)
+{
+    <h1 class="page-title">Förslag</h1>
+    <NoEditAccess />
+}
+else
+{
+    <div class="admin-head"><h1>Förslag</h1></div>
+    <p class="admin-sub">Inget av detta visas för operatörerna förrän du godkänner det.</p>
+
+    <nav class="tabs" aria-label="Förslag">
+        @foreach (var (tab, label, slug) in Tabs)
+        {
+            <a class="tab @(_tab == tab ? "active" : "")" href="@TabUrl(slug)" aria-current="@(_tab == tab ? "page" : null)">
+                @label
+                @if (tab == SuggestionStatuses.Pending && Feedback.AdminCounts is { PendingSuggestions: > 0 } counts)
+                {
+                    <span class="tab-count">@counts.PendingSuggestions</span>
+                }
+            </a>
+        }
+    </nav>
+
+    @if (_message is not null)
+    {
+        <p class="success" role="status">@_message</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+
+    @if (_items is null)
+    {
+        <p class="muted">@(IsOnline ? "Hämtar förslagen…" : "Förslagen finns på servern. Anslut för att se dem.")</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state">
+            <p>@(_tab switch
+            {
+                SuggestionStatuses.Pending => "Inga förslag att granska.",
+                SuggestionStatuses.Approved => "Inga godkända förslag ännu.",
+                _ => "Inga avvisade förslag."
+            })</p>
+        </div>
+    }
+    else
+    {
+        <div class="admin-split wide-panel">
+            <div class="table-wrap">
+                <table class="admin-table" aria-label="Förslag">
+                    <thead>
+                        <tr>
+                            <th scope="col">Inskickat</th>
+                            <th scope="col">Enhet</th>
+                            <th scope="col">Kod</th>
+                            <th scope="col">Larm</th>
+                            <th scope="col">Typ</th>
+                            <th scope="col">Från</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _items)
+                        {
+                            var alarm = AlarmOf(item);
+                            <tr @key="item.Id" class="data-row @(_selected?.Id == item.Id ? "selected" : "")" @onclick="() => Select(item)">
+                                <td class="nowrap">@FeedbackFormat.Day(item.CreatedAt)</td>
+                                <td>
+                                    <button type="button" class="row-button" aria-label="@($"Visa förslaget {item.Title}")"
+                                            @onclick="() => Select(item)" @onclick:stopPropagation="true">@(alarm?.Equipment.Title ?? "–")</button>
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(alarm?.Alarm.AlarmCode))
+                                    {
+                                        <code class="alarm-code">@alarm.Alarm.AlarmCode</code>
+                                    }
+                                </td>
+                                <td>@(alarm?.Alarm.Title ?? "Larmet finns inte längre")</td>
+                                <td><span class="kind @(item.Kind == SuggestionKinds.New ? "kind-new" : "kind-change")">@FeedbackFormat.KindLabel(item.Kind)</span></td>
+                                <td>@if (string.IsNullOrWhiteSpace(item.AuthorName)) { <span class="anon">Anonym</span> } else { @item.AuthorName }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <aside class="side-panel" aria-label="@(_selected is null ? "Förslag" : $"Förslaget {_selected.Title}")">
+                @if (_selected is not { } s)
+                {
+                    <p class="panel-hint">Välj ett förslag i listan.</p>
+                }
+                else
+                {
+                    var alarm = AlarmOf(s);
+                    var current = s.SolutionId is { } sid ? Kb.Index.GetSolution(sid) : null;
+                    var gone = s.Kind == SuggestionKinds.Change && current is null;
+                    <div class="panel-body">
+                        <h2 class="panel-title">@s.Title</h2>
+                        <p class="panel-sub">@Meta(s, alarm)</p>
+                        @if (!string.IsNullOrWhiteSpace(s.Note))
+                        {
+                            <p class="quote">”@s.Note”</p>
+                        }
+                        @if (s.Status == SuggestionStatuses.Approved)
+                        {
+                            <p class="status-line">Godkänt @(s.ReviewedAt is { } at ? FeedbackFormat.Day(at) : "").
+                                @if (alarm is not null)
+                                {
+                                    <a href="larm/@alarm.Alarm.Id">Öppna larmet</a>
+                                }
+                            </p>
+                        }
+                        else if (s.Status == SuggestionStatuses.Rejected)
+                        {
+                            <p class="status-line">Avvisat @(s.ReviewedAt is { } at ? FeedbackFormat.Day(at) : "").@(string.IsNullOrWhiteSpace(s.RejectReason) ? "" : $" Anledning: {s.RejectReason}")</p>
+                        }
+                        @if (gone && s.Status == SuggestionStatuses.Pending)
+                        {
+                            <p class="shared-note">Instruktionen finns inte längre, så ändringen kan inte godkännas. Avvisa förslaget.</p>
+                        }
+                        else if (s.Status == SuggestionStatuses.Pending && SharedWith(s) is { Count: > 0 } others)
+                        {
+                            <p class="shared-note">Instruktionen gäller även @FeedbackFormat.List(others). Godkänner du ändras den där också.</p>
+                        }
+
+                        <div class="panel-section">
+                            @if (s.Kind == SuggestionKinds.Change && current is not null)
+                            {
+                                <h3>Ändringar</h3>
+                                <div class="diff-toggle" role="group" aria-label="Visa">
+                                    @foreach (var (view, label) in Views)
+                                    {
+                                        <button type="button" class="@(_view == view ? "on" : "")" aria-pressed="@(_view == view ? "true" : "false")"
+                                                @onclick="() => _view = view">@label</button>
+                                    }
+                                </div>
+                                @if (_view == View.Diff)
+                                {
+                                    var diff = FeedbackFormat.LineDiff(current.Content, s.Content);
+                                    <div class="diff" aria-label="Skillnader mot nuvarande">
+                                        @foreach (var line in diff)
+                                        {
+                                            <div class="@DiffClass(line.Kind)"><span class="visually-hidden">@DiffWord(line.Kind)</span>@line.Text</div>
+                                        }
+                                    </div>
+                                    @if (diff.All(l => l.Kind == DiffKind.Same))
+                                    {
+                                        <p class="muted">Texten är densamma som nu.</p>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="preview"><RichContent Markdown="@(_view == View.Proposed ? s.Content : current.Content)" /></div>
+                                }
+                            }
+                            else
+                            {
+                                <h3>Förslaget</h3>
+                                <div class="preview"><RichContent Markdown="@s.Content" /></div>
+                            }
+                        </div>
+
+                        @if (s.Kind == SuggestionKinds.Change && current is not null && _review is { } review && review.Review.SolutionId == current.Id)
+                        {
+                            <div class="panel-section">
+                                <h3>Synpunkter på instruktionen</h3>
+                                @if (review.Review.No == 0 && review.Feedback.Count == 0)
+                                {
+                                    <p class="muted">Ingen har svarat Nej sedan @FeedbackFormat.Day(review.Review.Since).</p>
+                                }
+                                else
+                                {
+                                    var example = review.Feedback.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Text))?.Text;
+                                    <p>
+                                        @review.Review.No har svarat Nej sedan @FeedbackFormat.Day(review.Review.Since)@(example is null ? "." : $", bland annat ”{Shorten(example)}”.")
+                                        <a href="@FeedbackLinks.ReviewOf(current.Id)">Visa</a>
+                                    </p>
+                                }
+                            </div>
+                        }
+
+                        @if (_rejecting)
+                        {
+                            <div class="panel-section reject">
+                                <label class="reject-label">
+                                    <span>Varför avvisas det? <span class="optional">(valfritt)</span></span>
+                                    <textarea @bind="_rejectReason" @bind:event="oninput" maxlength="500" rows="3"></textarea>
+                                </label>
+                                <p class="muted reject-help">Anledningen visas bara här, för den som granskar.</p>
+                            </div>
+                        }
+                    </div>
+                    @if (s.Status == SuggestionStatuses.Pending)
+                    {
+                        <div class="panel-footer">
+                            @if (_rejecting)
+                            {
+                                <OnlineButton Class="btn btn-danger" Disabled="_busy" OnClick="RejectAsync">Avvisa förslaget</OnlineButton>
+                                <button type="button" class="btn" disabled="@_busy" @onclick="() => _rejecting = false">Avbryt</button>
+                            }
+                            else
+                            {
+                                <OnlineButton Class="btn btn-primary" Disabled="@(_busy || gone || alarm is null)" OnClick="ApproveAsync">Godkänn</OnlineButton>
+                                <OnlineButton Class="btn" Disabled="@(_busy || gone || alarm is null)" OnClick="EditAndApprove">Redigera och godkänn</OnlineButton>
+                                <OnlineButton Class="btn btn-ghost btn-danger-outline push" Disabled="_busy" OnClick="@(() => { _rejecting = true; _rejectReason = null; })">Avvisa…</OnlineButton>
+                            }
+                        </div>
+                    }
+                }
+            </aside>
+        </div>
+    }
+}
+</AdminSettingsShell>
+
+@code {
+    /// <summary>?flik=godkanda|avvisade; Att granska when left out.</summary>
+    [SupplyParameterFromQuery(Name = "flik")] public string? TabSlug { get; set; }
+
+    /// <summary>?forslag=id opens that förslag (from Behöver ses över).</summary>
+    [SupplyParameterFromQuery(Name = "forslag")] public int? LinkedId { get; set; }
+
+    private static readonly (string Status, string Label, string? Slug)[] Tabs =
+    [
+        (SuggestionStatuses.Pending, "Att granska", null),
+        (SuggestionStatuses.Approved, "Godkända", "godkanda"),
+        (SuggestionStatuses.Rejected, "Avvisade", "avvisade"),
+    ];
+
+    private enum View { Diff, Proposed, Current }
+    private static readonly (View, string)[] Views = [(View.Diff, "Skillnader"), (View.Proposed, "Hela förslaget"), (View.Current, "Nuvarande")];
+
+    private string _tab = SuggestionStatuses.Pending;
+    private string? _loadedTab;
+    private List<Suggestion>? _items;
+    private Suggestion? _selected;
+    private SolutionReviewDetail? _review;
+    private View _view;
+    private bool _busy;
+    private bool _rejecting;
+    private string? _rejectReason;
+    private string? _message;
+    private string? _error;
+
+    private static string TabUrl(string? slug) => slug is null ? FeedbackLinks.Suggestions : $"{FeedbackLinks.Suggestions}?flik={slug}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _tab = Tabs.FirstOrDefault(t => t.Slug == TabSlug).Status ?? SuggestionStatuses.Pending;
+        if (_loadedTab != _tab) await LoadAsync();
+    }
+
+    /// <summary>Loads once the server is back if the page was opened offline.</summary>
+    protected override void Load()
+    {
+        if (_items is null && _loadedTab is not null && IsOnline && !_busy) _ = InvokeAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!CanEdit) return;
+        _loadedTab = _tab;
+        _selected = null;
+        _review = null;
+        _rejecting = false;
+        if (!IsOnline)
+        {
+            _items = null;
+            return;
+        }
+        try
+        {
+            var tab = _tab;
+            var items = await Kb.CallApiAsync((api, ct) => api.GetSuggestionsAsync(tab, ct));
+            if (tab != _tab) return;
+            _items = items;
+            _error = null;
+            if (LinkedId is { } id && _items.FirstOrDefault(s => s.Id == id) is { } linked) await SelectAsync(linked);
+            else if (_items.Count > 0 && _tab == SuggestionStatuses.Pending) await SelectAsync(_items[0]);
+        }
+        catch (Exception ex)
+        {
+            _items = null;
+            _error = $"Förslagen kunde inte hämtas. {Reason(ex)}";
+        }
+        StateHasChanged();
+    }
+
+    private void Select(Suggestion s) => _ = SelectAsync(s);
+
+    private async Task SelectAsync(Suggestion s)
+    {
+        _selected = s;
+        _view = View.Diff;
+        _rejecting = false;
+        _review = null;
+        StateHasChanged();
+        if (s.Kind != SuggestionKinds.Change || s.SolutionId is not { } sid || Kb.Index.GetSolution(sid) is null) return;
+        try
+        {
+            var review = await Kb.CallApiAsync((api, ct) => api.GetSolutionReviewAsync(sid, ct));
+            if (_selected?.Id == s.Id) _review = review;
+            StateHasChanged();
+        }
+        catch (Exception)
+        {
+            // The synpunkter are a help, not needed to review the förslag.
+        }
+    }
+
+    private AlarmView? AlarmOf(Suggestion s) => Kb.Index.GetByIds([s.AlarmId]).FirstOrDefault();
+
+    /// <summary>The other units the instruktion is on (a change reaches them too).</summary>
+    private IReadOnlyList<string> SharedWith(Suggestion s)
+        => s.Kind == SuggestionKinds.Change && s.SolutionId is { } sid
+            ? Kb.Index.AlarmsForSolution(sid).Where(a => a.Alarm.Id != s.AlarmId).Select(a => a.Equipment.Title).Distinct().ToList()
+            : [];
+
+    private static string Meta(Suggestion s, AlarmView? alarm)
+    {
+        var parts = new List<string> { FeedbackFormat.KindLabel(s.Kind) };
+        if (alarm is not null)
+        {
+            parts.Add(alarm.Equipment.Title);
+            if (!string.IsNullOrWhiteSpace(alarm.Alarm.AlarmCode)) parts.Add(alarm.Alarm.AlarmCode);
+        }
+        parts.Add(FeedbackFormat.Day(s.CreatedAt));
+        parts.Add(string.IsNullOrWhiteSpace(s.AuthorName) ? "anonymt" : $"från {s.AuthorName}");
+        return string.Join(" · ", parts);
+    }
+
+    private static string Shorten(string text) => text.Length <= 60 ? text : text[..57].TrimEnd() + "…";
+    private static string DiffClass(DiffKind kind) => kind switch { DiffKind.Added => "ins", DiffKind.Removed => "del", _ => "same" };
+    private static string DiffWord(DiffKind kind) => kind switch { DiffKind.Added => "Ny rad: ", DiffKind.Removed => "Borttagen rad: ", _ => "" };
+
+    /// <summary>Optimistic: the row leaves the list at once and comes back if the server says no.</summary>
+    private async Task ApproveAsync()
+    {
+        if (_selected is not { } s || _items is null) return;
+        var index = _items.IndexOf(s);
+        RemoveFromList(s);
+        _busy = true;
+        _error = null;
+        _message = s.Kind == SuggestionKinds.New ? $"”{s.Title}” är godkänd och visas nu på larmet." : $"Ändringen av ”{s.Title}” är godkänd.";
+        try
+        {
+            await Kb.WriteAsync((api, ct) => api.ApproveSuggestionAsync(s.Id, new ApproveSuggestionRequest(), ct));
+            await Feedback.RefreshAdminCountsAsync();
+        }
+        catch (Exception ex)
+        {
+            PutBack(s, index);
+            _message = null;
+            _error = $"Förslaget kunde inte godkännas. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RejectAsync()
+    {
+        if (_selected is not { } s || _items is null) return;
+        var index = _items.IndexOf(s);
+        var reason = string.IsNullOrWhiteSpace(_rejectReason) ? null : _rejectReason.Trim();
+        RemoveFromList(s);
+        _busy = true;
+        _error = null;
+        _message = $"Förslaget ”{s.Title}” är avvisat.";
+        try
+        {
+            await Kb.CallApiAsync(async (api, ct) => { await api.RejectSuggestionAsync(s.Id, reason, ct); return true; });
+            await Feedback.RefreshAdminCountsAsync();
+        }
+        catch (Exception ex)
+        {
+            PutBack(s, index);
+            _message = null;
+            _error = $"Förslaget kunde inte avvisas. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+            _rejecting = false;
+        }
+    }
+
+    private void RemoveFromList(Suggestion s)
+    {
+        if (_items is null) return;
+        var index = _items.IndexOf(s);
+        _items.Remove(s);
+        _selected = null;
+        _review = null;
+        if (_items.Count > 0) _ = SelectAsync(_items[Math.Min(Math.Max(index, 0), _items.Count - 1)]);
+    }
+
+    private void PutBack(Suggestion s, int index)
+    {
+        if (_items is null || _items.Contains(s)) return;
+        _items.Insert(Math.Clamp(index, 0, _items.Count), s);
+        _ = SelectAsync(s);
+    }
+
+    /// <summary>"Redigera och godkänn": the normal instruktion editor, filled with the förslag. Saving there approves it.</summary>
+    private void EditAndApprove()
+    {
+        if (_selected is not { } s) return;
+        Nav.NavigateTo(s.Kind == SuggestionKinds.New
+            ? $"larm/{s.AlarmId}/losning/ny?forslag={s.Id}"
+            : $"larm/{s.AlarmId}/losning/{s.SolutionId}/redigera?forslag={s.Id}");
+    }
+
+    private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+}

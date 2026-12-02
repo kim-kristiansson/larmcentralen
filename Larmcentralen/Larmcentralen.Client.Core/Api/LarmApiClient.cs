@@ -391,6 +391,10 @@ public class LarmApiClient(HttpClient http)
     public async Task<List<Suggestion>> GetSuggestionsAsync(string? status, CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<Suggestion>>(status is null ? "api/suggestions" : $"api/suggestions?status={status}", ct) ?? [];
 
+    public async Task<Suggestion> GetSuggestionAsync(int id, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<Suggestion>($"api/suggestions/{id}", ct)
+           ?? throw new InvalidOperationException("The API returned an empty förslag.");
+
     /// <summary>Approves a förslag, optionally as edited. Returns the instruktion it became or changed.</summary>
     public async Task<int?> ApproveSuggestionAsync(int id, ApproveSuggestionRequest request, CancellationToken ct = default)
     {

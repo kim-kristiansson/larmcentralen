@@ -1,0 +1,39 @@
+/* Från operatörerna → Förslag. A wider panel: it shows the text and its changes. */
+@media (min-width: 1281px) {
+  .admin-split.wide-panel { grid-template-columns: minmax(0, 1fr) 520px; }
+}
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); }
+.tab { padding: 6px 12px; font-weight: 600; color: var(--ink-soft); border-bottom: 3px solid transparent; text-decoration: none; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); text-decoration: none; }
+.tab.active { color: var(--ink); border-bottom-color: var(--ink); }
+.tab-count { margin-left: 6px; font-size: var(--text-xs); color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.nowrap { white-space: nowrap; }
+.kind { font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: var(--radius-pill); line-height: 1.6; white-space: nowrap; }
+.kind-new { color: var(--success); background: var(--success-bg); }
+.kind-change { color: var(--info); background: var(--info-bg); }
+.anon { color: var(--muted); font-style: italic; }
+
+.quote { margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); }
+.status-line { margin: 0; color: var(--ink-soft); }
+.shared-note { font-size: var(--text-sm); color: var(--warn); background: var(--warn-bg); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: 0; }
+
+.diff-toggle { display: flex; gap: var(--space-3); font-size: var(--text-sm); }
+.diff-toggle button { font: inherit; background: none; border: none; padding: 0; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
+.diff-toggle button.on { color: var(--ink); font-weight: 700; text-decoration: none; }
+.diff-toggle button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.diff { font-size: var(--text-md); line-height: 1.55; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.diff div { padding: 3px 10px 3px 28px; position: relative; overflow-wrap: anywhere; }
+.diff div::before { position: absolute; left: 10px; font-family: var(--font-mono); color: var(--muted); }
+.diff .del { background: var(--error-bg); color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; }
+.diff .del::before { content: "−"; color: var(--error); }
+.diff .ins { background: var(--success-bg); color: var(--success); }
+.diff .ins::before { content: "+"; color: var(--success); }
+.diff .same { color: var(--ink-soft); }
+.preview { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); }
+
+.reject-label { display: grid; gap: 4px; font-weight: 600; }
+.reject-label textarea { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); resize: vertical; width: 100%; box-sizing: border-box; }
+.optional { font-weight: 400; color: var(--muted); }
+.reject-help { font-size: var(--text-sm); }
