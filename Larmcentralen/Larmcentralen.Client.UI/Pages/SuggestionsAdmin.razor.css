@@ -23,17 +23,31 @@
 .diff-toggle button { font: inherit; background: none; border: none; padding: 0; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
 .diff-toggle button.on { color: var(--ink); font-weight: 700; text-decoration: none; }
 .diff-toggle button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.diff { font-size: var(--text-md); line-height: 1.55; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.diff div { padding: 3px 10px 3px 28px; position: relative; overflow-wrap: anywhere; }
-.diff div::before { position: absolute; left: 10px; font-family: var(--font-mono); color: var(--muted); }
-.diff .del { background: var(--error-bg); color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; }
-.diff .del::before { content: "−"; color: var(--error); }
-.diff .ins { background: var(--success-bg); color: var(--success); }
-.diff .ins::before { content: "+"; color: var(--success); }
-.diff .same { color: var(--ink-soft); }
 .preview { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); }
 
 .reject-label { display: grid; gap: 4px; font-weight: 600; }
 .reject-label textarea { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); resize: vertical; width: 100%; box-sizing: border-box; }
 .optional { font-weight: 400; color: var(--muted); }
 .reject-help { font-size: var(--text-sm); }
+
+/* Skillnader: the whole instruktion (rich-content), changes marked in place like GitHub's rich diff. Colour plus a
+   line (strikethrough for removed, underline for new) and a side edge, so it reads without colour too. The HTML comes
+   from RichDiff as markup, hence ::deep. */
+.rich-diff { max-width: none; }
+.rich-diff ::deep :is(.diff-del, .diff-ins, .diff-chg) { position: relative; border-radius: var(--radius-sm); }
+.rich-diff ::deep :is(p, h1, h2, h3, h4, pre, div):is(.diff-del, .diff-ins, .diff-chg) { padding-left: 8px; margin-left: -11px; border-left: 3px solid; }
+.rich-diff ::deep li:is(.diff-del, .diff-ins, .diff-chg) { padding-left: 8px; border-left: 3px solid; }
+.rich-diff ::deep .diff-del { background: var(--error-bg); color: var(--error); border-color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; }
+.rich-diff ::deep .diff-ins { background: var(--success-bg); color: var(--success); border-color: var(--success); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.rich-diff ::deep .diff-chg { border-color: var(--warn); }
+.rich-diff ::deep li.diff-chg { color: inherit; }
+.rich-diff ::deep tr.diff-del td, .rich-diff ::deep tr.diff-ins td { background: inherit; }
+.rich-diff ::deep hr:is(.diff-del, .diff-ins) { border-color: currentColor; }
+.rich-diff ::deep .word-del, .diff-legend .word-del { background: var(--error-bg); color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; border-radius: 3px; padding: 0 2px; }
+.rich-diff ::deep .word-ins, .diff-legend .word-ins { background: var(--success-bg); color: var(--success); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 3px; padding: 0 2px; }
+.rich-diff ::deep .diff-depth-1 { margin-left: 1.5em; }
+.rich-diff ::deep .diff-depth-2 { margin-left: 3em; }
+.rich-diff ::deep .diff-depth-3, .rich-diff ::deep .diff-depth-4 { margin-left: 4.5em; }
+.rich-diff ::deep .diff-fold { color: var(--muted); font-size: var(--text-sm); font-style: italic; margin: 0.4em 0; padding: 2px 8px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.diff-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--text-sm); }
+.only-changes { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); cursor: pointer; }

@@ -46,16 +46,30 @@ public static partial class SolutionContent
     {
         if (string.IsNullOrWhiteSpace(content)) return "";
 
-        var document = Markdown.Parse(content, Pipeline);
-        RemoveUnsafeLinks(document);
+        var document = ParseSafe(content);
 
         using var writer = new StringWriter();
-        var renderer = new HtmlRenderer(writer);
-        Pipeline.Setup(renderer);
-        renderer.ObjectRenderers.Replace<LinkInlineRenderer>(new VideoAwareLinkRenderer());
+        var renderer = CreateRenderer(writer);
         renderer.Render(document);
         writer.Flush();
         return writer.ToString();
+    }
+
+    /// <summary>The parsed text with refused links already removed (also used by <see cref="RichDiff"/>).</summary>
+    internal static MarkdownDocument ParseSafe(string content)
+    {
+        var document = Markdown.Parse(content, Pipeline);
+        RemoveUnsafeLinks(document);
+        return document;
+    }
+
+    /// <summary>The HTML renderer <see cref="ToHtml"/> uses: the pipeline's extensions and the video-aware links.</summary>
+    internal static HtmlRenderer CreateRenderer(TextWriter writer)
+    {
+        var renderer = new HtmlRenderer(writer);
+        Pipeline.Setup(renderer);
+        renderer.ObjectRenderers.Replace<LinkInlineRenderer>(new VideoAwareLinkRenderer());
+        return renderer;
     }
 
     /// <summary>http, https and relative URLs only. Refuses javascript:, data:, mailto:, protocol-relative "//host" and the rest.</summary>
