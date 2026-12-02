@@ -19,7 +19,8 @@ public static class SecurityExtensions
 
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(Policies.Edit, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Admin));
+            .AddPolicy(Policies.Edit, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Admin))
+            .AddPolicy(Policies.Contribute, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.User, Roles.Admin));
 
         return services;
     }

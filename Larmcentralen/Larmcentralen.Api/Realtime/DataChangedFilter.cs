@@ -25,6 +25,8 @@ public sealed class DataChangedFilter(ILiveNotifier notifier) : IAsyncResultFilt
         if (http.Response.StatusCode is < 200 or >= 300) return;
         if (context.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any()) return;
         if (!http.User.IsInRole(Roles.Admin)) return;
+        // A vote, synpunkt or förslag doesn't change what the apps show.
+        if (context.ActionDescriptor.EndpointMetadata.OfType<ContributeAttribute>().Any()) return;
         notifier.DataChanged();
     }
 }

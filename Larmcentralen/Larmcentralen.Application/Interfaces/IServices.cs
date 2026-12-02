@@ -222,3 +222,24 @@ public interface IContactOrderService
     /// <summary>Who to call for the alarm: its own order, else its unit's, else its avdelning's. Null for no such alarm.</summary>
     Task<ResolvedContactsDto?> ResolveForAlarmAsync(int alarmId);
 }
+
+/// <summary>Votes, synpunkter and förslag from operators, and the admin's review of them. See FeedbackService.</summary>
+public interface IFeedbackService
+{
+    Task<WriteStatus> VoteAsync(int solutionId, CreateVoteDto dto, DateTime? now = null);
+    Task<(WriteStatus Status, string? Error)> AddFeedbackAsync(int solutionId, CreateFeedbackDto dto, DateTime? now = null);
+    Task<WriteResult<SuggestionDto>> SuggestAsync(CreateSuggestionDto dto, DateTime? now = null);
+
+    /// <summary>Newest first. <paramref name="status"/>: Pending, Approved, Rejected, or null for all.</summary>
+    Task<List<SuggestionDto>> GetSuggestionsAsync(string? status);
+    Task<SuggestionDto?> GetSuggestionAsync(int id);
+
+    /// <summary>New: creates the instruktion for the larm. Change: replaces the instruktion's text (on every larm it is shared with).</summary>
+    Task<SolutionWriteResult> ApproveAsync(int id, ApproveSuggestionDto dto, DateTime? now = null);
+    Task<WriteResult<SuggestionDto>> RejectAsync(int id, RejectSuggestionDto dto, DateTime? now = null);
+
+    Task<List<SolutionReviewDto>> GetReviewsAsync(bool onlyNeedsReview);
+    Task<SolutionReviewDetailDto?> GetReviewAsync(int solutionId);
+    Task<bool> MarkReadAsync(int solutionId, DateTime? now = null);
+    Task<FeedbackCountsDto> GetCountsAsync();
+}

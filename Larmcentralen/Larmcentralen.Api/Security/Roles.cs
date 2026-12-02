@@ -17,4 +17,10 @@ public static class Policies
 {
     /// <summary>Required by every endpoint that changes data. See <see cref="RequireAdminForWritesConvention"/>.</summary>
     public const string Edit = "Edit";
+
+    /// <summary>
+    /// Any valid key: send a vote, a synpunkt or a förslag, nothing else. Only on actions marked
+    /// <see cref="ContributeAttribute"/>.
+    /// </summary>
+    public const string Contribute = "Contribute";
 }

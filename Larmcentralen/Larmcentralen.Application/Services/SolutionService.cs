@@ -61,11 +61,15 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms) 
                 solution.Alarms.Add(alarm);
         }
 
+        var now = DateTime.UtcNow;
+        // A new text is a new version: "Hjälpte instruktionen?" starts counting again (see Solution.Version).
+        if (solution.Title != dto.Title || (solution.Content ?? "") != (dto.Content ?? ""))
+            solution.ContentChangedAt = now;
         solution.Title = dto.Title;
         solution.Content = dto.Content;
         solution.SortOrder = dto.SortOrder;
         solution.EstimatedTime = dto.EstimatedTime;
-        solution.UpdatedAt = DateTime.UtcNow;
+        solution.UpdatedAt = now;
 
         await repo.SaveChangesAsync();
 

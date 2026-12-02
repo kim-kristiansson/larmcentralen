@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129054139_NameSmsSendersAndKeepLastTest";
+    public override string LastMigrationId => "20261202111344_AddOperatorFeedback";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -504,6 +504,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Content")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("ContentChangedAt")
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
@@ -530,6 +533,127 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TrashBatchId");
 
                 b.ToTable("Solutions");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionFeedback", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("ReadAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("SolutionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("SolutionVersion")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Text")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SolutionId", "CreatedAt");
+
+                b.ToTable("SolutionFeedback");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionSuggestion", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("AlarmId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("AuthorName")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Content")
+                    .HasMaxLength(50000)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RejectReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ResultingSolutionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("ReviewedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("SolutionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AlarmId");
+
+                b.HasIndex("SolutionId");
+
+                b.HasIndex("Status", "CreatedAt");
+
+                b.ToTable("SolutionSuggestions");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionVote", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Helped")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("SolutionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("SolutionVersion")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SolutionId", "SolutionVersion");
+
+                b.ToTable("SolutionVotes");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.TrashBatch", b =>
@@ -713,6 +837,38 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("TrashBatchId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionFeedback", b =>
+            {
+                b.HasOne("Larmcentralen.Domain.Entities.Solution", null)
+                    .WithMany()
+                    .HasForeignKey("SolutionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionSuggestion", b =>
+            {
+                b.HasOne("Larmcentralen.Domain.Entities.Alarm", null)
+                    .WithMany()
+                    .HasForeignKey("AlarmId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Larmcentralen.Domain.Entities.Solution", null)
+                    .WithMany()
+                    .HasForeignKey("SolutionId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionVote", b =>
+            {
+                b.HasOne("Larmcentralen.Domain.Entities.Solution", null)
+                    .WithMany()
+                    .HasForeignKey("SolutionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.AlarmCode", b =>

@@ -20,6 +20,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
     public DbSet<AlarmEvent> AlarmEvents => Set<AlarmEvent>();
     public DbSet<ContactOrderEntry> ContactOrderEntries => Set<ContactOrderEntry>();
+    public DbSet<SolutionVote> SolutionVotes => Set<SolutionVote>();
+    public DbSet<SolutionFeedback> SolutionFeedback => Set<SolutionFeedback>();
+    public DbSet<SolutionSuggestion> SolutionSuggestions => Set<SolutionSuggestion>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -98,6 +101,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(t => t.Prefix).HasMaxLength(EquipmentType.PrefixMaxLength).UseCollation("NOCASE");
             e.HasIndex(t => t.Name).IsUnique();
             e.HasIndex(t => t.Prefix).IsUnique();
+        });
+
+        // From the operators: "Hjälpte instruktionen?" votes, synpunkter after Nej, and förslag. Admin only, not synced.
+        // Real keys with cascade, so deleting or erasing an instruktion or larm takes its votes and förslag with it;
+        // a Change förslag whose instruktion is deleted keeps its text (SolutionId set to null). No navigations to the
+        // filtered entities, so their query filters don't hide these rows.
+        modelBuilder.Entity<SolutionVote>(e =>
+        {
+            e.ToTable("SolutionVotes");
+            e.HasOne<Solution>().WithMany().HasForeignKey(v => v.SolutionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(v => new { v.SolutionId, v.SolutionVersion });
+        });
+        modelBuilder.Entity<SolutionFeedback>(e =>
+        {
+            e.ToTable("SolutionFeedback");
+            e.Property(f => f.Reason).HasConversion<string>().HasMaxLength(20);
+            e.Property(f => f.Text).HasMaxLength(Domain.Entities.SolutionFeedback.MaxTextLength);
+            e.HasOne<Solution>().WithMany().HasForeignKey(f => f.SolutionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(f => new { f.SolutionId, f.CreatedAt });
+        });
+        modelBuilder.Entity<SolutionSuggestion>(e =>
+        {
+            e.ToTable("SolutionSuggestions");
+            e.Property(s => s.Kind).HasConversion<string>().HasMaxLength(10);
+            e.Property(s => s.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(s => s.Title).HasMaxLength(SolutionSuggestion.MaxTitleLength);
+            e.Property(s => s.Content).HasMaxLength(SolutionSuggestion.MaxContentLength);
+            e.Property(s => s.Note).HasMaxLength(SolutionSuggestion.MaxNoteLength);
+            e.Property(s => s.AuthorName).HasMaxLength(SolutionSuggestion.MaxAuthorLength);
+            e.Property(s => s.RejectReason).HasMaxLength(SolutionSuggestion.MaxRejectReasonLength);
+            e.HasOne<Alarm>().WithMany().HasForeignKey(s => s.AlarmId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Solution>().WithMany().HasForeignKey(s => s.SolutionId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(s => new { s.Status, s.CreatedAt });
         });
 
         // Alarms that came in by SMS, for Aviseringar and Statistik. Pruned to a year; not synced, no key to Alarms.
@@ -210,6 +246,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(s => s.Title).HasMaxLength(300);
             e.Property(s => s.EstimatedTime).HasMaxLength(50);
+            e.Ignore(s => s.Version);
 
             // Many-to-many: one solution can be shared by several alarms (the same fault on several units).
             e.HasMany(s => s.Alarms)

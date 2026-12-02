@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Larmcentralen.Api.Realtime;
 using Larmcentralen.Api.Security;
 using Larmcentralen.Api.Services;
@@ -50,6 +51,7 @@ builder.Services.AddScoped<IContactOrderRepository, ContactOrderRepository>();
 builder.Services.AddScoped<IEquipmentTypeRepository, EquipmentTypeRepository>();
 builder.Services.AddScoped<IAlarmEventRepository, AlarmEventRepository>();
 builder.Services.AddScoped<IStatisticsRepository, StatisticsRepository>();
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
 
 // Services
 builder.Services.AddScoped<IAreaService, AreaService>();
@@ -68,6 +70,8 @@ builder.Services.AddScoped<DemoOverlay>();
 builder.Services.AddScoped<IEquipmentTypeService, EquipmentTypeService>();
 builder.Services.AddScoped<IAlarmEventService, AlarmEventService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
+// Votes, synpunkter and förslag from operators (Från operatörerna).
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 // Erases what has been in the bin (Papperskorg) longer than 30 days.
 builder.Services.AddHostedService<TrashEraseService>();
 builder.Services.AddScoped<ISharePointSyncService, SharePointSyncService>();
@@ -94,6 +98,21 @@ builder.Services.Configure<ElksOptions>(
     builder.Configuration.GetSection("Elks"));
 builder.Services.Configure<SharePointOptions>(
     builder.Configuration.GetSection("SharePoint"));
+
+// Operators may send votes, synpunkter and förslag with the read key: at most RateLimits:ContributePerMinute (default
+// 120) a minute per address. Behind a proxy (Caddy) every app shares the proxy's address, so it is one limit for all.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(ContributeAttribute.RateLimitName, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "", _ => new FixedWindowRateLimiterOptions
+        {
+            // Read here, not at start-up, so settings added late (tests) count too.
+            PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimits:ContributePerMinute", 120),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
 
 // API keys: the read key gives the User role, the admin key the Admin role.
 builder.Services.AddApiKeySecurity(builder.Configuration);
@@ -195,6 +214,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseApiKeySecurity();
+app.UseRateLimiter();
 app.MapControllers();
 // Same API keys as the controllers (fallback policy: read key or admin key).
 app.MapHub<LarmHub>(LarmHub.Path);

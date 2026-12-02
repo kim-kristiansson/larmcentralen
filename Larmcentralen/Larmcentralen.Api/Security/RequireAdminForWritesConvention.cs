@@ -8,7 +8,8 @@ namespace Larmcentralen.Api.Security;
 /// Puts the <see cref="Policies.Edit"/> policy on every controller action that isn't a plain read
 /// (anything but GET/HEAD/OPTIONS, or an action with no HTTP method at all). New endpoints are
 /// admin-only by default, so nobody can forget the attribute. Actions marked
-/// <see cref="AllowAnonymousAttribute"/> (the SMS webhook) are left alone.
+/// <see cref="AllowAnonymousAttribute"/> (the SMS webhook) are left alone, and so are the few marked
+/// <see cref="ContributeAttribute"/> (operator votes, synpunkter and förslag), which need any valid key.
 /// </summary>
 public sealed class RequireAdminForWritesConvention : IApplicationModelConvention
 {
@@ -20,6 +21,9 @@ public sealed class RequireAdminForWritesConvention : IApplicationModelConventio
         foreach (var action in controller.Actions)
         {
             if (controller.Attributes.OfType<IAllowAnonymous>().Any() || action.Attributes.OfType<IAllowAnonymous>().Any())
+                continue;
+            // Votes, synpunkter and förslag: any key (Policies.Contribute), still never anonymous.
+            if (action.Attributes.OfType<ContributeAttribute>().Any())
                 continue;
 
             foreach (var selector in action.Selectors)
