@@ -151,25 +151,35 @@ else
                 <p class="ack-then">Hjälper det inte, eller kommer larmet tillbaka?</p>
             }
 
-            @switch (SuggestNewFor(CanEdit, _details.Solutions.Count, alarm.IsAcknowledgeOnly))
+            @* Anyone may suggest one; it is shown to everyone only after an admin has approved it. Admins may also write
+               one directly, but an admin who is not sure suggests too, into the same Förslag queue. *@
+            @switch (SuggestNewFor(_details.Solutions.Count, alarm.IsAcknowledgeOnly))
             {
-                case SuggestNew.AdminEmpty:
-                    <div class="empty-state">
-                        <p>Det finns ingen åtgärd för det här larmet ännu.</p>
-                    </div>
-                    break;
                 case SuggestNew.Empty:
-                    @* Operators can write one; it is shown to everyone only after an admin has approved it. *@
                     <div class="empty-state suggest-empty">
                         <p class="lead">Det finns ingen instruktion för det här larmet ännu.</p>
-                        <p>Vet du hur man gör? Skriv ett förslag. Det visas för alla när det har godkänts.</p>
-                        <a class="btn btn-primary" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
+                        <p>@(CanEdit
+                            ? "Skriv en direkt, eller föreslå en som någon annan får godkänna."
+                            : "Vet du hur man gör? Skriv ett förslag. Det visas för alla när det har godkänts.")</p>
+                        <div class="suggest-buttons">
+                            @if (CanEdit)
+                            {
+                                <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{Id}/losning/ny"))">Ny instruktion</OnlineButton>
+                            }
+                            <a class="btn @(CanEdit ? "" : "btn-primary")" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
+                        </div>
                     </div>
                     break;
                 case SuggestNew.AfterAcknowledge:
-                    @* A kvitteringslarm: Kvittera is all there is, but an operator may know more to do. *@
+                    @* A kvitteringslarm: Kvittera is all there is, but someone may know more to do. *@
                     <div class="suggest-more">
-                        <p>Finns det mer att göra? Skriv ett förslag. Det visas för alla när det har godkänts.</p>
+                        <p>Finns det mer att göra? @(CanEdit
+                            ? "Skriv en instruktion direkt, eller föreslå en som någon annan får godkänna."
+                            : "Skriv ett förslag. Det visas för alla när det har godkänts.")</p>
+                        @if (CanEdit)
+                        {
+                            <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{Id}/losning/ny"))">Ny instruktion</OnlineButton>
+                        }
                         <a class="btn" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
                     </div>
                     break;
@@ -280,18 +290,12 @@ else
 @code {
     [Parameter] public int Id { get; set; }
 
-    /// <summary>What a larm with no instruktion offers. Admins write one with "Ny instruktion"; everyone else may suggest
-    /// one, also on a kvitteringslarm (under the Kvittera step).</summary>
-    public enum SuggestNew { None, AdminEmpty, Empty, AfterAcknowledge }
+    /// <summary>What a larm with no instruktion offers: "Föreslå en instruktion" for everyone, admins included (they also
+    /// get "Ny instruktion"). On a kvitteringslarm it sits under the Kvittera step.</summary>
+    public enum SuggestNew { None, Empty, AfterAcknowledge }
 
-    public static SuggestNew SuggestNewFor(bool canEdit, int solutionCount, bool acknowledgeOnly) => (canEdit, solutionCount, acknowledgeOnly) switch
-    {
-        (_, > 0, _) => SuggestNew.None,
-        (true, _, true) => SuggestNew.None,
-        (true, _, false) => SuggestNew.AdminEmpty,
-        (false, _, true) => SuggestNew.AfterAcknowledge,
-        (false, _, false) => SuggestNew.Empty,
-    };
+    public static SuggestNew SuggestNewFor(int solutionCount, bool acknowledgeOnly)
+        => solutionCount > 0 ? SuggestNew.None : acknowledgeOnly ? SuggestNew.AfterAcknowledge : SuggestNew.Empty;
 
     private AlarmDetails? _details;
     private bool _confirmDeleteAlarm;

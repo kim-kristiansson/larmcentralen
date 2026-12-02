@@ -75,6 +75,23 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
             new { kind = "New", alarmId = a1, title = "Kontrollera pumpen", content = "1. Lyssna på pumpen." }));
     }
 
+    [Fact]
+    public async Task Admin_key_can_suggest_too_and_the_forslag_waits_in_the_same_queue()
+    {
+        using var admin = Admin();
+        var (a1, _, s) = await SeedAsync(admin);
+
+        var change = await PostAsync(admin, "api/suggestions", new { kind = "Change", alarmId = a1, solutionId = s, content = "1. Stäng KV-1 försiktigt." });
+        var created = await PostAsync(admin, "api/suggestions", new { kind = "New", alarmId = a1, title = "Kontrollera pumpen", content = "1. Lyssna på pumpen." });
+
+        var pending = (await admin.GetFromJsonAsync<List<Suggestion>>("api/suggestions?status=Pending", Json, Ct))!;
+        Assert.Contains(pending, p => p.Id == change);
+        Assert.Contains(pending, p => p.Id == created);
+        // There is no identity to check, so whoever reviews may approve their own förslag.
+        using var approved = await admin.PostAsync($"api/suggestions/{created}/approve", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+    }
+
     [Theory]
     [InlineData("GET", "api/suggestions")]
     [InlineData("GET", "api/suggestions/1")]

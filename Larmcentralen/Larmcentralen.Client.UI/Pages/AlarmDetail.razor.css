@@ -93,6 +93,6 @@
 
 /* A larm without instruktion, for operators: they may suggest one. */
 .suggest-empty .lead { color: var(--ink); font-weight: 600; font-size: var(--text-lg); }
-.suggest-empty .btn { margin-top: var(--space-2); }
+.suggest-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-2); }
 .suggest-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .suggest-more p { margin: 0; color: var(--muted); flex: 1 1 24ch; }
