@@ -1,0 +1,27 @@
+/* Från operatörerna → Behöver ses över. */
+@media (min-width: 1281px) {
+  .admin-split.wide-panel { grid-template-columns: minmax(0, 1fr) 520px; }
+}
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-3); }
+.tab { padding: 6px 12px; font-weight: 600; color: var(--ink-soft); border-bottom: 3px solid transparent; text-decoration: none; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); text-decoration: none; }
+.tab.active { color: var(--ink); border-bottom-color: var(--ink); }
+.tab-count { margin-left: 6px; font-size: var(--text-xs); color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.more { margin-left: 4px; font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
+.since { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
+p.since { margin: 0; white-space: normal; }
+.rule-note { font-size: var(--text-sm); color: var(--muted); margin: var(--space-3) 0 0; }
+
+.score-tiles { display: flex; gap: var(--space-5); }
+.score-tiles div { display: grid; }
+.big-num { font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.score-tiles span:last-child { font-size: var(--text-sm); color: var(--muted); }
+
+.fb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2) !important; }
+.fb-list li { padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); }
+.fb-list li.unread { box-shadow: inset 3px 0 0 var(--ink); }
+.fb-meta { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); color: var(--muted); margin-bottom: 2px; }
+.reason { font-size: 12px; font-weight: 600; color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); padding: 0 8px; background: var(--surface); }
+.new-tag { font-size: 11px; font-weight: 700; color: var(--on-action); background: var(--action); border-radius: var(--radius-pill); padding: 0 6px; }

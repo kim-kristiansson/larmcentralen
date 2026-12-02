@@ -1,0 +1,322 @@
+@page "/installningar/ses-over"
+@inherits KnowledgeBaseComponent
+@inject OperatorFeedback Feedback
+@inject NavigationManager Nav
+@using Larmcentralen.Client.Core.Api
+
+@* Från operatörerna → Behöver ses över: instruktioner more operators said Nej to than Ja (at least 3 Nej), counted
+   since the instruktion last changed. Synpunkter show the date only, never the time, so no shift can be pointed out.
+   Read from the server (not part of the sync). *@
+
+<PageTitle>Behöver ses över · Larmcentralen</PageTitle>
+
+<AdminSettingsShell>
+<BackLink Fallback="installningar" />
+
+@if (!CanEdit)
+{
+    <h1 class="page-title">Behöver ses över</h1>
+    <NoEditAccess />
+}
+else
+{
+    <div class="admin-head"><h1>Behöver ses över</h1></div>
+    <p class="admin-sub">Instruktioner där fler har svarat Nej än Ja på ”Hjälpte instruktionen?”.</p>
+
+    <nav class="tabs" aria-label="Instruktioner">
+        <a class="tab @(_all ? "" : "active")" href="@FeedbackLinks.Review" aria-current="@(_all ? null : "page")">
+            Behöver ses över
+            @if (Feedback.AdminCounts is { NeedsReview: > 0 } counts)
+            {
+                <span class="tab-count">@counts.NeedsReview</span>
+            }
+        </a>
+        <a class="tab @(_all ? "active" : "")" href="@($"{FeedbackLinks.Review}?flik=alla")" aria-current="@(_all ? "page" : null)">Alla instruktioner</a>
+    </nav>
+
+    @if (_message is not null)
+    {
+        <p class="success" role="status">@_message</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+
+    @if (_rows is null)
+    {
+        <p class="muted">@(IsOnline ? "Hämtar…" : "Svaren finns på servern. Anslut för att se dem.")</p>
+    }
+    else if (_rows.Count == 0)
+    {
+        <div class="empty-state">
+            <p>@(_all ? "Inga instruktioner ännu." : "Inget behöver ses över just nu.")</p>
+        </div>
+        <p class="rule-note">@RuleNote</p>
+    }
+    else
+    {
+        <div class="admin-split wide-panel">
+            <div>
+                <div class="table-wrap">
+                    <table class="admin-table" aria-label="Instruktioner">
+                        <thead>
+                            <tr>
+                                <th scope="col">Enhet</th>
+                                <th scope="col">Kod</th>
+                                <th scope="col">Larm</th>
+                                <th scope="col">Instruktion</th>
+                                <th scope="col" class="num">Ja</th>
+                                <th scope="col" class="num">Nej</th>
+                                <th scope="col" class="num">Synpunkter</th>
+                                <th scope="col">Sedan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _rows)
+                            {
+                                var alarms = AlarmsOf(row.SolutionId);
+                                var first = alarms.FirstOrDefault();
+                                <tr @key="row.SolutionId" class="data-row @(_selectedId == row.SolutionId ? "selected" : "")" @onclick="() => Select(row.SolutionId)">
+                                    <td class="cell-main">
+                                        <button type="button" class="row-button" aria-label="@($"Visa {row.Title}")"
+                                                @onclick="() => Select(row.SolutionId)" @onclick:stopPropagation="true">@(first?.Equipment.Title ?? "–")</button>
+                                        @if (alarms.Count > 1)
+                                        {
+                                            <span class="more" title="@string.Join(", ", alarms.Skip(1).Select(a => a.Equipment.Title))">+@(alarms.Count - 1)</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(first?.Alarm.AlarmCode))
+                                        {
+                                            <code class="alarm-code">@first.Alarm.AlarmCode</code>
+                                        }
+                                    </td>
+                                    <td>@(first?.Alarm.Title ?? "")</td>
+                                    <td>@row.Title</td>
+                                    <td class="num">@row.Yes</td>
+                                    <td class="num">@if (row.NeedsReview) { <strong>@row.No</strong> } else { @row.No }</td>
+                                    <td class="num">@row.Feedback</td>
+                                    <td class="since">@FeedbackFormat.Day(row.Since)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="rule-note">@RuleNote</p>
+            </div>
+
+            <aside class="side-panel" aria-label="@(Selected is { } sel ? sel.Title : "Instruktion")">
+                @if (Selected is not { } r)
+                {
+                    <p class="panel-hint">Välj en instruktion i listan.</p>
+                }
+                else
+                {
+                    var alarms = AlarmsOf(r.SolutionId);
+                    var first = alarms.FirstOrDefault();
+                    var detail = _detail?.Review.SolutionId == r.SolutionId ? _detail : null;
+                    <div class="panel-body">
+                        <h2 class="panel-title">@r.Title</h2>
+                        <p class="panel-sub">@Sub(alarms)</p>
+                        <div class="score-tiles">
+                            <div><span class="big-num">@r.Yes</span><span>Ja</span></div>
+                            <div><span class="big-num">@r.No</span><span>Nej</span></div>
+                            <div><span class="big-num">@r.PendingSuggestions</span><span>@(r.PendingSuggestions == 1 ? "förslag väntar" : "förslag väntar")</span></div>
+                        </div>
+                        <p class="since">@SinceText(r)</p>
+
+                        <div class="panel-section">
+                            <h3>Synpunkter</h3>
+                            @if (detail is null)
+                            {
+                                <p class="muted">@(IsOnline ? "Hämtar…" : "Kräver anslutning till servern.")</p>
+                            }
+                            else if (detail.Feedback.Count == 0)
+                            {
+                                <p class="muted">Inga synpunkter sedan dess.</p>
+                            }
+                            else
+                            {
+                                <ul class="fb-list">
+                                    @foreach (var f in detail.Feedback)
+                                    {
+                                        <li @key="f.Id" class="@(f.IsRead ? "" : "unread")">
+                                            <div class="fb-meta">
+                                                @if (f.Reason is not null)
+                                                {
+                                                    <span class="reason">@FeedbackReasons.Label(f.Reason)</span>
+                                                }
+                                                <span>@FeedbackFormat.Day(f.CreatedOn)</span>
+                                                @if (!f.IsRead)
+                                                {
+                                                    <span class="new-tag">Ny</span>
+                                                }
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(f.Text))
+                                            {
+                                                <span class="fb-text">@f.Text</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+
+                        @if (detail is { PendingSuggestions.Count: > 0 })
+                        {
+                            <div class="panel-section">
+                                <h3>Förslag</h3>
+                                @foreach (var s in detail.PendingSuggestions)
+                                {
+                                    <p @key="s.Id">
+                                        @(string.IsNullOrWhiteSpace(s.AuthorName) ? "Någon" : s.AuthorName) har föreslagit en ändring @FeedbackFormat.Day(s.CreatedAt).
+                                        <a href="@FeedbackLinks.Suggestion(s.Id)">Granska</a>
+                                    </p>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="panel-footer">
+                        @if (first is not null)
+                        {
+                            <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{first.Alarm.Id}/losning/{r.SolutionId}/redigera"))">Redigera instruktionen</OnlineButton>
+                            <a class="btn" href="larm/@first.Alarm.Id">Öppna larmet</a>
+                        }
+                        <OnlineButton Class="btn btn-ghost push" Disabled="@(_busy || detail is null || detail.Feedback.All(f => f.IsRead))" OnClick="MarkReadAsync">Markera som läst</OnlineButton>
+                    </div>
+                }
+            </aside>
+        </div>
+    }
+}
+</AdminSettingsShell>
+
+@code {
+    /// <summary>?flik=alla lists every instruktion.</summary>
+    [SupplyParameterFromQuery(Name = "flik")] public string? TabSlug { get; set; }
+
+    /// <summary>?instruktion=id opens that instruktion (from a förslag).</summary>
+    [SupplyParameterFromQuery(Name = "instruktion")] public int? LinkedId { get; set; }
+
+    private const string RuleNote = "Räknas från senaste ändringen av instruktionen. När du ändrar den börjar räkningen om. Listas när minst 3 har svarat Nej.";
+
+    private bool _all;
+    private bool? _loadedAll;
+    private List<SolutionReview>? _rows;
+    private int? _selectedId;
+    private SolutionReviewDetail? _detail;
+    private bool _busy;
+    private string? _message;
+    private string? _error;
+
+    private SolutionReview? Selected => _rows?.FirstOrDefault(r => r.SolutionId == _selectedId);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _all = TabSlug == "alla";
+        if (_loadedAll != _all) await LoadAsync();
+    }
+
+    protected override void Load()
+    {
+        if (_rows is null && _loadedAll is not null && IsOnline && !_busy) _ = InvokeAsync(LoadAsync);
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!CanEdit) return;
+        _loadedAll = _all;
+        if (!IsOnline)
+        {
+            _rows = null;
+            return;
+        }
+        try
+        {
+            var all = _all;
+            var rows = await Kb.CallApiAsync((api, ct) => api.GetSolutionReviewsAsync(all, ct));
+            if (all != _all) return;
+            _rows = rows;
+            _error = null;
+            var pick = LinkedId is { } id && rows.Any(r => r.SolutionId == id) ? id
+                : _selectedId is { } kept && rows.Any(r => r.SolutionId == kept) ? kept
+                : rows.FirstOrDefault()?.SolutionId;
+            if (pick is { } p) await SelectAsync(p);
+        }
+        catch (Exception ex)
+        {
+            _rows = null;
+            _error = $"Svaren kunde inte hämtas. {Reason(ex)}";
+        }
+        StateHasChanged();
+    }
+
+    private void Select(int solutionId) => _ = SelectAsync(solutionId);
+
+    private async Task SelectAsync(int solutionId)
+    {
+        _selectedId = solutionId;
+        _message = null;
+        if (_detail?.Review.SolutionId != solutionId) _detail = null;
+        StateHasChanged();
+        try
+        {
+            var detail = await Kb.CallApiAsync((api, ct) => api.GetSolutionReviewAsync(solutionId, ct));
+            if (_selectedId == solutionId) _detail = detail;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Synpunkterna kunde inte hämtas. {Reason(ex)}";
+        }
+        StateHasChanged();
+    }
+
+    /// <summary>Optimistic: shown as read at once, back as unread if the server says no.</summary>
+    private async Task MarkReadAsync()
+    {
+        if (_detail is not { } before || Selected is not { } row) return;
+        var id = row.SolutionId;
+        _detail = before with { Feedback = before.Feedback.Select(f => f with { IsRead = true }).ToList(), Review = before.Review with { UnreadFeedback = 0 } };
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Kb.CallApiAsync(async (api, ct) => { await api.MarkFeedbackReadAsync(id, ct); return true; });
+            _message = "Synpunkterna är markerade som lästa.";
+        }
+        catch (Exception ex)
+        {
+            if (_detail?.Review.SolutionId == id) _detail = before;
+            _error = $"Det gick inte att markera som läst. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Every larm the instruktion is on, the lowest unit first.</summary>
+    private IReadOnlyList<AlarmView> AlarmsOf(int solutionId) => Kb.Index.AlarmsForSolution(solutionId);
+
+    private static string Sub(IReadOnlyList<AlarmView> alarms)
+    {
+        if (alarms.Count == 0) return "";
+        var first = alarms[0];
+        var parts = new List<string> { first.Equipment.Title };
+        if (!string.IsNullOrWhiteSpace(first.Alarm.AlarmCode)) parts.Add(first.Alarm.AlarmCode);
+        var others = alarms.Skip(1).Select(a => a.Equipment.Title).Distinct().ToList();
+        if (others.Count > 0) parts.Add($"gäller även {string.Join(", ", others)}");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>"Sedan instruktionen ändrades 12 nov." (or "skrevs" when it never changed).</summary>
+    private string SinceText(SolutionReview r)
+    {
+        var solution = Kb.Index.GetSolution(r.SolutionId);
+        var written = solution is not null && Math.Abs((solution.CreatedAt - r.Since).TotalSeconds) < 1;
+        return $"Sedan instruktionen {(written ? "skrevs" : "ändrades")} {FeedbackFormat.Day(r.Since)}.";
+    }
+
+    private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+}
