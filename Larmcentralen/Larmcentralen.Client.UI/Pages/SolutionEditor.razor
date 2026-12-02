@@ -2,6 +2,7 @@
 @page "/larm/{AlarmId:int}/losning/{Id:int}/redigera"
 @inherits KnowledgeBaseComponent
 @inject BackNavigation Back
+@inject OperatorFeedback Feedback
 
 <PageTitle>@(IsNew ? "Ny instruktion" : "Redigera instruktion") · Larmcentralen</PageTitle>
 
@@ -32,7 +33,7 @@ else
     {
         <div class="notice shared-banner" role="status">
             <p>Ändringen gäller @_selected.Count larm: @string.Join(", ", SelectedUnits())</p>
-            @if (!IsNew && _linkedAtLoad > 1)
+            @if (!IsNew && _linkedAtLoad > 1 && _suggestion is null)
             {
                 <p>
                     <OnlineButton Class="btn btn-small" OnClick="DetachAsync" Disabled="_saving"
@@ -42,6 +43,31 @@ else
         </div>
     }
 
+    @if (SuggestionId is not null)
+    {
+        @* "Redigera och godkänn" from Från operatörerna → Förslag: saving approves the förslag. *@
+        @if (_suggestion is { } s)
+        {
+            <div class="notice suggestion-banner" role="status">
+                <p>Du redigerar ett förslag @(string.IsNullOrWhiteSpace(s.AuthorName) ? "" : $"från {s.AuthorName} ")(@FeedbackFormat.Day(s.CreatedAt)). Sparar du godkänns förslaget.</p>
+                @if (!string.IsNullOrWhiteSpace(s.Note))
+                {
+                    <p class="suggestion-note">”@s.Note”</p>
+                }
+            </div>
+        }
+        else if (_suggestionError is not null)
+        {
+            <p class="error" role="alert">@_suggestionError</p>
+        }
+        else
+        {
+            <p class="muted">Hämtar förslaget…</p>
+        }
+    }
+
+    @if (SuggestionId is null || _suggestion is not null)
+    {
     <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form">
         <DataAnnotationsValidator />
 
@@ -150,9 +176,10 @@ else
 
         <div class="form-actions">
             <OnlineButton Type="submit" Class="btn btn-primary" Disabled="_saving">@(_saving ? "Sparar…" : SaveText)</OnlineButton>
-            <button type="button" class="btn" @onclick="() => Back.BackAsync(BackUrl)">Avbryt</button>
+            <button type="button" class="btn" @onclick="() => Back.BackAsync(_suggestion is null ? BackUrl : FeedbackLinks.Suggestions)">Avbryt</button>
         </div>
     </EditForm>
+    }
 }
 
 @code {
@@ -161,7 +188,40 @@ else
 
     private bool IsNew => Id is null;
     private bool Sharing => Kb.Index.SupportsSharing;
-    private string SaveText => Sharing && _selected.Count > 1 ? $"Spara för {_selected.Count} larm" : "Spara";
+    private string SaveText => _suggestion is not null
+        ? (Sharing && _selected.Count > 1 ? $"Spara och godkänn för {_selected.Count} larm" : "Spara och godkänn")
+        : Sharing && _selected.Count > 1 ? $"Spara för {_selected.Count} larm" : "Spara";
+
+    /// <summary>?forslag=id: "Redigera och godkänn" a förslag. The form starts with its text; saving approves it.</summary>
+    [SupplyParameterFromQuery(Name = "forslag")] public int? SuggestionId { get; set; }
+
+    private Suggestion? _suggestion;
+    private string? _suggestionError;
+    private int? _suggestionLoadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (SuggestionId is not { } id || _suggestionLoadedFor == id || !CanEdit) return;
+        _suggestionLoadedFor = id;
+        _suggestion = null;
+        _suggestionError = null;
+        try
+        {
+            var s = await Kb.CallApiAsync((api, ct) => api.GetSuggestionAsync(id, ct));
+            if (s.Status != SuggestionStatuses.Pending)
+            {
+                _suggestionError = "Förslaget är redan granskat.";
+                return;
+            }
+            _form.Title = s.Title;
+            _initialMarkdown = s.Content ?? "";
+            _suggestion = s;
+        }
+        catch (Exception ex)
+        {
+            _suggestionError = $"Förslaget kunde inte hämtas. {(ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } d } ? d : ex.Message)}";
+        }
+    }
 
     private AlarmView? _alarm;
     private bool _solutionFound;
@@ -326,6 +386,15 @@ else
             // Only send links to a server that knows about sharing; older ones keep their single AlarmId.
             List<int>? alarmIds = Sharing ? _selected.Order().ToList() : null;
 
+            if (_suggestion is { } suggestion)
+            {
+                // Approves the förslag as edited here: a new instruktion is created, a change replaces the text.
+                await Kb.WriteAsync((api, ct) => api.ApproveSuggestionAsync(suggestion.Id,
+                    new ApproveSuggestionRequest(title, content ?? "", _form.SortOrder, time ?? "", alarmIds), ct));
+                await Feedback.RefreshAdminCountsAsync();
+                await Back.LeaveAsync(FeedbackLinks.Suggestions);
+                return;
+            }
             if (IsNew)
                 await Kb.WriteAsync((api, ct) => api.CreateSolutionAsync(
                     new CreateSolutionRequest(title, content, _form.SortOrder, time, AlarmId, alarmIds), ct));
