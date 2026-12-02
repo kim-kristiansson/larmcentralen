@@ -15,11 +15,12 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
     private record Solution(int Id, string Title, string? Content, List<int> AlarmIds);
     private record Suggestion(int Id, string Kind, string Status, int AlarmId, int? SolutionId, string Title, string? Content,
         string? Note, string? AuthorName, string? RejectReason, int? ResultingSolutionId);
-    private record Review(int SolutionId, string Title, DateTime Since, int Yes, int No, int Feedback, int UnreadFeedback,
+    private record Review(int SolutionId, int? AlarmId, string Title, DateTime Since, int Yes, int No, int Feedback, int UnreadFeedback,
         int PendingSuggestions, bool NeedsReview);
-    private record FeedbackItem(int Id, string? Reason, string? Text, string CreatedOn, bool IsRead);
-    private record ReviewDetail(Review Review, List<FeedbackItem> Feedback, List<Suggestion> PendingSuggestions);
+    private record FeedbackItem(int Id, int? AlarmId, string? Reason, string? Text, string CreatedOn, bool IsRead);
+    private record ReviewDetail(List<Review> Units, List<FeedbackItem> Feedback, List<Suggestion> PendingSuggestions);
     private record Counts(int PendingSuggestions, int NeedsReview);
+    private record Alarm(int Id, int EquipmentId);
 
     private HttpClient Admin() => factory.ClientWithKey(ApiFactory.AdminKey);
     private HttpClient Reader() => factory.ClientWithKey(ApiFactory.ReadKey);
@@ -49,14 +50,15 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         return response.StatusCode;
     }
 
-    private static async Task VoteAsync(HttpClient c, int solution, bool helped, int times = 1)
+    private static async Task VoteAsync(HttpClient c, int solution, int alarm, bool helped, int times = 1)
     {
         for (var i = 0; i < times; i++)
-            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(c, $"api/solutions/{solution}/votes", new { helped }));
+            Assert.Equal(HttpStatusCode.NoContent, await SendAsync(c, $"api/solutions/{solution}/votes", new { helped, alarmId = alarm }));
     }
 
-    private static async Task<Review> ReviewOfAsync(HttpClient admin, int solution)
-        => (await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{solution}", Json, Ct))!.Review;
+    /// <summary>The instruktion on one larm, from its detail.</summary>
+    private static async Task<Review> ReviewOfAsync(HttpClient admin, int solution, int alarm)
+        => Assert.Single((await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{solution}", Json, Ct))!.Units, u => u.AlarmId == alarm);
 
     [Fact]
     public async Task Read_key_can_vote_send_a_synpunkt_and_suggest()
@@ -65,8 +67,8 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var reader = Reader();
         var (a1, _, s) = await SeedAsync(admin);
 
-        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = false }));
-        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear", text = "Var är KV-1?" }));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = false, alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear", text = "Var är KV-1?", alarmId = a1 }));
         Assert.Equal(HttpStatusCode.Created, await SendAsync(reader, "api/suggestions",
             new { kind = "Change", alarmId = a1, solutionId = s, content = "1. Stäng KV-1 bakom luckan.", note = "Var ventilen sitter", authorName = "Anna" }));
         Assert.Equal(HttpStatusCode.Created, await SendAsync(reader, "api/suggestions",
@@ -109,11 +111,18 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var reader = Reader();
         var (a1, _, s) = await SeedAsync(admin);
 
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { }));
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Nonsense" }));
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "2" }));
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { text = new string('x', 1001) }));
-        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(reader, "api/solutions/987654/votes", new { helped = true }));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Nonsense", alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "2", alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { text = new string('x', 1001), alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(reader, "api/solutions/987654/votes", new { helped = true, alarmId = a1 }));
+        // The larm is required, and the instruktion must be on it.
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = true }));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear" }));
+        var other = await PostAsync(admin, "api/alarms", new { title = "Annat", alarmCode = "M300.0", severity = "Låg",
+            equipmentId = (await admin.GetFromJsonAsync<Alarm>($"api/alarms/{a1}", Json, Ct))!.EquipmentId });
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = true, alarmId = other }));
+        Assert.Equal(HttpStatusCode.NotFound, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear", alarmId = other }));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, "api/suggestions", new { kind = "New", alarmId = a1, content = "text" }));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, "api/suggestions", new { kind = "New", alarmId = a1, title = "x" }));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(reader, "api/suggestions", new { kind = "Other", alarmId = a1, title = "x", content = "y" }));
@@ -190,31 +199,81 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var reader = Reader();
         var (a1, a2, s) = await SeedAsync(admin);
 
-        await VoteAsync(reader, s, helped: false, times: 2);
-        Assert.False((await ReviewOfAsync(admin, s)).NeedsReview);
-        await VoteAsync(reader, s, helped: false);
-        await VoteAsync(reader, s, helped: true);
-        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "MissingStep" }));
+        await VoteAsync(reader, s, a1, helped: false, times: 2);
+        Assert.False((await ReviewOfAsync(admin, s, a1)).NeedsReview);
+        await VoteAsync(reader, s, a1, helped: false);
+        await VoteAsync(reader, s, a1, helped: true);
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "MissingStep", alarmId = a1 }));
 
-        var review = await ReviewOfAsync(admin, s);
+        var review = await ReviewOfAsync(admin, s, a1);
         Assert.Equal((1, 3, 1, true), (review.Yes, review.No, review.Feedback, review.NeedsReview));
         var list = await admin.GetFromJsonAsync<List<Review>>("api/feedback/solutions", Json, Ct);
-        Assert.Contains(list!, r => r.SolutionId == s);
+        Assert.Contains(list!, r => r.SolutionId == s && r.AlarmId == a1);
 
         // Linking it to the same larm set again (no new text) keeps the count.
         using (var relink = await admin.PutAsJsonAsync($"api/solutions/{s}",
                    new { title = "Rensa filtret", content = "1. Stäng KV-1.", sortOrder = 20, alarmIds = new[] { a1, a2 } }, Ct))
             Assert.Equal(HttpStatusCode.NoContent, relink.StatusCode);
-        Assert.Equal(3, (await ReviewOfAsync(admin, s)).No);
+        Assert.Equal(3, (await ReviewOfAsync(admin, s, a1)).No);
 
         // A new text starts again from zero.
         using (var edit = await admin.PutAsJsonAsync($"api/solutions/{s}",
                    new { title = "Rensa filtret", content = "1. Stäng KV-1 bakom luckan.", sortOrder = 20 }, Ct))
             Assert.Equal(HttpStatusCode.NoContent, edit.StatusCode);
-        var after = await ReviewOfAsync(admin, s);
+        var after = await ReviewOfAsync(admin, s, a1);
         Assert.Equal((0, 0, 0, false), (after.Yes, after.No, after.Feedback, after.NeedsReview));
         Assert.DoesNotContain(await admin.GetFromJsonAsync<List<Review>>("api/feedback/solutions", Json, Ct) ?? [], r => r.SolutionId == s);
         Assert.Contains(await admin.GetFromJsonAsync<List<Review>>("api/feedback/solutions?all=true", Json, Ct) ?? [], r => r.SolutionId == s);
+    }
+
+    [Fact]
+    public async Task A_shared_instruktion_that_fails_on_one_unit_is_listed_for_that_unit_only()
+    {
+        using var admin = Admin();
+        using var reader = Reader();
+        var (a1, a2, s) = await SeedAsync(admin);
+
+        // Works on T101, fails on T102. Summed it would be 5 Ja and 3 Nej: no review.
+        await VoteAsync(reader, s, a1, helped: true, times: 5);
+        await VoteAsync(reader, s, a2, helped: false, times: 3);
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "WrongForUnit", alarmId = a2 }));
+
+        var listed = (await admin.GetFromJsonAsync<List<Review>>("api/feedback/solutions", Json, Ct))!.Where(r => r.SolutionId == s).ToList();
+        var row = Assert.Single(listed);
+        Assert.Equal((a2, 0, 3, 1, true), (row.AlarmId, row.Yes, row.No, row.Feedback, row.NeedsReview));
+
+        // Alla instruktioner: a row per unit.
+        var all = (await admin.GetFromJsonAsync<List<Review>>("api/feedback/solutions?all=true", Json, Ct))!.Where(r => r.SolutionId == s);
+        Assert.Equal([(a1, 5, 0, false), (a2, 0, 3, true)],
+            all.OrderBy(r => r.AlarmId).Select(r => (r.AlarmId!.Value, r.Yes, r.No, r.NeedsReview)));
+
+        // The detail has both units, and each synpunkt says where it came from.
+        var detail = (await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{s}", Json, Ct))!;
+        Assert.Equal([a1, a2], detail.Units.Select(u => u.AlarmId!.Value).Order());
+        Assert.Equal(a2, Assert.Single(detail.Feedback).AlarmId);
+    }
+
+    [Fact]
+    public async Task An_own_copy_takes_that_units_answers_with_it()
+    {
+        using var admin = Admin();
+        using var reader = Reader();
+        var (a1, a2, s) = await SeedAsync(admin);
+        await VoteAsync(reader, s, a1, helped: true, times: 2);
+        await VoteAsync(reader, s, a2, helped: false, times: 3);
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "StepFailed", alarmId = a2 }));
+
+        using var detach = await admin.PostAsync($"api/alarms/{a2}/solutions/{s}/detach", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, detach.StatusCode);
+        var copy = (await detach.Content.ReadFromJsonAsync<Solution>(Json, Ct))!.Id;
+
+        var original = (await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{s}", Json, Ct))!;
+        var left = Assert.Single(original.Units);
+        Assert.Equal((a1, 2, 0), (left.AlarmId!.Value, left.Yes, left.No));
+        Assert.Empty(original.Feedback);
+
+        var moved = await ReviewOfAsync(admin, copy, a2);
+        Assert.Equal((0, 3, 1, true), (moved.Yes, moved.No, moved.Feedback, moved.NeedsReview));
     }
 
     [Fact]
@@ -222,21 +281,28 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
     {
         using var admin = Admin();
         using var reader = Reader();
-        var (_, _, s) = await SeedAsync(admin);
-        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear", text = "Var är KV-1?" }));
+        var (a1, a2, s) = await SeedAsync(admin);
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "Unclear", text = "Var är KV-1?", alarmId = a1 }));
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(reader, $"api/solutions/{s}/feedback", new { reason = "StepFailed", alarmId = a2 }));
 
         var raw = await admin.GetStringAsync($"api/feedback/solutions/{s}", Ct);
         var detail = JsonSerializer.Deserialize<ReviewDetail>(raw, Json)!;
-        var item = Assert.Single(detail.Feedback);
+        var item = Assert.Single(detail.Feedback, f => f.AlarmId == a1);
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", item.CreatedOn);
         Assert.Equal(("Unclear", "Var är KV-1?", false), (item.Reason, item.Text, item.IsRead));
-        Assert.Equal(1, detail.Review.UnreadFeedback);
+        Assert.Equal(1, detail.Units.Single(u => u.AlarmId == a1).UnreadFeedback);
 
-        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(admin, $"api/feedback/solutions/{s}/read", null));
-
+        // Read for one unit: the other unit's synpunkt stays unread.
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(admin, $"api/feedback/solutions/{s}/read?alarmId={a1}", null));
         var read = (await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{s}", Json, Ct))!;
-        Assert.True(Assert.Single(read.Feedback).IsRead);
-        Assert.Equal(0, read.Review.UnreadFeedback);
+        Assert.True(read.Feedback.Single(f => f.AlarmId == a1).IsRead);
+        Assert.False(read.Feedback.Single(f => f.AlarmId == a2).IsRead);
+
+        // Without a larm: all of them.
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(admin, $"api/feedback/solutions/{s}/read", null));
+        var all = (await admin.GetFromJsonAsync<ReviewDetail>($"api/feedback/solutions/{s}", Json, Ct))!;
+        Assert.All(all.Feedback, f => Assert.True(f.IsRead));
+        Assert.All(all.Units, u => Assert.Equal(0, u.UnreadFeedback));
     }
 
     [Fact]
@@ -248,7 +314,7 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         var before = (await admin.GetFromJsonAsync<Counts>("api/feedback/counts", Json, Ct))!;
 
         await PostAsync(reader, "api/suggestions", new { kind = "New", alarmId = a1, title = "Ny", content = "1. Gör så." });
-        await VoteAsync(reader, s, helped: false, times: 3);
+        await VoteAsync(reader, s, a1, helped: false, times: 3);
 
         var after = (await admin.GetFromJsonAsync<Counts>("api/feedback/counts", Json, Ct))!;
         Assert.Equal(before.PendingSuggestions + 1, after.PendingSuggestions);
@@ -260,8 +326,8 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
     {
         using var admin = Admin();
         using var reader = Reader();
-        var (_, _, s) = await SeedAsync(admin);
-        await VoteAsync(reader, s, helped: false, times: 3);
+        var (a1, _, s) = await SeedAsync(admin);
+        await VoteAsync(reader, s, a1, helped: false, times: 3);
 
         var sync = await reader.GetStringAsync("api/sync", Ct);
 
@@ -277,11 +343,11 @@ public sealed class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory
         limited.Settings["RateLimits:ContributePerMinute"] = "2";
         using var admin = limited.ClientWithKey(ApiFactory.AdminKey);
         using var reader = limited.ClientWithKey(ApiFactory.ReadKey);
-        var (_, _, s) = await SeedAsync(admin);
+        var (a1, _, s) = await SeedAsync(admin);
 
-        await VoteAsync(reader, s, helped: true, times: 2);
+        await VoteAsync(reader, s, a1, helped: true, times: 2);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = true }));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SendAsync(reader, $"api/solutions/{s}/votes", new { helped = true, alarmId = a1 }));
         // Admin work isn't limited.
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("api/feedback/counts", Ct)).StatusCode);
     }
