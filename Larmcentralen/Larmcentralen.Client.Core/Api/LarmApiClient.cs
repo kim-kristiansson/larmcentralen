@@ -411,7 +411,7 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
-    /// <summary>Ja/Nej/synpunkter per instruktion (admin only): those that need review, or every one with <paramref name="all"/>.</summary>
+    /// <summary>Ja/Nej/synpunkter per instruktion and larm (admin only): those that need review, or every one with <paramref name="all"/>.</summary>
     public async Task<List<SolutionReview>> GetSolutionReviewsAsync(bool all, CancellationToken ct = default)
         => await http.GetFromJsonAsync<List<SolutionReview>>(all ? "api/feedback/solutions?all=true" : "api/feedback/solutions", ct) ?? [];
 
@@ -419,10 +419,11 @@ public class LarmApiClient(HttpClient http)
         => await http.GetFromJsonAsync<SolutionReviewDetail>($"api/feedback/solutions/{solutionId}", ct)
            ?? throw new InvalidOperationException("The API returned an empty review.");
 
-    /// <summary>"Markera som läst": every synpunkt on the instruktion.</summary>
-    public async Task MarkFeedbackReadAsync(int solutionId, CancellationToken ct = default)
+    /// <summary>"Markera som läst": the synpunkter from one larm, or every one on the instruktion when it is null.</summary>
+    public async Task MarkFeedbackReadAsync(int solutionId, int? alarmId, CancellationToken ct = default)
     {
-        using var response = await http.PostAsync($"api/feedback/solutions/{solutionId}/read", null, ct);
+        var path = alarmId is { } a ? $"api/feedback/solutions/{solutionId}/read?alarmId={a}" : $"api/feedback/solutions/{solutionId}/read";
+        using var response = await http.PostAsync(path, null, ct);
         await EnsureSuccessAsync(response, ct);
     }
 

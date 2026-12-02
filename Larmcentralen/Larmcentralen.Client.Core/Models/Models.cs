@@ -443,9 +443,13 @@ public record ApproveSuggestionRequest(
     string? EstimatedTime = null,
     List<int>? AlarmIds = null);
 
-/// <summary>Ja, Nej and synpunkter for an instruktion since it last changed (<see cref="Since"/>).</summary>
+/// <summary>
+/// Ja, Nej and synpunkter for an instruktion on one larm (so one enhet) since the instruktion last changed
+/// (<see cref="Since"/>). <see cref="AlarmId"/> null: answers from before they were per larm ("okänd enhet").
+/// </summary>
 public record SolutionReview(
     int SolutionId,
+    int? AlarmId,
     string Title,
     DateTime Since,
     int Yes,
@@ -456,9 +460,10 @@ public record SolutionReview(
     bool NeedsReview);
 
 /// <summary>A synpunkt: the date only, never the time of day.</summary>
-public record FeedbackItem(int Id, string? Reason, string? Text, DateOnly CreatedOn, bool IsRead);
+public record FeedbackItem(int Id, int? AlarmId, string? Reason, string? Text, DateOnly CreatedOn, bool IsRead);
 
-public record SolutionReviewDetail(SolutionReview Review, List<FeedbackItem> Feedback, List<Suggestion> PendingSuggestions);
+/// <summary>An instruktion: a row per larm it is on, its synpunkter (each with its larm) and the förslag waiting.</summary>
+public record SolutionReviewDetail(List<SolutionReview> Units, List<FeedbackItem> Feedback, List<Suggestion> PendingSuggestions);
 
 /// <summary>The admin menu's badges.</summary>
 public record FeedbackCounts(int PendingSuggestions, int NeedsReview);

@@ -57,12 +57,12 @@ public sealed class OperatorFeedbackTests : IDisposable
             await kb.InitializeAsync(Ct);
             await feedback.InitializeAsync(Ct);
 
-            Assert.Equal(SendOutcome.Sent, await feedback.VoteAsync(10, helped: true, Ct));
+            Assert.Equal(SendOutcome.Sent, await feedback.VoteAsync(100, 10, helped: true, Ct));
 
             Assert.Equal(["POST api/solutions/10/votes"], Posts());
-            Assert.Equal("""{"helped":true}""", _handler.Bodies.Single());
+            Assert.Equal("""{"helped":true,"alarmId":100}""", _handler.Bodies.Single());
             Assert.Equal(0, feedback.PendingCount);
-            Assert.True(feedback.AnsweredToday(10));
+            Assert.True(feedback.AnsweredToday(100, 10));
         }
     }
 
@@ -77,14 +77,14 @@ public sealed class OperatorFeedbackTests : IDisposable
             await feedback.InitializeAsync(Ct);
             _network.HasNetwork = false;
 
-            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(10, helped: false, Ct));
-            Assert.Equal(SendOutcome.Saved, await feedback.SendFeedbackAsync(10, FeedbackReasons.Unclear, " Var är KV-1? ", Ct));
+            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(100, 10, helped: false, Ct));
+            Assert.Equal(SendOutcome.Saved, await feedback.SendFeedbackAsync(100, 10, FeedbackReasons.Unclear, " Var är KV-1? ", Ct));
             Assert.Equal(SendOutcome.Saved, await feedback.SuggestAsync(
                 new SuggestionRequest(SuggestionKinds.Change, 100, 10, null, "1. Öppna luckan.", null, "Anna"), Ct));
 
             Assert.Empty(Posts());
             Assert.Equal(3, feedback.PendingCount);
-            Assert.True(feedback.AnsweredToday(10));
+            Assert.True(feedback.AnsweredToday(100, 10));
         }
 
         // The app is restarted: the outbox is still there, and the next successful sync sends it.
@@ -102,6 +102,9 @@ public sealed class OperatorFeedbackTests : IDisposable
             await flushed;
 
             Assert.Equal(["POST api/solutions/10/votes", "POST api/solutions/10/feedback", "POST api/suggestions"], Posts());
+            // The larm page they were sent from goes with them, also after waiting in the outbox.
+            Assert.Equal(100, System.Text.Json.JsonDocument.Parse(_handler.Bodies[0]).RootElement.GetProperty("alarmId").GetInt32());
+            Assert.Equal(100, System.Text.Json.JsonDocument.Parse(_handler.Bodies[1]).RootElement.GetProperty("alarmId").GetInt32());
             Assert.Equal("Var är KV-1?", System.Text.Json.JsonDocument.Parse(_handler.Bodies[1]).RootElement.GetProperty("text").GetString());
             Assert.Equal("Anna", System.Text.Json.JsonDocument.Parse(_handler.Bodies[2]).RootElement.GetProperty("authorName").GetString());
             Assert.Empty(await new LocalStore(_dbPath).LoadOutboxAsync(Ct));
@@ -119,8 +122,8 @@ public sealed class OperatorFeedbackTests : IDisposable
             await feedback.InitializeAsync(Ct);
 
             _serverUp = false;
-            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(10, helped: true, Ct));
-            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(99, helped: true, Ct));
+            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(100, 10, helped: true, Ct));
+            Assert.Equal(SendOutcome.Saved, await feedback.VoteAsync(100, 99, helped: true, Ct));
             Assert.Equal(2, feedback.PendingCount);
 
             // Back up, but instruktion 99 has been deleted since: that one is dropped, the other is sent.
@@ -142,10 +145,10 @@ public sealed class OperatorFeedbackTests : IDisposable
             await kb.InitializeAsync(Ct);
             await feedback.InitializeAsync(Ct);
             _network.HasNetwork = false;
-            await feedback.VoteAsync(10, helped: false, Ct);
+            await feedback.VoteAsync(100, 10, helped: false, Ct);
             _network.HasNetwork = true;
 
-            Assert.Equal(SendOutcome.Sent, await feedback.VoteAsync(11, helped: true, Ct));
+            Assert.Equal(SendOutcome.Sent, await feedback.VoteAsync(100, 11, helped: true, Ct));
 
             Assert.Equal(["POST api/solutions/10/votes", "POST api/solutions/11/votes"], Posts());
         }
@@ -160,13 +163,15 @@ public sealed class OperatorFeedbackTests : IDisposable
         {
             await kb.InitializeAsync(Ct);
             await feedback.InitializeAsync(Ct);
-            await feedback.VoteAsync(10, helped: true, Ct);
-            Assert.True(feedback.AnsweredToday(10));
-            Assert.False(feedback.AnsweredToday(11));
+            await feedback.VoteAsync(100, 10, helped: true, Ct);
+            Assert.True(feedback.AnsweredToday(100, 10));
+            Assert.False(feedback.AnsweredToday(100, 11));
+            // The same shared instruktion on another unit still asks.
+            Assert.False(feedback.AnsweredToday(101, 10));
 
             _time.Now = _time.Now.AddDays(1);
 
-            Assert.False(feedback.AnsweredToday(10));
+            Assert.False(feedback.AnsweredToday(100, 10));
         }
     }
 

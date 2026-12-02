@@ -21,7 +21,7 @@ public enum SendOutcome
 /// What operators send about the instruktioner: "Hjälpte instruktionen?" Ja/Nej, a synpunkt after Nej, and förslag. Any
 /// key may send them. Without a connection they go to the local outbox and are sent after the next successful sync
 /// (which also runs when the live connection comes back). Nothing identifies the person or the PC; this PC only
-/// remembers which instruktioner it answered today, to show "Tack!". Also keeps the förslag editor's drafts, and for
+/// remembers which instruktioner it answered today (per larm), to show "Tack!". Also keeps the förslag editor's drafts, and for
 /// admins the badge counts of the Från operatörerna menu.
 /// </summary>
 public sealed class OperatorFeedback(
@@ -38,7 +38,7 @@ public sealed class OperatorFeedback(
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly SemaphoreSlim _flushLock = new(1, 1);
-    private readonly HashSet<int> _answered = [];
+    private readonly HashSet<string> _answered = [];
     private DateOnly _answeredOn;
     private bool _initialized;
 
@@ -66,26 +66,32 @@ public sealed class OperatorFeedback(
     public static string FeedbackPath(int solutionId) => $"api/solutions/{solutionId}/feedback";
     public const string SuggestionPath = "api/suggestions";
 
-    /// <summary>"Hjälpte instruktionen?" Ja (true) or Nej (false).</summary>
-    public async Task<SendOutcome> VoteAsync(int solutionId, bool helped, CancellationToken ct = default)
+    /// <summary>
+    /// "Hjälpte instruktionen?" Ja (true) or Nej (false), on the larm page <paramref name="alarmId"/>: answers are counted
+    /// per larm (so per enhet), since a shared instruktion can work on one unit and not on another.
+    /// </summary>
+    public async Task<SendOutcome> VoteAsync(int alarmId, int solutionId, bool helped, CancellationToken ct = default)
     {
-        var outcome = await SendAsync(VotePath(solutionId), new { helped }, ct);
-        await MarkAnsweredAsync(solutionId, ct);
+        var outcome = await SendAsync(VotePath(solutionId), new { helped, alarmId }, ct);
+        await MarkAnsweredAsync(alarmId, solutionId, ct);
         return outcome;
     }
 
-    /// <summary>A synpunkt after Nej: one of <see cref="FeedbackReasons"/> and/or a text.</summary>
-    public async Task<SendOutcome> SendFeedbackAsync(int solutionId, string? reason, string? text, CancellationToken ct = default)
-        => await SendAsync(FeedbackPath(solutionId), new { reason, text = string.IsNullOrWhiteSpace(text) ? null : text.Trim() }, ct);
+    /// <summary>A synpunkt after Nej on the larm page <paramref name="alarmId"/>: one of <see cref="FeedbackReasons"/> and/or a text.</summary>
+    public async Task<SendOutcome> SendFeedbackAsync(int alarmId, int solutionId, string? reason, string? text, CancellationToken ct = default)
+        => await SendAsync(FeedbackPath(solutionId), new { reason, text = string.IsNullOrWhiteSpace(text) ? null : text.Trim(), alarmId }, ct);
 
     public Task<SendOutcome> SuggestAsync(SuggestionRequest request, CancellationToken ct = default)
         => SendAsync(SuggestionPath, request, ct);
 
-    /// <summary>True when this PC answered "Hjälpte instruktionen?" for it today (shows "Tack!" instead of the question).</summary>
-    public bool AnsweredToday(int solutionId)
+    /// <summary>
+    /// True when this PC answered "Hjälpte instruktionen?" for it on this larm today (shows "Tack!" instead of the
+    /// question). The same shared instruktion on another unit still asks.
+    /// </summary>
+    public bool AnsweredToday(int alarmId, int solutionId)
     {
         RollOverDay();
-        return _answered.Contains(solutionId);
+        return _answered.Contains(AnsweredKey(alarmId, solutionId));
     }
 
     /// <summary>
@@ -197,7 +203,7 @@ public sealed class OperatorFeedback(
         }
     }
 
-    // ---- Answered today: only to show "Tack!". Kept as the date and the instruktion ids, nothing else. ----
+    // ---- Answered today: only to show "Tack!". Kept as the date and "larm:instruktion" ids, nothing else. ----
 
     private DateOnly Today => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
@@ -210,9 +216,9 @@ public sealed class OperatorFeedback(
         if (parts is not { Length: 2 } || !DateOnly.TryParseExact(parts[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var on)
             || on != _answeredOn)
             return;
-        foreach (var id in parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries))
-            if (int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var solutionId))
-                _answered.Add(solutionId);
+        // "12:34" (larm:instruktion). A bare number from before answers were per larm is skipped: it just asks again.
+        foreach (var key in parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            if (key.Contains(':')) _answered.Add(key);
     }
 
     private void RollOverDay()
@@ -222,12 +228,15 @@ public sealed class OperatorFeedback(
         _answeredOn = Today;
     }
 
-    private async Task MarkAnsweredAsync(int solutionId, CancellationToken ct)
+    private static string AnsweredKey(int alarmId, int solutionId)
+        => string.Create(CultureInfo.InvariantCulture, $"{alarmId}:{solutionId}");
+
+    private async Task MarkAnsweredAsync(int alarmId, int solutionId, CancellationToken ct)
     {
         RollOverDay();
-        _answered.Add(solutionId);
+        _answered.Add(AnsweredKey(alarmId, solutionId));
         await store.SetSettingAsync(AnsweredSetting,
-            $"{_answeredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}|{string.Join(",", _answered.Order())}", ct);
+            $"{_answeredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}|{string.Join(",", _answered.Order(StringComparer.Ordinal))}", ct);
         RaiseChanged();
     }
 
