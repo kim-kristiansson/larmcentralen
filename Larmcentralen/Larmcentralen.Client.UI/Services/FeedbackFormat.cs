@@ -2,10 +2,12 @@ using Larmcentralen.Client.Core.Models;
 
 namespace Larmcentralen.Client.UI.Services;
 
-/// <summary>A run of words in a <see cref="RichDiff"/>: unchanged, removed or added.</summary>
+/// <summary>One line of a <see cref="FeedbackFormat.LineDiff"/>: unchanged, removed or added.</summary>
 public enum DiffKind { Same, Removed, Added }
 
-/// <summary>Text for Från operatörerna (förslag, synpunkter).</summary>
+public readonly record struct DiffLine(DiffKind Kind, string Text);
+
+/// <summary>Text for Från operatörerna (förslag, synpunkter) and the line diff of a förslag.</summary>
 public static class FeedbackFormat
 {
     /// <summary>"2 dec", or "2 dec 2025" in another year. Never the time of day.</summary>
@@ -29,4 +31,43 @@ public static class FeedbackFormat
         1 => items[0],
         _ => $"{string.Join(", ", items.Take(items.Count - 1))} och {items[^1]}"
     };
+
+    /// <summary>
+    /// A line diff of two Markdown texts (longest common subsequence of the lines), for "Skillnader" on a förslag.
+    /// Blank lines are left out: Markdown uses them only to separate blocks. Within a changed stretch the removed
+    /// lines come first, then the added ones.
+    /// </summary>
+    public static IReadOnlyList<DiffLine> LineDiff(string? before, string? after)
+    {
+        var a = Lines(before);
+        var b = Lines(after);
+        // lcs[i, j]: length of the longest common subsequence of a[i..] and b[j..].
+        var lcs = new int[a.Count + 1, b.Count + 1];
+        for (var i = a.Count - 1; i >= 0; i--)
+        for (var j = b.Count - 1; j >= 0; j--)
+            lcs[i, j] = a[i] == b[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+
+        var result = new List<DiffLine>();
+        int x = 0, y = 0;
+        while (x < a.Count || y < b.Count)
+        {
+            if (x < a.Count && y < b.Count && a[x] == b[y])
+            {
+                result.Add(new DiffLine(DiffKind.Same, a[x]));
+                x++;
+                y++;
+            }
+            else if (y == b.Count || (x < a.Count && lcs[x + 1, y] >= lcs[x, y + 1]))
+                result.Add(new DiffLine(DiffKind.Removed, a[x++]));
+            else
+                result.Add(new DiffLine(DiffKind.Added, b[y++]));
+        }
+        return result;
+    }
+
+    private static List<string> Lines(string? text)
+        => (text ?? "").Replace("\r\n", "\n").Split('\n')
+            .Select(l => l.TrimEnd())
+            .Where(l => l.Length > 0)
+            .ToList();
 }

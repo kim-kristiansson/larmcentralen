@@ -151,24 +151,17 @@ else
                                 </div>
                                 @if (_view == View.Diff)
                                 {
-                                    @* GitHub-style: the whole instruktion as operators see it, changes marked in place. *@
-                                    var diff = DiffOf(current.Content, s.Content);
-                                    var changes = diff.Count(b => b.Change != BlockChange.Same);
-                                    @if (changes == 0)
+                                    var diff = FeedbackFormat.LineDiff(current.Content, s.Content);
+                                    <div class="diff" aria-label="Skillnader mot nuvarande">
+                                        @foreach (var line in diff)
+                                        {
+                                            <div class="@DiffClass(line.Kind)"><span class="visually-hidden">@DiffWord(line.Kind)</span>@line.Text</div>
+                                        }
+                                    </div>
+                                    @if (diff.All(l => l.Kind == DiffKind.Same))
                                     {
                                         <p class="muted">Texten är densamma som nu.</p>
                                     }
-                                    else
-                                    {
-                                        <p class="diff-legend">
-                                            <span><del class="word-del">borttaget</del></span>
-                                            <span><ins class="word-ins">nytt</ins></span>
-                                            <label class="only-changes"><input type="checkbox" @bind="_onlyChanges" /> Visa bara ändringar</label>
-                                        </p>
-                                    }
-                                    <div class="preview rich-content rich-diff" aria-label="Skillnader mot nuvarande">
-                                        @((MarkupString)RichDiff.ToHtml(diff, _onlyChanges))
-                                    </div>
                                 }
                                 else
                                 {
@@ -261,8 +254,6 @@ else
     private Suggestion? _selected;
     private SolutionReviewDetail? _review;
     private View _view;
-    private bool _onlyChanges;
-    private (string? Before, string? After, IReadOnlyList<DiffBlock> Blocks)? _diff;
     private bool _busy;
     private bool _rejecting;
     private string? _rejectReason;
@@ -357,13 +348,8 @@ else
     }
 
     private static string Shorten(string text) => text.Length <= 60 ? text : text[..57].TrimEnd() + "…";
-    /// <summary>The rich diff, computed once per pair of texts (not on every render).</summary>
-    private IReadOnlyList<DiffBlock> DiffOf(string? before, string? after)
-    {
-        if (_diff is not { } d || d.Before != before || d.After != after)
-            _diff = d = (before, after, RichDiff.Compare(before, after));
-        return d.Blocks;
-    }
+    private static string DiffClass(DiffKind kind) => kind switch { DiffKind.Added => "ins", DiffKind.Removed => "del", _ => "same" };
+    private static string DiffWord(DiffKind kind) => kind switch { DiffKind.Added => "Ny rad: ", DiffKind.Removed => "Borttagen rad: ", _ => "" };
 
     /// <summary>Optimistic: the row leaves the list at once and comes back if the server says no.</summary>
     private async Task ApproveAsync()
