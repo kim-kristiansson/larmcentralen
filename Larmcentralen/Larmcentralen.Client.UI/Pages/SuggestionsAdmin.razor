@@ -175,20 +175,23 @@ else
                             }
                         </div>
 
-                        @if (s.Kind == SuggestionKinds.Change && current is not null && _review is { } review && review.Review.SolutionId == current.Id)
+                        @* The synpunkter from the enhet the förslag was written on: a shared instruktion can fail on one unit only. *@
+                        @if (s.Kind == SuggestionKinds.Change && current is not null && _review is { } review
+                             && review.Units.FirstOrDefault(u => u.SolutionId == current.Id && u.AlarmId == s.AlarmId) is { } here)
                         {
+                            var unit = AlarmOf(s)?.Equipment.Title ?? "enheten";
                             <div class="panel-section">
-                                <h3>Synpunkter på instruktionen</h3>
-                                @if (review.Review.No == 0 && review.Feedback.Count == 0)
+                                <h3>Synpunkter från @unit</h3>
+                                @if (here.No == 0 && here.Feedback == 0)
                                 {
-                                    <p class="muted">Ingen har svarat Nej sedan @FeedbackFormat.Day(review.Review.Since).</p>
+                                    <p class="muted">Ingen på @unit har svarat Nej sedan @FeedbackFormat.Day(here.Since).</p>
                                 }
                                 else
                                 {
-                                    var example = review.Feedback.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Text))?.Text;
+                                    var example = review.Feedback.FirstOrDefault(f => f.AlarmId == s.AlarmId && !string.IsNullOrWhiteSpace(f.Text))?.Text;
                                     <p>
-                                        @review.Review.No har svarat Nej sedan @FeedbackFormat.Day(review.Review.Since)@(example is null ? "." : $", bland annat ”{Shorten(example)}”.")
-                                        <a href="@FeedbackLinks.ReviewOf(current.Id)">Visa</a>
+                                        @here.No har svarat Nej på @unit sedan @FeedbackFormat.Day(here.Since)@(example is null ? "." : $", bland annat ”{Shorten(example)}”.")
+                                        <a href="@FeedbackLinks.ReviewOf(current.Id, s.AlarmId)">Visa</a>
                                     </p>
                                 }
                             </div>

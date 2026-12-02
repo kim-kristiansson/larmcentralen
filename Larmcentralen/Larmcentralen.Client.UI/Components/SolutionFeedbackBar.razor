@@ -75,7 +75,7 @@ else if (_error is not null)
     private string? _reason;
     private string? _text;
     private string? _error;
-    private int _shownFor;
+    private (int, int)? _shownFor;
 
     private string QuestionId => $"helped-{SolutionId}";
     private string SuggestUrl => $"larm/{AlarmId}/losning/{SolutionId}/forslag";
@@ -84,9 +84,9 @@ else if (_error is not null)
 
     protected override void OnParametersSet()
     {
-        if (_shownFor == SolutionId) return;
-        _shownFor = SolutionId;
-        _state = Feedback.AnsweredToday(SolutionId) ? State.Thanks : State.Question;
+        if (_shownFor == (AlarmId, SolutionId)) return;
+        _shownFor = (AlarmId, SolutionId);
+        _state = Feedback.AnsweredToday(AlarmId, SolutionId) ? State.Thanks : State.Question;
         _saved = false;
         _reason = null;
         _text = null;
@@ -110,7 +110,7 @@ else if (_error is not null)
         _error = null;
         try
         {
-            var outcome = await Feedback.VoteAsync(SolutionId, helped);
+            var outcome = await Feedback.VoteAsync(AlarmId, SolutionId, helped);
             _saved = outcome == SendOutcome.Saved;
             _state = helped ? State.Thanks : State.Why;
         }
@@ -135,7 +135,7 @@ else if (_error is not null)
         _error = null;
         try
         {
-            var outcome = await Feedback.SendFeedbackAsync(SolutionId, _reason, _text);
+            var outcome = await Feedback.SendFeedbackAsync(AlarmId, SolutionId, _reason, _text);
             _saved |= outcome == SendOutcome.Saved;
             _state = State.Thanks;
         }

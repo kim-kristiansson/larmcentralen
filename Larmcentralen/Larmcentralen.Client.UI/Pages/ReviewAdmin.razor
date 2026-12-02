@@ -4,8 +4,9 @@
 @inject NavigationManager Nav
 @using Larmcentralen.Client.Core.Api
 
-@* Från operatörerna → Behöver ses över: instruktioner more operators said Nej to than Ja (at least 3 Nej), counted
-   since the instruktion last changed. Synpunkter show the date only, never the time, so no shift can be pointed out.
+@* Från operatörerna → Behöver ses över: a row per instruktion and enhet (larm) where more operators said Nej than Ja
+   (at least 3 Nej), counted since the instruktion last changed. Per enhet, since a shared instruktion can work on one
+   unit and not on another. Synpunkter show the date only, never the time, so no shift can be pointed out.
    Read from the server (not part of the sync). *@
 
 <PageTitle>Behöver ses över · Larmcentralen</PageTitle>
@@ -21,7 +22,7 @@
 else
 {
     <div class="admin-head"><h1>Behöver ses över</h1></div>
-    <p class="admin-sub">Instruktioner där fler har svarat Nej än Ja på ”Hjälpte instruktionen?”.</p>
+    <p class="admin-sub">Instruktioner där fler har svarat Nej än Ja på ”Hjälpte instruktionen?”, enhet för enhet.</p>
 
     <nav class="tabs" aria-label="Instruktioner">
         <a class="tab @(_all ? "" : "active")" href="@FeedbackLinks.Review" aria-current="@(_all ? null : "page")">
@@ -59,7 +60,7 @@ else
         <div class="admin-split wide-panel">
             <div>
                 <div class="table-wrap">
-                    <table class="admin-table" aria-label="Instruktioner">
+                    <table class="admin-table" aria-label="Instruktioner per enhet">
                         <thead>
                             <tr>
                                 <th scope="col">Enhet</th>
@@ -75,25 +76,28 @@ else
                         <tbody>
                             @foreach (var row in _rows)
                             {
-                                var alarms = AlarmsOf(row.SolutionId);
-                                var first = alarms.FirstOrDefault();
-                                <tr @key="row.SolutionId" class="data-row @(_selectedId == row.SolutionId ? "selected" : "")" @onclick="() => Select(row.SolutionId)">
+                                var alarm = AlarmOf(row.AlarmId);
+                                var key = (row.SolutionId, row.AlarmId);
+                                var shared = AlarmsOf(row.SolutionId).Count > 1;
+                                <tr @key="key" class="data-row @(_selected == key ? "selected" : "")" @onclick="() => Select(key)">
                                     <td class="cell-main">
-                                        <button type="button" class="row-button" aria-label="@($"Visa {row.Title}")"
-                                                @onclick="() => Select(row.SolutionId)" @onclick:stopPropagation="true">@(first?.Equipment.Title ?? "–")</button>
-                                        @if (alarms.Count > 1)
-                                        {
-                                            <span class="more" title="@string.Join(", ", alarms.Skip(1).Select(a => a.Equipment.Title))">+@(alarms.Count - 1)</span>
-                                        }
+                                        <button type="button" class="row-button" aria-label="@($"Visa {row.Title} på {UnitName(alarm)}")"
+                                                @onclick="() => Select(key)" @onclick:stopPropagation="true">@UnitName(alarm)</button>
                                     </td>
                                     <td>
-                                        @if (!string.IsNullOrWhiteSpace(first?.Alarm.AlarmCode))
+                                        @if (!string.IsNullOrWhiteSpace(alarm?.Alarm.AlarmCode))
                                         {
-                                            <code class="alarm-code">@first.Alarm.AlarmCode</code>
+                                            <code class="alarm-code">@alarm.Alarm.AlarmCode</code>
                                         }
                                     </td>
-                                    <td>@(first?.Alarm.Title ?? "")</td>
-                                    <td>@row.Title</td>
+                                    <td>@(alarm?.Alarm.Title ?? "")</td>
+                                    <td>
+                                        @row.Title
+                                        @if (shared)
+                                        {
+                                            <span class="shared-tag" title="Samma instruktion finns på flera enheter">delad</span>
+                                        }
+                                    </td>
                                     <td class="num">@row.Yes</td>
                                     <td class="num">@if (row.NeedsReview) { <strong>@row.No</strong> } else { @row.No }</td>
                                     <td class="num">@row.Feedback</td>
@@ -109,40 +113,71 @@ else
             <aside class="side-panel" aria-label="@(Selected is { } sel ? sel.Title : "Instruktion")">
                 @if (Selected is not { } r)
                 {
-                    <p class="panel-hint">Välj en instruktion i listan.</p>
+                    <p class="panel-hint">Välj en rad i listan.</p>
                 }
                 else
                 {
-                    var alarms = AlarmsOf(r.SolutionId);
-                    var first = alarms.FirstOrDefault();
-                    var detail = _detail?.Review.SolutionId == r.SolutionId ? _detail : null;
+                    var alarm = AlarmOf(r.AlarmId);
+                    var unit = UnitName(alarm);
+                    var detail = _detail is { } d && d.Units.Any(u => u.SolutionId == r.SolutionId) ? d : null;
+                    var units = detail?.Units.OrderBy(u => UnitName(AlarmOf(u.AlarmId)), NaturalOrder).ToList();
+                    var shared = AlarmsOf(r.SolutionId).Count > 1;
+                    var feedback = detail?.Feedback.Where(f => _allUnits || f.AlarmId == r.AlarmId).ToList();
                     <div class="panel-body">
                         <h2 class="panel-title">@r.Title</h2>
-                        <p class="panel-sub">@Sub(alarms)</p>
-                        <div class="score-tiles">
+                        <p class="panel-sub">@Sub(r, alarm)</p>
+                        <div class="score-tiles" aria-label="@($"Svar på {unit}")">
                             <div><span class="big-num">@r.Yes</span><span>Ja</span></div>
                             <div><span class="big-num">@r.No</span><span>Nej</span></div>
-                            <div><span class="big-num">@r.PendingSuggestions</span><span>@(r.PendingSuggestions == 1 ? "förslag väntar" : "förslag väntar")</span></div>
+                            <div><span class="big-num">@r.PendingSuggestions</span><span>förslag väntar</span></div>
                         </div>
-                        <p class="since">@SinceText(r)</p>
+                        <p class="since">@SinceText(r) @(shared ? $"Siffrorna gäller {unit}." : "")</p>
+
+                        @if (units is { Count: > 1 })
+                        {
+                            <div class="panel-section">
+                                <h3>Per enhet</h3>
+                                <ul class="unit-list">
+                                    @foreach (var u in units)
+                                    {
+                                        var uKey = (u.SolutionId, u.AlarmId);
+                                        <li @key="uKey" class="@(uKey == _selected ? "current" : "")">
+                                            <button type="button" class="unit-button" aria-current="@(uKey == _selected ? "true" : null)" @onclick="() => Select(uKey)">
+                                                <span class="unit-name">@UnitName(AlarmOf(u.AlarmId))</span>
+                                                <span class="unit-score">@u.Yes Ja · @if (u.NeedsReview) { <strong>@u.No Nej</strong> } else { @($"{u.No} Nej") }</span>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
+                        }
 
                         <div class="panel-section">
-                            <h3>Synpunkter</h3>
-                            @if (detail is null)
+                            <div class="section-head">
+                                <h3>Synpunkter</h3>
+                                @if (units is { Count: > 1 })
+                                {
+                                    <button type="button" class="link-button" @onclick="() => _allUnits = !_allUnits">
+                                        @(_allUnits ? $"Visa bara {unit}" : "Visa alla enheter")
+                                    </button>
+                                }
+                            </div>
+                            @if (feedback is null)
                             {
                                 <p class="muted">@(IsOnline ? "Hämtar…" : "Kräver anslutning till servern.")</p>
                             }
-                            else if (detail.Feedback.Count == 0)
+                            else if (feedback.Count == 0)
                             {
-                                <p class="muted">Inga synpunkter sedan dess.</p>
+                                <p class="muted">@(_allUnits || units is not { Count: > 1 } ? "Inga synpunkter sedan dess." : $"Inga synpunkter från {unit} sedan dess.")</p>
                             }
                             else
                             {
                                 <ul class="fb-list">
-                                    @foreach (var f in detail.Feedback)
+                                    @foreach (var f in feedback)
                                     {
                                         <li @key="f.Id" class="@(f.IsRead ? "" : "unread")">
                                             <div class="fb-meta">
+                                                <span class="fb-unit">@UnitName(AlarmOf(f.AlarmId))</span>
                                                 @if (f.Reason is not null)
                                                 {
                                                     <span class="reason">@FeedbackReasons.Label(f.Reason)</span>
@@ -170,7 +205,8 @@ else
                                 @foreach (var s in detail.PendingSuggestions)
                                 {
                                     <p @key="s.Id">
-                                        @(string.IsNullOrWhiteSpace(s.AuthorName) ? "Någon" : s.AuthorName) har föreslagit en ändring @FeedbackFormat.Day(s.CreatedAt).
+                                        @(string.IsNullOrWhiteSpace(s.AuthorName) ? "Någon" : s.AuthorName) har föreslagit en ändring @FeedbackFormat.Day(s.CreatedAt)
+                                        (från @UnitName(AlarmOf(s.AlarmId))).
                                         <a href="@FeedbackLinks.Suggestion(s.Id)">Granska</a>
                                     </p>
                                 }
@@ -178,12 +214,18 @@ else
                         }
                     </div>
                     <div class="panel-footer">
-                        @if (first is not null)
+                        @if (EditAlarm(r) is { } editOn)
                         {
-                            <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{first.Alarm.Id}/losning/{r.SolutionId}/redigera"))">Redigera instruktionen</OnlineButton>
-                            <a class="btn" href="larm/@first.Alarm.Id">Öppna larmet</a>
+                            <OnlineButton Class="btn btn-primary" OnClick="@(() => Nav.NavigateTo($"larm/{editOn.Alarm.Id}/losning/{r.SolutionId}/redigera"))"
+                                          Title="@(shared ? "Ändringen gäller alla enheter som delar instruktionen." : null)">Redigera instruktionen</OnlineButton>
+                            @if (shared && alarm is not null)
+                            {
+                                <OnlineButton Class="btn" Disabled="_busy" OnClick="@(() => OwnCopyAsync(r, alarm))"
+                                              Title="@($"Kopierar instruktionen till bara {unit}. De andra enheterna behåller originalet. Svaren från {unit} följer med kopian.")">Gör en egen kopia för @unit</OnlineButton>
+                            }
+                            <a class="btn" href="larm/@editOn.Alarm.Id">Öppna larmet</a>
                         }
-                        <OnlineButton Class="btn btn-ghost push" Disabled="@(_busy || detail is null || detail.Feedback.All(f => f.IsRead))" OnClick="MarkReadAsync">Markera som läst</OnlineButton>
+                        <OnlineButton Class="btn btn-ghost push" Disabled="@(_busy || feedback is null || feedback.All(f => f.IsRead))" OnClick="MarkReadAsync">Markera som läst</OnlineButton>
                     </div>
                 }
             </aside>
@@ -193,24 +235,36 @@ else
 </AdminSettingsShell>
 
 @code {
-    /// <summary>?flik=alla lists every instruktion.</summary>
+    /// <summary>?flik=alla lists every instruktion on every enhet.</summary>
     [SupplyParameterFromQuery(Name = "flik")] public string? TabSlug { get; set; }
 
-    /// <summary>?instruktion=id opens that instruktion (from a förslag).</summary>
+    /// <summary>?instruktion=id (and ?larm=id for the enhet) opens that row, from a förslag.</summary>
     [SupplyParameterFromQuery(Name = "instruktion")] public int? LinkedId { get; set; }
 
-    private const string RuleNote = "Räknas från senaste ändringen av instruktionen. När du ändrar den börjar räkningen om. Listas när minst 3 har svarat Nej.";
+    [SupplyParameterFromQuery(Name = "larm")] public int? LinkedAlarmId { get; set; }
+
+    private const string RuleNote = "Räknas för varje enhet för sig, från senaste ändringen av instruktionen. När du ändrar den börjar räkningen om. Listas när minst 3 har svarat Nej på enheten.";
+
+    private static readonly IComparer<string> NaturalOrder = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("sv-SE"), System.Globalization.CompareOptions.NumericOrdering);
 
     private bool _all;
     private bool? _loadedAll;
     private List<SolutionReview>? _rows;
-    private int? _selectedId;
+    private (int SolutionId, int? AlarmId)? _selected;
+    private SolutionReview? _selectedRow;
     private SolutionReviewDetail? _detail;
+    private bool _allUnits;
     private bool _busy;
     private string? _message;
     private string? _error;
 
-    private SolutionReview? Selected => _rows?.FirstOrDefault(r => r.SolutionId == _selectedId);
+    /// <summary>
+    /// The selected row: from the list, or (a unit picked under Per enhet that the list doesn't show) from the detail.
+    /// </summary>
+    private SolutionReview? Selected => _selected is not { } key ? null
+        : _rows?.FirstOrDefault(r => (r.SolutionId, r.AlarmId) == key)
+          ?? _detail?.Units.FirstOrDefault(u => (u.SolutionId, u.AlarmId) == key)
+          ?? (_selectedRow is { } kept && (kept.SolutionId, kept.AlarmId) == key ? kept : null);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -239,10 +293,9 @@ else
             if (all != _all) return;
             _rows = rows;
             _error = null;
-            var pick = LinkedId is { } id && rows.Any(r => r.SolutionId == id) ? id
-                : _selectedId is { } kept && rows.Any(r => r.SolutionId == kept) ? kept
-                : rows.FirstOrDefault()?.SolutionId;
-            if (pick is { } p) await SelectAsync(p);
+            var linked = LinkedId is { } id ? rows.FirstOrDefault(r => r.SolutionId == id && (LinkedAlarmId is null || r.AlarmId == LinkedAlarmId)) : null;
+            var kept = _selected is { } k ? rows.FirstOrDefault(r => (r.SolutionId, r.AlarmId) == k) : null;
+            if ((linked ?? kept ?? rows.FirstOrDefault()) is { } pick) await SelectAsync((pick.SolutionId, pick.AlarmId));
         }
         catch (Exception ex)
         {
@@ -252,18 +305,25 @@ else
         StateHasChanged();
     }
 
-    private void Select(int solutionId) => _ = SelectAsync(solutionId);
+    private void Select((int SolutionId, int? AlarmId) key) => _ = SelectAsync(key);
 
-    private async Task SelectAsync(int solutionId)
+    private async Task SelectAsync((int SolutionId, int? AlarmId) key)
     {
-        _selectedId = solutionId;
+        var sameInstruktion = _selected?.SolutionId == key.SolutionId;
+        _selectedRow = Selected;
+        _selected = key;
         _message = null;
-        if (_detail?.Review.SolutionId != solutionId) _detail = null;
+        if (!sameInstruktion)
+        {
+            _allUnits = false;
+            _detail = null;
+        }
         StateHasChanged();
+        if (sameInstruktion && _detail is not null) return;
         try
         {
-            var detail = await Kb.CallApiAsync((api, ct) => api.GetSolutionReviewAsync(solutionId, ct));
-            if (_selectedId == solutionId) _detail = detail;
+            var detail = await Kb.CallApiAsync((api, ct) => api.GetSolutionReviewAsync(key.SolutionId, ct));
+            if (_selected?.SolutionId == key.SolutionId) _detail = detail;
         }
         catch (Exception ex)
         {
@@ -272,23 +332,59 @@ else
         StateHasChanged();
     }
 
-    /// <summary>Optimistic: shown as read at once, back as unread if the server says no.</summary>
+    /// <summary>
+    /// Optimistic: shown as read at once, back as unread if the server says no. Marks what is shown: the selected
+    /// enhet's synpunkter, or all of them with "Visa alla enheter".
+    /// </summary>
     private async Task MarkReadAsync()
     {
         if (_detail is not { } before || Selected is not { } row) return;
         var id = row.SolutionId;
-        _detail = before with { Feedback = before.Feedback.Select(f => f with { IsRead = true }).ToList(), Review = before.Review with { UnreadFeedback = 0 } };
+        int? alarmId = _allUnits ? null : row.AlarmId;
+        bool Shown(int? a) => alarmId is null || a == alarmId;
+        var beforeRows = _rows;
+        _detail = before with
+        {
+            Feedback = before.Feedback.Select(f => Shown(f.AlarmId) ? f with { IsRead = true } : f).ToList(),
+            Units = before.Units.Select(u => Shown(u.AlarmId) ? u with { UnreadFeedback = 0 } : u).ToList()
+        };
+        _rows = _rows?.Select(r => r.SolutionId == id && Shown(r.AlarmId) ? r with { UnreadFeedback = 0 } : r).ToList();
         _busy = true;
         _error = null;
         try
         {
-            await Kb.CallApiAsync(async (api, ct) => { await api.MarkFeedbackReadAsync(id, ct); return true; });
+            // "Okänd enhet" has no larm to name: marking it reads the whole instruktion.
+            await Kb.CallApiAsync(async (api, ct) => { await api.MarkFeedbackReadAsync(id, alarmId, ct); return true; });
             _message = "Synpunkterna är markerade som lästa.";
         }
         catch (Exception ex)
         {
-            if (_detail?.Review.SolutionId == id) _detail = before;
+            if (_detail?.Units.FirstOrDefault()?.SolutionId == id) _detail = before;
+            _rows = beforeRows;
             _error = $"Det gick inte att markera som läst. {Reason(ex)}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// "Gör en egen kopia för T102": the same own-copy (detach) as in the instruktion editor, then opens the copy there.
+    /// The answers given on this enhet for the current text go with the copy (the server moves them).
+    /// </summary>
+    private async Task OwnCopyAsync(SolutionReview row, AlarmView alarm)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var copyId = await Kb.WriteAsync((api, ct) => api.DetachSolutionAsync(alarm.Alarm.Id, row.SolutionId, ct));
+            Nav.NavigateTo($"larm/{alarm.Alarm.Id}/losning/{copyId}/redigera");
+        }
+        catch (Exception ex)
+        {
+            _error = $"Kopian kunde inte skapas. {Reason(ex)}";
         }
         finally
         {
@@ -299,14 +395,21 @@ else
     /// <summary>Every larm the instruktion is on, the lowest unit first.</summary>
     private IReadOnlyList<AlarmView> AlarmsOf(int solutionId) => Kb.Index.AlarmsForSolution(solutionId);
 
-    private static string Sub(IReadOnlyList<AlarmView> alarms)
+    private AlarmView? AlarmOf(int? alarmId) => alarmId is { } id ? Kb.Index.GetByIds([id]).FirstOrDefault() : null;
+
+    private static string UnitName(AlarmView? alarm) => alarm?.Equipment.Title ?? "Okänd enhet";
+
+    /// <summary>The larm to edit or open the instruktion from: the row's own, or (okänd enhet) the first it is on.</summary>
+    private AlarmView? EditAlarm(SolutionReview r) => AlarmOf(r.AlarmId) ?? AlarmsOf(r.SolutionId).FirstOrDefault();
+
+    /// <summary>"T102 · M200.4 · delas med T101, T103".</summary>
+    private string Sub(SolutionReview r, AlarmView? alarm)
     {
-        if (alarms.Count == 0) return "";
-        var first = alarms[0];
-        var parts = new List<string> { first.Equipment.Title };
-        if (!string.IsNullOrWhiteSpace(first.Alarm.AlarmCode)) parts.Add(first.Alarm.AlarmCode);
-        var others = alarms.Skip(1).Select(a => a.Equipment.Title).Distinct().ToList();
-        if (others.Count > 0) parts.Add($"gäller även {string.Join(", ", others)}");
+        var parts = new List<string> { UnitName(alarm) };
+        if (!string.IsNullOrWhiteSpace(alarm?.Alarm.AlarmCode)) parts.Add(alarm.Alarm.AlarmCode);
+        var others = AlarmsOf(r.SolutionId).Where(a => a.Alarm.Id != r.AlarmId).Select(a => a.Equipment.Title).Distinct().ToList();
+        if (others.Count > 0) parts.Add($"delas med {FeedbackFormat.List(others)}");
+        if (r.AlarmId is null) parts.Add("svar från innan de räknades per enhet");
         return string.Join(" · ", parts);
     }
 
