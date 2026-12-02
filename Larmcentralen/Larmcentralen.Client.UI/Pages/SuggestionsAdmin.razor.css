@@ -39,8 +39,8 @@
 .rich-diff ::deep li:is(.diff-del, .diff-ins, .diff-chg) { padding-left: 8px; border-left: 3px solid; }
 .rich-diff ::deep .diff-del { background: var(--error-bg); color: var(--error); border-color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; }
 .rich-diff ::deep .diff-ins { background: var(--success-bg); color: var(--success); border-color: var(--success); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.rich-diff ::deep .diff-chg { border-color: var(--warn); }
 .rich-diff ::deep li.diff-chg { color: inherit; }
+.rich-diff ::deep :is(p, h1, h2, h3, h4, pre, div, li).diff-chg { border-left-color: var(--warn); }
 .rich-diff ::deep tr.diff-del td, .rich-diff ::deep tr.diff-ins td { background: inherit; }
 .rich-diff ::deep hr:is(.diff-del, .diff-ins) { border-color: currentColor; }
 .rich-diff ::deep .word-del, .diff-legend .word-del { background: var(--error-bg); color: var(--error); text-decoration: line-through; text-decoration-thickness: 1px; border-radius: 3px; padding: 0 2px; }

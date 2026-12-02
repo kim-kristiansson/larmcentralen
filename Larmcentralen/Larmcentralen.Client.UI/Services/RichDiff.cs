@@ -38,7 +38,7 @@ public sealed record DiffBlock(
 public static partial class RichDiff
 {
     /// <summary>Removed and added blocks next to each other count as one changed block from this share of common words.</summary>
-    private const double SameBlockSimilarity = 0.4;
+    private const double SameBlockSimilarity = 0.3;
 
     public static IReadOnlyList<DiffBlock> Compare(string? before, string? after)
     {
@@ -228,6 +228,10 @@ public static partial class RichDiff
             shown[i] = !onlyChanges || blocks[i].Change != BlockChange.Same
                        || (i > 0 && blocks[i - 1].Change != BlockChange.Same)
                        || (i < blocks.Count - 1 && blocks[i + 1].Change != BlockChange.Same);
+        // Folding a single block saves nothing: show it.
+        for (var i = 0; i < blocks.Count; i++)
+            if (!shown[i] && (i == 0 || shown[i - 1]) && (i == blocks.Count - 1 || shown[i + 1]))
+                shown[i] = true;
 
         var html = new StringBuilder();
         string? container = null;

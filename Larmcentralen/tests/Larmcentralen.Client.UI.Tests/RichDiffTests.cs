@@ -100,6 +100,16 @@ public class RichDiffTests
     }
 
     [Fact]
+    public void A_single_unchanged_block_is_not_folded()
+    {
+        // "Rubrik" is two blocks from the change: folding it alone would save nothing.
+        var html = RichDiff.ToHtml(RichDiff.Compare("Rubrik\n\nIntro\n\n1. Stäng ventilen nu.\n", "Rubrik\n\nIntro\n\n1. Stäng ventilen sedan.\n"), onlyChanges: true);
+
+        Assert.DoesNotContain("oförändrad", html);
+        Assert.Contains("Rubrik", html);
+    }
+
+    [Fact]
     public void A_new_instruktion_is_all_added()
         => Assert.All(RichDiff.Compare(null, "1. a\n2. b\n"), b => Assert.Equal(BlockChange.Added, b.Change));
 }
