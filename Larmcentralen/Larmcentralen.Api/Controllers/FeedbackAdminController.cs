@@ -52,10 +52,10 @@ public class FeedbackAdminController(IFeedbackService service, ISharePointSyncSe
     public async Task<ActionResult<SolutionReviewDetailDto>> GetReview(int id)
         => await service.GetReviewAsync(id) is { } r ? Ok(r) : NotFound();
 
-    /// <summary>"Markera som läst": every synpunkt on the instruktion.</summary>
+    /// <summary>"Markera som läst": the synpunkter on the instruktion from <c>?alarmId=</c>, or all of them.</summary>
     [HttpPost("api/feedback/solutions/{id:int}/read")]
-    public async Task<IActionResult> MarkRead(int id)
-        => await service.MarkReadAsync(id) ? NoContent() : NotFound();
+    public async Task<IActionResult> MarkRead(int id, [FromQuery] int? alarmId)
+        => await service.MarkReadAsync(id, alarmId) ? NoContent() : NotFound();
 
     /// <summary>For the menu badges: förslag waiting and instruktioner that need review.</summary>
     [HttpGet("api/feedback/counts")]

@@ -8,6 +8,14 @@ public class SolutionVote
 {
     public int Id { get; set; }
     public int SolutionId { get; set; }
+
+    /// <summary>
+    /// The larm (so the enhet) it was answered on: a shared instruktion can work on one unit and not on another, so
+    /// votes are counted per larm. Always set for new votes; null only for votes from before that (shown as "okänd
+    /// enhet") or when the larm has been deleted since.
+    /// </summary>
+    public int? AlarmId { get; set; }
+
     public bool Helped { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
@@ -38,6 +46,10 @@ public class SolutionFeedback
 
     public int Id { get; set; }
     public int SolutionId { get; set; }
+
+    /// <summary>The larm it was written on, as for <see cref="SolutionVote.AlarmId"/>.</summary>
+    public int? AlarmId { get; set; }
+
     public FeedbackReason? Reason { get; set; }
     public string? Text { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

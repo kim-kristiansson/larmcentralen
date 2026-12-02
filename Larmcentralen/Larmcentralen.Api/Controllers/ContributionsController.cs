@@ -17,7 +17,10 @@ public class ContributionsController(IFeedbackService service) : ControllerBase
     [HttpPost("api/solutions/{id:int}/votes")]
     [Contribute, EnableRateLimiting(ContributeAttribute.RateLimitName), RequestSizeLimit(4_096)]
     public async Task<IActionResult> Vote(int id, CreateVoteDto dto)
-        => await service.VoteAsync(id, dto) == WriteStatus.Ok ? NoContent() : NotFound();
+    {
+        var (status, error) = await service.VoteAsync(id, dto);
+        return status == WriteStatus.Ok ? NoContent() : this.ToError(status, error);
+    }
 
     [HttpPost("api/solutions/{id:int}/feedback")]
     [Contribute, EnableRateLimiting(ContributeAttribute.RateLimitName), RequestSizeLimit(16_384)]

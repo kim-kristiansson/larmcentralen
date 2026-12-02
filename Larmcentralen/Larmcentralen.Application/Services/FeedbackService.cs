@@ -16,19 +16,27 @@ public class FeedbackService(
     IAlarmRepository alarms,
     ISolutionService solutionService) : IFeedbackService
 {
-    public async Task<WriteStatus> VoteAsync(int solutionId, CreateVoteDto dto, DateTime? now = null)
+    public async Task<(WriteStatus Status, string? Error)> VoteAsync(int solutionId, CreateVoteDto dto, DateTime? now = null)
     {
-        var solution = await solutions.GetByIdAsync(solutionId);
-        if (solution is null) return WriteStatus.NotFound;
+        if (dto.AlarmId is not { } alarmId) return (WriteStatus.Invalid, MissingAlarm);
+        var solution = await FindOnAlarmAsync(solutionId, alarmId);
+        if (solution is null) return (WriteStatus.NotFound, null);
         await repo.AddVoteAsync(new SolutionVote
         {
             SolutionId = solutionId,
+            AlarmId = alarmId,
             Helped = dto.Helped,
             CreatedAt = now ?? DateTime.UtcNow,
             SolutionVersion = solution.Version
         });
-        return WriteStatus.Ok;
+        return (WriteStatus.Ok, null);
     }
+
+    private const string MissingAlarm = "Ange larmet som instruktionen visades på.";
+
+    /// <summary>The instruktion, when it is (still) on that larm: votes and synpunkter are counted per larm.</summary>
+    private async Task<Solution?> FindOnAlarmAsync(int solutionId, int alarmId)
+        => await solutions.GetByIdWithDetailsAsync(solutionId) is { } s && s.Alarms.Any(a => a.Id == alarmId) ? s : null;
 
     public async Task<(WriteStatus Status, string? Error)> AddFeedbackAsync(int solutionId, CreateFeedbackDto dto, DateTime? now = null)
     {
@@ -45,11 +53,14 @@ public class FeedbackService(
         if (text is { Length: > SolutionFeedback.MaxTextLength })
             return (WriteStatus.Invalid, $"Högst {SolutionFeedback.MaxTextLength} tecken.");
 
-        var solution = await solutions.GetByIdAsync(solutionId);
+        if (dto.AlarmId is not { } alarmId) return (WriteStatus.Invalid, MissingAlarm);
+
+        var solution = await FindOnAlarmAsync(solutionId, alarmId);
         if (solution is null) return (WriteStatus.NotFound, null);
         await repo.AddFeedbackAsync(new SolutionFeedback
         {
             SolutionId = solutionId,
+            AlarmId = alarmId,
             Reason = reason,
             Text = text,
             CreatedAt = now ?? DateTime.UtcNow,
@@ -172,59 +183,82 @@ public class FeedbackService(
         return WriteResult<SuggestionDto>.Ok(ToDto(suggestion));
     }
 
-    /// <summary>Every instruktion with its counts since its current version; those that need review first.</summary>
+    /// <summary>
+    /// A row per instruktion and larm (so per enhet) with its counts since the instruktion's current version; those that
+    /// need review first. With <paramref name="onlyNeedsReview"/> a shared instruktion that fails on one unit only
+    /// lists that unit.
+    /// </summary>
     public async Task<List<SolutionReviewDto>> GetReviewsAsync(bool onlyNeedsReview)
     {
         var all = await solutions.GetAllAsync();
+        var links = (await solutions.GetAllLinksAsync()).ToLookup(l => l.SolutionId, l => l.AlarmId);
         var votes = await repo.GetVoteCountsAsync();
         var feedback = await repo.GetFeedbackAsync(null);
         var pending = await repo.GetSuggestionsAsync(SuggestionStatus.Pending);
 
-        var rows = all.Select(s => Review(s, votes, feedback, pending));
+        var rows = all.SelectMany(s => Reviews(s, links[s.Id], votes, feedback, pending));
         if (onlyNeedsReview) rows = rows.Where(r => r.NeedsReview);
-        return rows
-            .OrderByDescending(r => r.NeedsReview)
-            .ThenByDescending(r => r.No - r.Yes)
-            .ThenByDescending(r => r.No)
-            .ThenByDescending(r => r.Feedback)
-            .ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        return Ordered(rows);
     }
 
     public async Task<SolutionReviewDetailDto?> GetReviewAsync(int solutionId)
     {
-        var solution = await solutions.GetByIdAsync(solutionId);
+        var solution = await solutions.GetByIdWithDetailsAsync(solutionId);
         if (solution is null) return null;
         var votes = await repo.GetVoteCountsAsync();
         var feedback = await repo.GetFeedbackAsync(solutionId);
         var pending = await repo.GetSuggestionsAsync(SuggestionStatus.Pending);
-        var review = Review(solution, votes, feedback, pending);
         var current = feedback.Where(f => f.SolutionVersion == solution.Version)
-            .Select(f => new FeedbackItemDto(f.Id, f.Reason?.ToString(), f.Text, SwedishDate(f.CreatedAt), f.ReadAt is not null))
+            .Select(f => new FeedbackItemDto(f.Id, f.AlarmId, f.Reason?.ToString(), f.Text, SwedishDate(f.CreatedAt), f.ReadAt is not null))
             .ToList();
-        return new SolutionReviewDetailDto(review, current,
+        return new SolutionReviewDetailDto(Ordered(Reviews(solution, solution.Alarms.Select(a => a.Id), votes, feedback, pending)), current,
             pending.Where(p => p.SolutionId == solutionId).Select(ToDto).ToList());
     }
 
-    public async Task<bool> MarkReadAsync(int solutionId, DateTime? now = null)
+    public async Task<bool> MarkReadAsync(int solutionId, int? alarmId = null, DateTime? now = null)
     {
         if (await solutions.GetByIdAsync(solutionId) is null) return false;
-        await repo.MarkFeedbackReadAsync(solutionId, now ?? DateTime.UtcNow);
+        await repo.MarkFeedbackReadAsync(solutionId, alarmId, now ?? DateTime.UtcNow);
         return true;
     }
 
     public async Task<FeedbackCountsDto> GetCountsAsync()
         => new(await repo.CountPendingSuggestionsAsync(), (await GetReviewsAsync(onlyNeedsReview: true)).Count);
 
-    private static SolutionReviewDto Review(Solution s, List<VoteCount> votes, List<SolutionFeedback> feedback, List<SolutionSuggestion> pending)
+    private static List<SolutionReviewDto> Ordered(IEnumerable<SolutionReviewDto> rows) => rows
+        .OrderByDescending(r => r.NeedsReview)
+        .ThenByDescending(r => r.No - r.Yes)
+        .ThenByDescending(r => r.No)
+        .ThenByDescending(r => r.Feedback)
+        .ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(r => r.SolutionId)
+        .ThenBy(r => r.AlarmId ?? int.MaxValue)
+        .ToList();
+
+    /// <summary>
+    /// One row per larm the instruktion is on, plus an "okänd enhet" row (larm null) when answers without a larm exist
+    /// for the current version. Answers from a larm the instruktion is no longer on are left out: they were about it
+    /// there, and that larm now has another instruktion.
+    /// </summary>
+    private static IEnumerable<SolutionReviewDto> Reviews(Solution s, IEnumerable<int> alarmIds, List<VoteCount> votes, List<SolutionFeedback> feedback, List<SolutionSuggestion> pending)
     {
         var version = s.Version;
-        int Count(bool helped) => votes.Where(v => v.SolutionId == s.Id && v.SolutionVersion == version && v.Helped == helped).Sum(v => v.Count);
-        var yes = Count(true);
-        var no = Count(false);
-        var current = feedback.Where(f => f.SolutionId == s.Id && f.SolutionVersion == version).ToList();
-        return new SolutionReviewDto(s.Id, s.Title, version, yes, no, current.Count, current.Count(f => f.ReadAt is null),
-            pending.Count(p => p.SolutionId == s.Id), FeedbackRules.NeedsReview(yes, no));
+        var myVotes = votes.Where(v => v.SolutionId == s.Id && v.SolutionVersion == version).ToList();
+        var myFeedback = feedback.Where(f => f.SolutionId == s.Id && f.SolutionVersion == version).ToList();
+        var waiting = pending.Count(p => p.SolutionId == s.Id);
+
+        SolutionReviewDto Row(int? alarmId)
+        {
+            int Count(bool helped) => myVotes.Where(v => v.AlarmId == alarmId && v.Helped == helped).Sum(v => v.Count);
+            var yes = Count(true);
+            var no = Count(false);
+            var notes = myFeedback.Where(f => f.AlarmId == alarmId).ToList();
+            return new SolutionReviewDto(s.Id, alarmId, s.Title, version, yes, no, notes.Count, notes.Count(f => f.ReadAt is null),
+                waiting, FeedbackRules.NeedsReview(yes, no));
+        }
+
+        foreach (var alarmId in alarmIds.Distinct().Order()) yield return Row(alarmId);
+        if (myVotes.Any(v => v.AlarmId is null) || myFeedback.Any(f => f.AlarmId is null)) yield return Row(null);
     }
 
     private static readonly TimeZoneInfo Sweden = FindSweden();

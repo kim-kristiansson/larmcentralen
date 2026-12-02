@@ -111,7 +111,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.ToTable("SolutionVotes");
             e.HasOne<Solution>().WithMany().HasForeignKey(v => v.SolutionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Alarm>().WithMany().HasForeignKey(v => v.AlarmId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(v => new { v.SolutionId, v.SolutionVersion });
+            e.HasIndex(v => v.AlarmId);
         });
         modelBuilder.Entity<SolutionFeedback>(e =>
         {
@@ -119,7 +121,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(f => f.Reason).HasConversion<string>().HasMaxLength(20);
             e.Property(f => f.Text).HasMaxLength(Domain.Entities.SolutionFeedback.MaxTextLength);
             e.HasOne<Solution>().WithMany().HasForeignKey(f => f.SolutionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Alarm>().WithMany().HasForeignKey(f => f.AlarmId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(f => new { f.SolutionId, f.CreatedAt });
+            e.HasIndex(f => f.AlarmId);
         });
         modelBuilder.Entity<SolutionSuggestion>(e =>
         {

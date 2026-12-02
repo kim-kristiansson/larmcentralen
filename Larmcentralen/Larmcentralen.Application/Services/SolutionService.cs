@@ -9,7 +9,7 @@ namespace Larmcentralen.Application.Services;
 /// Solutions and their links to alarms. A solution can be shared by several alarms, and always
 /// has at least one: the last link cannot be removed, the solution is deleted instead.
 /// </summary>
-public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms) : ISolutionService
+public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, IFeedbackRepository feedback) : ISolutionService
 {
     public async Task<List<SolutionDto>> GetByAlarmIdAsync(int alarmId)
         => (await repo.GetByAlarmIdAsync(alarmId)).Select(ToDto).ToList();
@@ -108,7 +108,10 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms) 
     /// <summary>
     /// Gives one alarm its own copy of a shared solution: copies it, links the copy to that alarm
     /// and removes the shared one from it, in one save (one transaction). The other alarms keep the
-    /// original unchanged. A solution that only this alarm uses is returned as it is.
+    /// original unchanged. A solution that only this alarm uses is returned as it is. The
+    /// "Hjälpte instruktionen?" answers and synpunkter given on this alarm for the current text move to the copy
+    /// (they were about this unit), so "Behöver ses över" keeps showing them while the copy is rewritten; the
+    /// first edit of the copy starts its count again as usual.
     /// </summary>
     public async Task<SolutionWriteResult> DetachAsync(int alarmId, int solutionId)
     {
@@ -129,6 +132,7 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms) 
         solution.Alarms.Remove(alarm);
         await repo.AddAsync(copy);
         await repo.SaveChangesAsync();
+        await feedback.MoveToCopyAsync(alarmId, solution.Id, solution.Version, copy.Id, copy.Version);
 
         return new SolutionWriteResult(WriteStatus.Ok, ToDto(copy), AffectedAlarmIds: [alarmId]);
     }

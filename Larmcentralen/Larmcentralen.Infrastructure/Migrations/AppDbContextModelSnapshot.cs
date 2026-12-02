@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202111344_AddOperatorFeedback";
+    public override string LastMigrationId => "20261202114332_AddAlarmToOperatorFeedback";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -541,6 +541,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<int?>("AlarmId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
@@ -562,6 +565,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("AlarmId");
 
                 b.HasIndex("SolutionId", "CreatedAt");
 
@@ -637,6 +642,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<int?>("AlarmId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("TEXT");
 
@@ -650,6 +658,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("AlarmId");
 
                 b.HasIndex("SolutionId", "SolutionVersion");
 
@@ -841,6 +851,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionFeedback", b =>
             {
+                b.HasOne("Larmcentralen.Domain.Entities.Alarm", null)
+                    .WithMany()
+                    .HasForeignKey("AlarmId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Larmcentralen.Domain.Entities.Solution", null)
                     .WithMany()
                     .HasForeignKey("SolutionId")
@@ -864,6 +879,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SolutionVote", b =>
             {
+                b.HasOne("Larmcentralen.Domain.Entities.Alarm", null)
+                    .WithMany()
+                    .HasForeignKey("AlarmId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Larmcentralen.Domain.Entities.Solution", null)
                     .WithMany()
                     .HasForeignKey("SolutionId")

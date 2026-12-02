@@ -226,7 +226,7 @@ public interface IContactOrderService
 /// <summary>Votes, synpunkter and förslag from operators, and the admin's review of them. See FeedbackService.</summary>
 public interface IFeedbackService
 {
-    Task<WriteStatus> VoteAsync(int solutionId, CreateVoteDto dto, DateTime? now = null);
+    Task<(WriteStatus Status, string? Error)> VoteAsync(int solutionId, CreateVoteDto dto, DateTime? now = null);
     Task<(WriteStatus Status, string? Error)> AddFeedbackAsync(int solutionId, CreateFeedbackDto dto, DateTime? now = null);
     Task<WriteResult<SuggestionDto>> SuggestAsync(CreateSuggestionDto dto, DateTime? now = null);
 
@@ -240,6 +240,6 @@ public interface IFeedbackService
 
     Task<List<SolutionReviewDto>> GetReviewsAsync(bool onlyNeedsReview);
     Task<SolutionReviewDetailDto?> GetReviewAsync(int solutionId);
-    Task<bool> MarkReadAsync(int solutionId, DateTime? now = null);
+    Task<bool> MarkReadAsync(int solutionId, int? alarmId = null, DateTime? now = null);
     Task<FeedbackCountsDto> GetCountsAsync();
 }
