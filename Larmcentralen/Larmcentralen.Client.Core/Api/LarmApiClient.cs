@@ -374,6 +374,58 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    // ---- From the operators. Any key may send these; only an admin key may read and review them. ----
+
+    /// <summary>
+    /// Sends something an operator wrote (a vote, a synpunkt or a förslag) as JSON to <paramref name="path"/>. Used both
+    /// straight away and when the outbox is sent later, so the same body goes either way.
+    /// </summary>
+    public async Task PostJsonAsync(string path, string json, CancellationToken ct = default)
+    {
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync(path, content, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Förslag (admin only), newest first. <paramref name="status"/> from <see cref="SuggestionStatuses"/>, null for all.</summary>
+    public async Task<List<Suggestion>> GetSuggestionsAsync(string? status, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<List<Suggestion>>(status is null ? "api/suggestions" : $"api/suggestions?status={status}", ct) ?? [];
+
+    /// <summary>Approves a förslag, optionally as edited. Returns the instruktion it became or changed.</summary>
+    public async Task<int?> ApproveSuggestionAsync(int id, ApproveSuggestionRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/suggestions/{id}/approve", request, ct);
+        await EnsureSuccessAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<Approved>(ct))?.SolutionId;
+    }
+
+    private sealed record Approved(int? SolutionId);
+
+    public async Task RejectSuggestionAsync(int id, string? reason, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/suggestions/{id}/reject", new { reason }, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Ja/Nej/synpunkter per instruktion (admin only): those that need review, or every one with <paramref name="all"/>.</summary>
+    public async Task<List<SolutionReview>> GetSolutionReviewsAsync(bool all, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<List<SolutionReview>>(all ? "api/feedback/solutions?all=true" : "api/feedback/solutions", ct) ?? [];
+
+    public async Task<SolutionReviewDetail> GetSolutionReviewAsync(int solutionId, CancellationToken ct = default)
+        => await http.GetFromJsonAsync<SolutionReviewDetail>($"api/feedback/solutions/{solutionId}", ct)
+           ?? throw new InvalidOperationException("The API returned an empty review.");
+
+    /// <summary>"Markera som läst": every synpunkt on the instruktion.</summary>
+    public async Task MarkFeedbackReadAsync(int solutionId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/feedback/solutions/{solutionId}/read", null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    public async Task<FeedbackCounts> GetFeedbackCountsAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<FeedbackCounts>("api/feedback/counts", ct)
+           ?? throw new InvalidOperationException("The API returned empty counts.");
+
     /// <summary>Downloads the alarm and its solutions as a .docx.</summary>
     public async Task<(byte[] Bytes, string FileName)> ExportAlarmAsync(int alarmId, CancellationToken ct = default)
     {

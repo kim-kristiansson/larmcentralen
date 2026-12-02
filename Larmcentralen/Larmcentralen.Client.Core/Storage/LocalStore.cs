@@ -16,8 +16,9 @@ public class LocalStore(string databasePath)
     // 3: alarm definitions (an approach that was replaced). 4: AlarmCodes list and Alarms.AlarmCodeId.
     // 5: EquipmentTypes (unit types with their prefix rules). 6: AlarmEvents (the latest incoming alarms, for Aviseringar).
     // 7: Alarms.IsAcknowledgeOnly (kvitteringslarm). 8: Contacts and ContactOrders (who to call, offline).
+    // 9: Outbox (votes, synpunkter and förslag written offline, sent on the next sync).
     /// <summary>The version this app writes. Files from older apps are upgraded in place.</summary>
-    public const int SchemaVersion = 8;
+    public const int SchemaVersion = 9;
     private const string HasContactsSetting = "HasContacts";
     private const string AlarmEventsFetchedAtSetting = "AlarmEventsFetchedAt";
     private const string HasAlarmLinksSetting = "HasAlarmLinks";
@@ -67,6 +68,8 @@ public class LocalStore(string databasePath)
                 Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Phone TEXT NOT NULL, RoleId INTEGER NOT NULL, RoleName TEXT NOT NULL, Note TEXT);
             CREATE TABLE IF NOT EXISTS ContactOrders (
                 ContactId INTEGER NOT NULL, AreaId INTEGER, EquipmentId INTEGER, AlarmId INTEGER, Position INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS Outbox (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, Path TEXT NOT NULL, Body TEXT NOT NULL, CreatedAt TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS AlarmEvents (
                 Id INTEGER PRIMARY KEY, AlarmId INTEGER NOT NULL, ReceivedAt TEXT NOT NULL, Severity TEXT NOT NULL,
                 EquipmentTitle TEXT NOT NULL, AlarmCode TEXT NOT NULL, Title TEXT NOT NULL, Description TEXT);
@@ -251,6 +254,37 @@ public class LocalStore(string databasePath)
         return (events, DateTimeOffset.TryParse(fetched, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null);
     }
 
+    /// <summary>
+    /// Keeps something an operator sent while the server couldn't be reached (a vote, a synpunkt or a förslag): the API
+    /// path and the JSON body, sent in order by <see cref="Sync.OperatorFeedback"/>. Not touched by <see cref="ReplaceAllAsync"/>.
+    /// </summary>
+    public async Task AddToOutboxAsync(string path, string body, DateTimeOffset at, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await ExecuteAsync(connection, null, "INSERT INTO Outbox (Path, Body, CreatedAt) VALUES ($path, $body, $at)", ct,
+            ("$path", path), ("$body", body), ("$at", at.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>What is waiting to be sent, oldest first.</summary>
+    public async Task<List<OutboxItem>> LoadOutboxAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        return await QueryAsync(connection, "SELECT Id, Path, Body FROM Outbox ORDER BY Id", r =>
+            new OutboxItem(r.GetInt64(0), r.GetString(1), r.GetString(2)), ct);
+    }
+
+    public async Task RemoveFromOutboxAsync(long id, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await ExecuteAsync(connection, null, "DELETE FROM Outbox WHERE Id = $id", ct, ("$id", id));
+    }
+
+    public async Task RemoveSettingAsync(string key, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await ExecuteAsync(connection, null, "DELETE FROM Settings WHERE Key = $key", ct, ("$key", key));
+    }
+
     public async Task<DateTimeOffset?> GetLastSyncedAtAsync(CancellationToken ct = default)
     {
         var value = await GetSettingAsync("LastSyncedAt", ct);
@@ -325,3 +359,6 @@ public class LocalStore(string databasePath)
     private static DateTime ParseDate(string s) => DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
     private static string? ToText(DateTime? d) => d?.ToString("O", CultureInfo.InvariantCulture);
 }
+
+/// <summary>A vote, synpunkt or förslag waiting to be sent: the API path and its JSON body.</summary>
+public record OutboxItem(long Id, string Path, string Body);

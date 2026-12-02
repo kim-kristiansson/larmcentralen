@@ -13,7 +13,8 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Registers the API client, local store, recent alarms, the knowledge base, the incoming alarms (Aviseringar),
-    /// the live connection to the API (LiveUpdates) and this device's own choices.
+    /// the live connection to the API (LiveUpdates), this device's own choices and what operators send about the
+    /// instruktioner (OperatorFeedback, with its offline outbox).
     /// A host can register its own <see cref="INetworkStatus"/>; the default assumes the network is up.
     /// </summary>
     public static IServiceCollection AddLarmcentralenClient(
@@ -41,6 +42,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<AlarmFeed>();
         services.TryAddSingleton<LiveUpdates>();
         services.TryAddSingleton<DevicePreferences>();
+        services.TryAddSingleton<OperatorFeedback>();
         return services;
     }
 }

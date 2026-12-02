@@ -378,3 +378,90 @@ public static class ContactResolver
         return [];
     }
 }
+
+// ---- From the operators: "Hjälpte instruktionen?", synpunkter and förslag (see OperatorFeedback) ----
+
+/// <summary>The quick reasons after Nej, as the API names them, with the text the operator taps.</summary>
+public static class FeedbackReasons
+{
+    public const string StepFailed = "StepFailed";
+    public const string Unclear = "Unclear";
+    public const string MissingStep = "MissingStep";
+    public const string WrongForUnit = "WrongForUnit";
+
+    public static readonly IReadOnlyList<string> All = [StepFailed, Unclear, MissingStep, WrongForUnit];
+
+    public static string Label(string? reason) => reason switch
+    {
+        StepFailed => "Ett steg fungerade inte",
+        Unclear => "Svår att förstå",
+        MissingStep => "Saknar ett steg",
+        WrongForUnit => "Stämmer inte för den här enheten",
+        _ => "Övrigt"
+    };
+}
+
+public static class SuggestionKinds
+{
+    public const string New = "New";
+    public const string Change = "Change";
+}
+
+public static class SuggestionStatuses
+{
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Rejected = "Rejected";
+}
+
+/// <summary>
+/// A förslag: <see cref="SuggestionKinds.New"/> (a new instruktion for the larm, with a title) or
+/// <see cref="SuggestionKinds.Change"/> (a new text for <see cref="SolutionId"/>). <see cref="AuthorName"/> is optional.
+/// </summary>
+public record SuggestionRequest(string Kind, int AlarmId, int? SolutionId, string? Title, string? Content, string? Note, string? AuthorName);
+
+public record Suggestion(
+    int Id,
+    string Kind,
+    string Status,
+    int AlarmId,
+    int? SolutionId,
+    string Title,
+    string? Content,
+    string? Note,
+    string? AuthorName,
+    DateTime CreatedAt,
+    DateTime? ReviewedAt,
+    string? RejectReason,
+    int? ResultingSolutionId);
+
+/// <summary>Approve, optionally as edited. Null keeps what the förslag or instruktion has; an empty EstimatedTime clears it.</summary>
+public record ApproveSuggestionRequest(
+    string? Title = null,
+    string? Content = null,
+    int? SortOrder = null,
+    string? EstimatedTime = null,
+    List<int>? AlarmIds = null);
+
+/// <summary>Ja, Nej and synpunkter for an instruktion since it last changed (<see cref="Since"/>).</summary>
+public record SolutionReview(
+    int SolutionId,
+    string Title,
+    DateTime Since,
+    int Yes,
+    int No,
+    int Feedback,
+    int UnreadFeedback,
+    int PendingSuggestions,
+    bool NeedsReview);
+
+/// <summary>A synpunkt: the date only, never the time of day.</summary>
+public record FeedbackItem(int Id, string? Reason, string? Text, DateOnly CreatedOn, bool IsRead);
+
+public record SolutionReviewDetail(SolutionReview Review, List<FeedbackItem> Feedback, List<Suggestion> PendingSuggestions);
+
+/// <summary>The admin menu's badges.</summary>
+public record FeedbackCounts(int PendingSuggestions, int NeedsReview);
+
+/// <summary>What is typed in "Föreslå ändring" so far. Never the name: that is not kept on the PC.</summary>
+public record SuggestionDraft(string? Title, string? Content, string? Note);
