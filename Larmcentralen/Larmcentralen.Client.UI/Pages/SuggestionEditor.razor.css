@@ -1,0 +1,12 @@
+.intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 0; }
+.notice-info { font-weight: 400; background: var(--info-bg); color: var(--info); border-color: var(--info-edge); }
+.notice-info strong { font-weight: 700; }
+.optional { font-weight: 400; color: var(--muted); }
+.field-help { font-size: var(--text-sm); color: var(--muted); font-weight: 400; }
+.form .name-row { max-width: 26rem; }
+.draft-saved { font-size: var(--text-sm); color: var(--muted); margin-left: auto; }
+
+/* After sending. */
+.sent { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); padding: var(--space-5); }
+.sent p { margin: 0 0 var(--space-3); }
+.sent-title { font-size: var(--text-lg); font-weight: 700; color: var(--success); }

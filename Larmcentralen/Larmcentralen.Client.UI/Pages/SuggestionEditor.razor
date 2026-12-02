@@ -1,0 +1,255 @@
+@page "/larm/{AlarmId:int}/forslag/ny"
+@page "/larm/{AlarmId:int}/losning/{SolutionId:int}/forslag"
+@inherits KnowledgeBaseComponent
+@implements IAsyncDisposable
+@inject OperatorFeedback Feedback
+@inject BackNavigation Back
+
+@* Föreslå ändring / Föreslå en instruktion: anyone may write one. It reaches the knowledge base only when an admin
+   approves it (Inställningar → Från operatörerna → Förslag). Works offline: it then waits in the outbox. The draft is
+   kept on this PC while typing; the name never is (shared workstations). *@
+
+<PageTitle>@Heading · Larmcentralen</PageTitle>
+
+<BackLink Fallback="@BackUrl" />
+
+<h1 class="page-title">@Heading</h1>
+
+@if (_alarm is null || (IsChange && _solution is null))
+{
+    <p class="muted">@(_alarm is null ? "Larmet finns inte." : "Instruktionen finns inte längre.")</p>
+}
+else if (_sent is { } outcome)
+{
+    <div class="sent" role="status">
+        <p class="sent-title"><span aria-hidden="true">✓</span> Tack! Ditt förslag är skickat.</p>
+        <p>@(outcome == SendOutcome.Saved
+            ? "Det är sparat på datorn och skickas när den är ansluten igen. Sedan granskas det innan det visas för alla."
+            : "Det granskas innan det visas för alla.")</p>
+        <a class="btn btn-primary" href="@BackUrl">Tillbaka till larmet</a>
+    </div>
+}
+else
+{
+    <p class="muted intro">
+        @if (IsChange)
+        {
+            <text>Instruktionen <strong>@_solution!.Title</strong> för larm </text>
+        }
+        else
+        {
+            <text>För larm </text>
+        }
+        @if (!string.IsNullOrWhiteSpace(_alarm.Alarm.AlarmCode))
+        {
+            <code class="alarm-code">@_alarm.Alarm.AlarmCode</code>
+        }
+        @_alarm.Alarm.Title på @_alarm.Equipment.Title
+    </p>
+
+    <div class="notice notice-info">
+        <p><strong>Ditt förslag granskas först.</strong> @(IsChange
+            ? "Instruktionen ändras när någon som skriver instruktioner har godkänt det."
+            : "Instruktionen visas för alla när någon som skriver instruktioner har godkänt den.")</p>
+    </div>
+
+    @if (_loaded)
+    {
+        <form class="form" @onsubmit="SendAsync" @onsubmit:preventDefault="true">
+            @if (!IsChange)
+            {
+                <label>
+                    <span>Titel</span>
+                    <input @bind="_title" @bind:event="oninput" placeholder="t.ex. ”Byt termoelement”" maxlength="300" autocomplete="off" />
+                    <FieldError Text="@_titleError" />
+                </label>
+            }
+
+            <div class="field">
+                <span class="field-label">Instruktion, steg för steg</span>
+                <MarkdownEditor @ref="_editor" InitialMarkdown="@_initialMarkdown" />
+            </div>
+
+            @if (IsChange)
+            {
+                <label>
+                    <span>Vad har du ändrat? <span class="optional">(valfritt)</span></span>
+                    <input @bind="_note" @bind:event="oninput" maxlength="500" autocomplete="off" />
+                </label>
+            }
+
+            <label class="name-row">
+                <span>Ditt namn <span class="optional">(valfritt)</span></span>
+                @* Never prefilled or remembered: the PC may be shared. *@
+                <input @bind="_name" @bind:event="oninput" placeholder="Lämna tomt för att vara anonym" maxlength="100"
+                       autocomplete="off" aria-describedby="name-help" />
+                <span class="field-help" id="name-help">Visas bara för den som granskar, så de kan fråga dig. Sparas inte på datorn.</span>
+            </label>
+
+            @if (_error is not null)
+            {
+                <p class="error" role="alert">@_error</p>
+            }
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" disabled="@_sending">@(_sending ? "Skickar…" : "Skicka förslag")</button>
+                <button type="button" class="btn" disabled="@_sending" @onclick="CancelAsync">Avbryt</button>
+                <span class="draft-saved">@(_draftRestored ? "Ditt utkast från förra gången är tillbaka. " : "")Utkastet sparas på datorn medan du skriver</span>
+            </div>
+        </form>
+    }
+}
+
+@code {
+    [Parameter] public int AlarmId { get; set; }
+    [Parameter] public int? SolutionId { get; set; }
+
+    private bool IsChange => SolutionId is not null;
+    private string Heading => IsChange ? "Föreslå ändring" : "Föreslå en instruktion";
+    private string BackUrl => $"larm/{AlarmId}";
+    private string DraftKey => OperatorFeedback.DraftKey(AlarmId, SolutionId);
+
+    private AlarmView? _alarm;
+    private Solution? _solution;
+    private (int, int?)? _loadedFor;
+    private bool _loaded;
+    private MarkdownEditor? _editor;
+    private string? _initialMarkdown;
+    private string? _title;
+    private string? _note;
+    private string? _name;
+    private string? _titleError;
+    private string? _error;
+    private bool _sending;
+    private bool _draftRestored;
+    private SendOutcome? _sent;
+
+    private SuggestionDraft? _lastSaved;
+    private PeriodicTimer? _draftTimer;
+    private bool _done;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Load once per larm/instruktion: a background sync must not overwrite what is being typed.
+        if (_loadedFor == (AlarmId, SolutionId)) return;
+        _loadedFor = (AlarmId, SolutionId);
+        _loaded = false;
+        _alarm = Kb.Index.GetByIds([AlarmId]).FirstOrDefault();
+        _solution = SolutionId is { } id ? Kb.Index.GetSolution(id) : null;
+
+        var draft = await Feedback.LoadDraftAsync(DraftKey);
+        _draftRestored = draft is not null;
+        _title = draft?.Title;
+        _note = draft?.Note;
+        _initialMarkdown = draft?.Content ?? _solution?.Content ?? "";
+        _lastSaved = draft ?? new SuggestionDraft(_title, _initialMarkdown, _note);
+        _loaded = true;
+        StartDraftTimer();
+    }
+
+    private void StartDraftTimer()
+    {
+        if (_draftTimer is not null) return;
+        _draftTimer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (await _draftTimer.WaitForNextTickAsync())
+                    await InvokeAsync(SaveDraftAsync);
+            }
+            catch (ObjectDisposedException) { }
+        });
+    }
+
+    /// <summary>Keeps what is typed (title, text, note) when it changed. Never the name.</summary>
+    private async Task SaveDraftAsync()
+    {
+        if (_done || !_loaded || _editor is null) return;
+        try
+        {
+            var draft = new SuggestionDraft(_title, await _editor.GetMarkdownAsync(), _note);
+            if (draft == _lastSaved) return;
+            await Feedback.SaveDraftAsync(DraftKey, draft);
+            _lastSaved = draft;
+        }
+        catch (InvalidOperationException)
+        {
+            // The editor is closing; the last saved draft stays.
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        if (_editor is null || _alarm is null) return;
+        _error = null;
+        _titleError = null;
+        string markdown;
+        try
+        {
+            markdown = await _editor.GetMarkdownAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+        if (!IsChange && string.IsNullOrWhiteSpace(_title))
+        {
+            _titleError = "Ange en titel.";
+            return;
+        }
+        if (SolutionContent.IsEmpty(markdown))
+        {
+            _error = "Skriv instruktionen, steg för steg.";
+            return;
+        }
+        if (IsChange && markdown.Trim() == (_solution?.Content ?? "").Trim())
+        {
+            _error = "Du har inte ändrat något i instruktionen ännu.";
+            return;
+        }
+
+        _sending = true;
+        try
+        {
+            var request = new SuggestionRequest(
+                IsChange ? SuggestionKinds.Change : SuggestionKinds.New,
+                AlarmId, SolutionId,
+                IsChange ? null : _title!.Trim(),
+                markdown,
+                IsChange && !string.IsNullOrWhiteSpace(_note) ? _note.Trim() : null,
+                string.IsNullOrWhiteSpace(_name) ? null : _name.Trim());
+            _sent = await Feedback.SuggestAsync(request);
+            _done = true;
+            _name = null;
+            await Feedback.DeleteDraftAsync(DraftKey);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Förslaget kunde inte skickas. {(ex is Larmcentralen.Client.Core.Api.ApiException { Detail: { } d } ? d : ex.Message)}";
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    /// <summary>Avbryt throws the draft away.</summary>
+    private async Task CancelAsync()
+    {
+        _done = true;
+        await Feedback.DeleteDraftAsync(DraftKey);
+        await Back.BackAsync(BackUrl);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        // What was typed is already saved by the timer (at most two seconds old). Not read again here: the editor may
+        // already be gone and would hand back its first text.
+        _done = true;
+        _draftTimer?.Dispose();
+        base.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
