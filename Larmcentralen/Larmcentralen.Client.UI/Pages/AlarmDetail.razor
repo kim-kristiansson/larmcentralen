@@ -151,23 +151,28 @@ else
                 <p class="ack-then">Hjälper det inte, eller kommer larmet tillbaka?</p>
             }
 
-            @if (_details.Solutions.Count == 0 && !alarm.IsAcknowledgeOnly)
+            @switch (SuggestNewFor(CanEdit, _details.Solutions.Count, alarm.IsAcknowledgeOnly))
             {
-                @if (CanEdit)
-                {
+                case SuggestNew.AdminEmpty:
                     <div class="empty-state">
                         <p>Det finns ingen åtgärd för det här larmet ännu.</p>
                     </div>
-                }
-                else
-                {
+                    break;
+                case SuggestNew.Empty:
                     @* Operators can write one; it is shown to everyone only after an admin has approved it. *@
                     <div class="empty-state suggest-empty">
                         <p class="lead">Det finns ingen instruktion för det här larmet ännu.</p>
                         <p>Vet du hur man gör? Skriv ett förslag. Det visas för alla när det har godkänts.</p>
                         <a class="btn btn-primary" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
                     </div>
-                }
+                    break;
+                case SuggestNew.AfterAcknowledge:
+                    @* A kvitteringslarm: Kvittera is all there is, but an operator may know more to do. *@
+                    <div class="suggest-more">
+                        <p>Finns det mer att göra? Skriv ett förslag. Det visas för alla när det har godkänts.</p>
+                        <a class="btn" href="larm/@Id/forslag/ny">Föreslå en instruktion</a>
+                    </div>
+                    break;
             }
             @foreach (var (solution, index) in _details.Solutions.Select((s, i) => (s, i)))
             {
@@ -274,6 +279,19 @@ else
 
 @code {
     [Parameter] public int Id { get; set; }
+
+    /// <summary>What a larm with no instruktion offers. Admins write one with "Ny instruktion"; everyone else may suggest
+    /// one, also on a kvitteringslarm (under the Kvittera step).</summary>
+    public enum SuggestNew { None, AdminEmpty, Empty, AfterAcknowledge }
+
+    public static SuggestNew SuggestNewFor(bool canEdit, int solutionCount, bool acknowledgeOnly) => (canEdit, solutionCount, acknowledgeOnly) switch
+    {
+        (_, > 0, _) => SuggestNew.None,
+        (true, _, true) => SuggestNew.None,
+        (true, _, false) => SuggestNew.AdminEmpty,
+        (false, _, true) => SuggestNew.AfterAcknowledge,
+        (false, _, false) => SuggestNew.Empty,
+    };
 
     private AlarmDetails? _details;
     private bool _confirmDeleteAlarm;
