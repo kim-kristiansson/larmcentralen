@@ -32,6 +32,20 @@ public class FeedbackFormatTests
     }
 
     [Fact]
+    public void Line_diff_hides_the_editors_codes_for_spaces_at_the_edges()
+    {
+        var diff = FeedbackFormat.LineDiff("1. Stäng KV-1.\n2. Öppna luckan.",
+            "1. Stäng KV-1.&#x20;\n2. &#x20;Öppna luckan.\n\n&#x20;Ring **skiftledaren**&#x20;sedan.\n\n&#x20;");
+
+        Assert.Equal(
+        [
+            new(DiffKind.Same, "1. Stäng KV-1."),
+            new(DiffKind.Same, "2. Öppna luckan."),
+            new(DiffKind.Added, "Ring **skiftledaren** sedan."),
+        ], diff);
+    }
+
+    [Fact]
     public void Line_diff_of_a_new_instruktion_is_all_added()
         => Assert.All(FeedbackFormat.LineDiff(null, "a\nb"), l => Assert.Equal(DiffKind.Added, l.Kind));
 

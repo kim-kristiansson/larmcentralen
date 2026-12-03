@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Larmcentralen.Client.Core.Models;
 
 namespace Larmcentralen.Client.UI.Services;
@@ -65,9 +66,14 @@ public static class FeedbackFormat
         return result;
     }
 
+    /// <summary>The editor writes a space at the edge of a text as "&amp;#x20;". It means nothing to the reader, so a
+    /// space typed first or last in a step is neither shown as a code nor counted as a change.</summary>
+    private static string WithoutSpaceCodes(string line)
+        => Regex.Replace(line, @"(?<=^|\s)(&#x20;)+", "").Replace("&#x20;", " ");
+
     private static List<string> Lines(string? text)
         => (text ?? "").Replace("\r\n", "\n").Split('\n')
-            .Select(l => l.TrimEnd())
+            .Select(l => WithoutSpaceCodes(l).TrimEnd())
             .Where(l => l.Length > 0)
             .ToList();
 }
