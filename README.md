@@ -181,11 +181,10 @@ cd Larmcentralen/Larmcentralen.Api
 dotnet user-secrets set "Security:ApiKey" "<read key>"
 dotnet user-secrets set "Security:AdminApiKey" "<admin key>"
 dotnet user-secrets set "Security:SmsWebhookSecret" "<webhook secret>"
-dotnet user-secrets set "SharePoint:ClientSecret" "<secret>"      # and the other SharePoint values
 ```
 
 On Azure App Service, add the same settings as environment variables with `__` for `:`
-(`Security__ApiKey`, `Security__AdminApiKey`, `Security__SmsWebhookSecret`, `SharePoint__ClientSecret`, ...).
+(`Security__ApiKey`, `Security__AdminApiKey`, `Security__SmsWebhookSecret`, `SharePoint__TenantId`, ...).
 
 Each PC running the app needs a key as a user environment variable, then a restart of the app:
 the read key (`Security:ApiKey`) on operator PCs, the admin key (`Security:AdminApiKey`) on admin PCs.
@@ -225,3 +224,27 @@ Claude picks one from its description, or ask for it by name ("use the architect
 To change an agent's model, edit the `model:` line in its file (`haiku`, `sonnet`, `opus` or
 `fable`). Use `architect` for normal design work and escalate to `principal-architect` only
 for decisions that are expensive to get wrong.
+
+## SharePoint (optional)
+
+The API can keep a copy of every instruktion in one SharePoint library: a `.docx` to read and search, and the Markdown
+original in `_md`. It goes one way. The database is the original, nothing is read back, and the app works the same with
+SharePoint off or unreachable.
+
+- **Any site, any library name.** The API only knows the library's id. Point it at another library and everything is
+  uploaded there.
+- **Nothing is ever deleted.** What is removed in the app is moved to `_Arkiv` with Status Arkiverad, and back when it is
+  restored from the Papperskorg. `NeverDeleteHandler` stops a delete from leaving the computer.
+- **How it runs.** `SharePointSyncWorker` compares the database with what it last sent (`SharePointDocuments`) at
+  start-up, a few seconds after a change in the app and every 15 minutes. `GET /api/sharepoint` shows how it is going,
+  `POST /api/sharepoint/sync?everything=true` uploads everything again (admin key).
+- **Demo databases never sync:** the sync is off for a database under the temp folder.
+
+Setting it up takes three scripts in `scripts/sharepoint` (PowerShell 7, module `Microsoft.Graph.Authentication`):
+
+1. `1-New-Certificate.ps1` on the API's server. The private key stays there.
+2. `2-Setup-SharePoint.ps1 -SiteUrl <site> -CertificateFile <larmcentralen-sync.cer>` by a Microsoft 365 administrator.
+   Creates the library if needed and lets the app write to that library only. `-RemoveAccess` takes it away again.
+3. `3-Connect-Larmcentralen.ps1` on the API's server. Checks the access and saves the settings as user-secrets.
+
+Renew the certificate (12 months) by running all three again. `SharePoint:Enabled` set to `false` switches the sync off.
