@@ -1,17 +1,17 @@
 using Larmcentralen.Application.Interfaces;
 using Larmcentralen.Application.Services.SharePoint;
-using Microsoft.Extensions.Options;
 
 namespace Larmcentralen.Api.Services.SharePoint;
 
 /// <summary>How the sync is doing since the API started, and the way to ask for a round.</summary>
-public sealed class SharePointSyncState
+public sealed class SharePointSyncState(SharePointConnection connection)
 {
     private readonly SemaphoreSlim _wake = new(0, 1);
     private int _everything;
+    private CancellationTokenSource _connection = new();
 
-    /// <summary>Why the sync is off (Swedish), or null when it is on. Decided once, at start-up.</summary>
-    public string? Off { get; init; }
+    /// <summary>Why the sync is off (Swedish), or null when it is on.</summary>
+    public string? Off => connection.Off;
 
     public bool Running { get; set; }
     public DateTime? LastRunAt { get; set; }
@@ -30,6 +30,17 @@ public sealed class SharePointSyncState
         catch (SemaphoreFullException) { } // already asked for
     }
 
+    /// <summary>Cancelled when the connection is changed or turned on or off: a round under way stops.</summary>
+    internal CancellationToken Connection => _connection.Token;
+
+    internal void ConnectionChanged()
+    {
+        var old = Interlocked.Exchange(ref _connection, new CancellationTokenSource());
+        LastRunAt = LastOkAt = null;
+        Error = LibraryUrl = null;
+        old.Cancel();
+    }
+
     internal bool TakeEverything() => Interlocked.Exchange(ref _everything, 0) == 1;
     internal void KeepEverything() => Interlocked.Exchange(ref _everything, 1);
     internal Task WaitAsync(TimeSpan atMost, CancellationToken ct) => _wake.WaitAsync(atMost, ct);
@@ -42,7 +53,7 @@ public sealed class SharePointSyncState
 /// </summary>
 public sealed class SharePointSyncWorker(
     IServiceScopeFactory scopes,
-    IOptions<SharePointOptions> options,
+    SharePointConnection connection,
     SharePointSyncState state,
     ILogger<SharePointSyncWorker> logger) : BackgroundService
 {
@@ -52,24 +63,35 @@ public sealed class SharePointSyncWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (state.Off is not null)
+        while (!stoppingToken.IsCancellationRequested)
         {
-            logger.LogInformation("The SharePoint sync is off: {Reason}", state.Off);
-            return;
-        }
-        var interval = TimeSpan.FromSeconds(Math.Max(60, options.Value.IntervalSeconds));
-        try
-        {
-            while (true)
+            // Taken before the connection is read, so a change in between isn't missed.
+            var changed = state.Connection;
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, changed);
+            try
             {
-                var pause = await RunOnceAsync(stoppingToken);
-                // SharePoint asked us to wait: a change in the app doesn't shorten that.
-                if (pause > TimeSpan.Zero) await Task.Delay(pause < MaxPause ? pause : MaxPause, stoppingToken);
-                else await state.WaitAsync(interval, stoppingToken);
-                await Task.Delay(Gather, stoppingToken);
+                if (state.Off is { } reason)
+                {
+                    logger.LogInformation("The SharePoint sync is off: {Reason}", reason);
+                    await Task.Delay(Timeout.Infinite, either.Token);
+                }
+                await RunAsync(either.Token);
             }
+            catch (Exception) when (either.IsCancellationRequested) { } // stopping, or on to the new connection
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    private async Task RunAsync(CancellationToken ct)
+    {
+        var interval = TimeSpan.FromSeconds(Math.Max(60, connection.Current.IntervalSeconds));
+        while (true)
+        {
+            var pause = await RunOnceAsync(ct);
+            // SharePoint asked us to wait: a change in the app doesn't shorten that.
+            if (pause > TimeSpan.Zero) await Task.Delay(pause < MaxPause ? pause : MaxPause, ct);
+            else await state.WaitAsync(interval, ct);
+            await Task.Delay(Gather, ct);
+        }
     }
 
     /// <summary>One round. Returns how long SharePoint asked us to stay away (zero when it didn't).</summary>
@@ -81,9 +103,11 @@ public sealed class SharePointSyncWorker(
         {
             using var scope = scopes.CreateScope();
             var result = await scope.ServiceProvider.GetRequiredService<SharePointSync>().RunAsync(everything, ct);
-            state.LibraryUrl ??= await scope.ServiceProvider.GetRequiredService<GraphSharePointLibrary>().GetWebUrlAsync(ct);
+            var url = state.LibraryUrl ?? await scope.ServiceProvider.GetRequiredService<GraphSharePointLibrary>().GetWebUrlAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            state.LibraryUrl = url;
             state.Error = null;
-            state.LastOkAt = DateTime.UtcNow;
+            state.LastRunAt = state.LastOkAt = DateTime.UtcNow;
             if (result != new SharePointSyncResult(0, 0, 0))
                 logger.LogInformation("SharePoint: {Uploaded} uploaded, {Archived} archived, {Failed} failed", result.Uploaded, result.Archived, result.Failed);
             return TimeSpan.Zero;
@@ -91,13 +115,13 @@ public sealed class SharePointSyncWorker(
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "The SharePoint sync stopped");
+            state.LastRunAt = DateTime.UtcNow;
             state.Error = ex is SharePointUnavailableException ? ex.Message : "Synken stannade på grund av ett oväntat fel. Se serverns logg.";
             if (everything) state.KeepEverything(); // the next round starts it over
             return (ex as SharePointUnavailableException)?.RetryAfter ?? TimeSpan.Zero;
         }
         finally
         {
-            state.LastRunAt = DateTime.UtcNow;
             state.Running = false;
         }
     }

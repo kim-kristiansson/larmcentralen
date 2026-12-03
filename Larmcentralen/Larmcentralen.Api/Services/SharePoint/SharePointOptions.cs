@@ -1,14 +1,13 @@
 namespace Larmcentralen.Api.Services.SharePoint;
 
 /// <summary>
-/// The SharePoint section: which library, and how the API signs in. SharePoint is optional, and off until all four are
-/// set. None of them is a password (the certificate's private key stays in the Windows certificate store), but they
-/// belong to the company, so keep them in user-secrets or environment variables, never in git.
-/// scripts/sharepoint/3-Connect-Larmcentralen.ps1 saves them.
+/// Which library, and how the API signs in. SharePoint is optional, and off until all four ids are set. Normally they
+/// come from the database (set under Inställningar → SharePoint). The SharePoint section in the configuration is used
+/// when nothing is set there; keep the values in user-secrets or environment variables, never in git.
 /// </summary>
 public sealed class SharePointOptions
 {
-    /// <summary>False switches the sync off without forgetting the rest.</summary>
+    /// <summary>False in the configuration switches the sync off whatever is set in the app.</summary>
     public bool Enabled { get; set; } = true;
 
     public string TenantId { get; set; } = "";
@@ -21,16 +20,12 @@ public sealed class SharePointOptions
     /// <summary>Seconds between rounds when nothing has been changed in the app.</summary>
     public int IntervalSeconds { get; set; } = 900;
 
-    /// <summary>Null when the sync should run, otherwise why not (Swedish).</summary>
-    public string? WhyOff(string databasePath, string tempFolder)
+    public bool Complete => !new[] { TenantId, ClientId, CertificateThumbprint, DriveId }.Any(string.IsNullOrWhiteSpace);
+
+    /// <summary>Demo and try-out copies (scripts/demo.ps1) lie in the temp folder and must never reach the real library.</summary>
+    public static bool IsTestDatabase(string databasePath, string tempFolder)
     {
-        if (!Enabled) return "SharePoint är avstängt i serverns inställningar.";
-        if (new[] { TenantId, ClientId, CertificateThumbprint, DriveId }.Any(string.IsNullOrWhiteSpace))
-            return "SharePoint är inte inställt.";
-        // Demo and try-out copies (scripts/demo.ps1) must never reach the real library.
         var temp = Path.GetFullPath(tempFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(databasePath).StartsWith(temp, StringComparison.OrdinalIgnoreCase)
-            ? "Det här är en testdatabas, så inget skickas till SharePoint."
-            : null;
+        return Path.GetFullPath(databasePath).StartsWith(temp, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -240,11 +240,20 @@ SharePoint off or unreachable.
   `POST /api/sharepoint/sync?everything=true` uploads everything again (admin key).
 - **Demo databases never sync:** the sync is off for a database under the temp folder.
 
-Setting it up takes three scripts in `scripts/sharepoint` (PowerShell 7, module `Microsoft.Graph.Authentication`):
+**Set it up in the app** under Inställningar → SharePoint (admin key):
 
-1. `1-New-Certificate.ps1` on the API's server. The private key stays there.
-2. `2-Setup-SharePoint.ps1 -SiteUrl <site> -CertificateFile <larmcentralen-sync.cer>` by a Microsoft 365 administrator.
-   Creates the library if needed and lets the app write to that library only. `-RemoveAccess` takes it away again.
-3. `3-Connect-Larmcentralen.ps1` on the API's server. Checks the access and saves the settings as user-secrets.
+1. **Skapa certifikat.** The API makes it in its own account's certificate store on Windows. The private key can't be
+   exported and never leaves the server.
+2. **Ladda ner paket till IT.** A zip with the script, the certificate's public half and a ready request. A Microsoft 365
+   administrator runs the script once (PowerShell 7, module `Microsoft.Graph.Authentication`). It creates the library if
+   needed and lets the app write to that library only. `-RemoveAccess` takes it away again.
+3. **Testa och slå på** with the file IT sends back, `larmcentralen-sharepoint.json`. It holds ids, no secrets. Nothing is
+   saved unless the access works, and an app that can open more than its library is refused.
 
-Renew the certificate (12 months) by running all three again. `SharePoint:Enabled` set to `false` switches the sync off.
+The same page shows how the sync is going and turns it off, renews the certificate (12 months) and changes library.
+The API must keep running as the same Windows account, since the certificate belongs to it.
+
+**Without the app:** `scripts/sharepoint` has the same steps as three scripts, `1-New-Certificate.ps1` and
+`3-Connect-Larmcentralen.ps1` on the server and `2-Setup-SharePoint.ps1` for the administrator (the one in the zip). They
+save the connection as user-secrets. A connection made in the app wins over those. `SharePoint:Enabled` set to `false`
+in the configuration switches the sync off and locks the page.

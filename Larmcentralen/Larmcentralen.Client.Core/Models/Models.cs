@@ -470,3 +470,35 @@ public record FeedbackCounts(int PendingSuggestions, int NeedsReview);
 
 /// <summary>What is typed in "Föreslå ändring" so far. Never the name: that is not kept on the PC.</summary>
 public record SuggestionDraft(string? Title, string? Content, string? Note);
+
+/// <summary>
+/// How the copy in SharePoint is doing (admin only). <see cref="Off"/> says why it is off (Swedish), null when it is on.
+/// <see cref="Connected"/>: a library is set, also when turned off. <see cref="CanSetUp"/> is false on a test database.
+/// <see cref="NewCertificateExpiresAt"/>: a certificate is made and waits for the file from IT.
+/// </summary>
+public record SharePointStatus(string? Off, bool Running, DateTime? LastRunAt, DateTime? LastOkAt, string? Error, string? LibraryUrl,
+    DateTime? CertificateExpiresAt, int Synced, int Archived, List<SharePointProblem> Problems,
+    bool CanSetUp, bool Connected, string? SiteUrl, string? Library, DateTime? NewCertificateExpiresAt);
+
+/// <summary>An instruktion whose files could not be updated. The server tries again by itself.</summary>
+public record SharePointProblem(int SolutionId, string Error);
+
+/// <summary>What larmcentralen-sharepoint.json from IT holds: ids, no secrets.</summary>
+public record SharePointAnswer(string? TenantId, string? ClientId, string? CertificateThumbprint, string? DriveId)
+{
+    public const string FileName = "larmcentralen-sharepoint.json";
+
+    /// <summary>Null when the text isn't such a file.</summary>
+    public static SharePointAnswer? Parse(string text)
+    {
+        try
+        {
+            var answer = System.Text.Json.JsonSerializer.Deserialize<SharePointAnswer>(text.TrimStart('\uFEFF'), System.Text.Json.JsonSerializerOptions.Web);
+            return answer is { TenantId: not null, ClientId: not null, CertificateThumbprint: not null, DriveId: not null } ? answer : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+}

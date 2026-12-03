@@ -16,6 +16,12 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Goes in the package for IT (SharePointSetup). -->
+      <EmbeddedResource Include="..\..\scripts\sharepoint\2-Setup-SharePoint.ps1" LogicalName="Setup-SharePoint.ps1" Link="Services\SharePoint\Setup-SharePoint.ps1" />
+      <InternalsVisibleTo Include="Larmcentralen.Api.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\Larmcentralen.Application\Larmcentralen.Application.csproj" />
       <ProjectReference Include="..\Larmcentralen.Infrastructure\Larmcentralen.Infrastructure.csproj" />
     </ItemGroup>

@@ -10,7 +10,6 @@ using Larmcentralen.Application.Services.SharePoint;
 using Larmcentralen.Domain.Entities;
 using Larmcentralen.Domain.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Larmcentralen.Api.Tests;
 
@@ -214,14 +213,15 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_settings_the_sync_is_off_and_says_so()
+    public async Task On_a_test_database_the_sync_is_off_and_says_so()
     {
         var status = await _api.GetFromJsonAsync<SharePointStatusDto>("api/sharepoint", Ct);
         using var sync = await _api.PostAsync("api/sharepoint/sync", null, Ct);
         using var reader = _factory.ClientWithKey(ApiFactory.ReadKey);
         using var forbidden = await reader.GetAsync("api/sharepoint", Ct);
 
-        Assert.Equal("SharePoint är inte inställt.", status!.Off);
+        Assert.Equal("Det här är en testdatabas, så inget skickas till SharePoint.", status!.Off);
+        Assert.False(status.CanSetUp);
         Assert.Equal(HttpStatusCode.Conflict, sync.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
@@ -229,13 +229,10 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     [Fact]
     public void A_database_in_the_temp_folder_never_reaches_sharepoint()
     {
-        var options = new SharePointOptions { TenantId = "t", ClientId = "c", CertificateThumbprint = "p", DriveId = "d" };
         var temp = Path.GetTempPath();
 
-        Assert.NotNull(options.WhyOff(Path.Combine(temp, "larm-demo", "larmcentralen.db"), temp));
-        Assert.Null(options.WhyOff(Path.Combine(Path.GetPathRoot(temp)!, "larm", "larmcentralen.db"), temp));
-        options.Enabled = false;
-        Assert.NotNull(options.WhyOff(Path.Combine(Path.GetPathRoot(temp)!, "larm", "larmcentralen.db"), temp));
+        Assert.True(SharePointOptions.IsTestDatabase(Path.Combine(temp, "larm-demo", "larmcentralen.db"), temp));
+        Assert.False(SharePointOptions.IsTestDatabase(Path.Combine(Path.GetPathRoot(temp)!, "larm", "larmcentralen.db"), temp));
     }
 
     [Theory]
@@ -408,7 +405,7 @@ public sealed class GraphSharePointLibraryTests
 
     private static GraphSharePointLibrary Library(Graph graph) => new(
         new HttpClient(new NeverDeleteHandler { InnerHandler = graph }),
-        Options.Create(new SharePointOptions { DriveId = "b!1" }), _ => Task.FromResult("token"));
+        new SharePointOptions { DriveId = "b!1" }, _ => Task.FromResult("token"));
 
     [Fact]
     public async Task Missing_folders_are_created_and_files_go_by_id()

@@ -94,25 +94,33 @@ builder.Services.AddSingleton<HandledSmsIds>();
 builder.Services.AddSingleton<ElksSmsFetcher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ElksSmsFetcher>());
 
-// The optional copy of the instruktioner in SharePoint. Does nothing until the SharePoint section is filled in.
+// The optional copy of the instruktioner in SharePoint. Does nothing until it is set up under Inställningar.
+builder.Services.AddSingleton<ISharePointCertificates, WindowsSharePointCertificates>();
 builder.Services.AddSingleton<SharePointCredential>();
-builder.Services.AddSingleton(sp => new SharePointSyncState
-{
-    Off = sp.GetRequiredService<IOptions<SharePointOptions>>().Value.WhyOff(
+builder.Services.AddSingleton<SharePointSignIn>(sp => sp.GetRequiredService<SharePointCredential>().GetTokenAsync);
+builder.Services.AddSingleton(sp => new SharePointConnection(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<IOptions<SharePointOptions>>(),
+    SharePointOptions.IsTestDatabase(
         new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(
             sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")).DataSource,
-        Path.GetTempPath())
-});
+        Path.GetTempPath())));
+builder.Services.AddSingleton<SharePointSyncState>();
 builder.Services.AddTransient<NeverDeleteHandler>();
 builder.Services.AddHttpClient(nameof(GraphSharePointLibrary), c => c.Timeout = TimeSpan.FromMinutes(2))
     .AddHttpMessageHandler<NeverDeleteHandler>();
-builder.Services.AddScoped(sp => new GraphSharePointLibrary(
-    sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GraphSharePointLibrary)),
-    sp.GetRequiredService<IOptions<SharePointOptions>>(),
-    sp.GetRequiredService<SharePointCredential>().GetTokenAsync));
+builder.Services.AddScoped(sp =>
+{
+    var connection = sp.GetRequiredService<SharePointConnection>().Current;
+    var signIn = sp.GetRequiredService<SharePointSignIn>();
+    return new GraphSharePointLibrary(
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GraphSharePointLibrary)), connection, ct => signIn(connection, ct));
+});
 builder.Services.AddScoped<ISharePointLibrary>(sp => sp.GetRequiredService<GraphSharePointLibrary>());
 builder.Services.AddScoped<ISharePointDocumentRepository, SharePointDocumentRepository>();
+builder.Services.AddScoped<ISharePointSettingsRepository, SharePointSettingsRepository>();
 builder.Services.AddScoped<SharePointSync>();
+builder.Services.AddScoped<SharePointSetup>();
 builder.Services.AddHostedService<SharePointSyncWorker>();
 
 // Configurations

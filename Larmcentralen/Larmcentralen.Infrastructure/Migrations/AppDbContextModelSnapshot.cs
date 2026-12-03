@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203100738_AddSharePointDocuments";
+    public override string LastMigrationId => "20261203103150_AddSharePointSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -471,6 +471,50 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("SolutionId");
 
                 b.ToTable("SharePointDocuments");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SharePointSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("CertificateThumbprint")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ClientId")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("DriveId")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Library")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NewCertificateThumbprint")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SiteUrl")
+                    .HasMaxLength(400)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TenantId")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("SharePointSettings");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SmsSettings", b =>

@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Larmcentralen.Application.Interfaces;
-using Microsoft.Extensions.Options;
 
 namespace Larmcentralen.Api.Services.SharePoint;
 
@@ -27,13 +26,13 @@ public sealed class NeverDeleteHandler : DelegatingHandler
 /// The library through Microsoft Graph (v1.0), always by drive and item id, so the app registration needs access to
 /// this library only.
 /// </summary>
-public sealed class GraphSharePointLibrary(HttpClient http, IOptions<SharePointOptions> options, Func<CancellationToken, Task<string>> token)
+public sealed class GraphSharePointLibrary(HttpClient http, SharePointOptions options, Func<CancellationToken, Task<string>> token)
     : ISharePointLibrary
 {
     private static readonly Uri BaseAddress = new("https://graph.microsoft.com/v1.0/");
     private const string MarkdownFolder = "_md", ArchiveFolder = "_Arkiv";
 
-    public string DriveId => options.Value.DriveId.Trim();
+    public string DriveId => options.DriveId.Trim();
 
     private string Drive => $"drives/{Uri.EscapeDataString(DriveId)}";
     private string Item(string id) => $"{Drive}/items/{Uri.EscapeDataString(id)}";
@@ -41,6 +40,15 @@ public sealed class GraphSharePointLibrary(HttpClient http, IOptions<SharePointO
     /// <summary>The library's address, for people.</summary>
     public async Task<string?> GetWebUrlAsync(CancellationToken ct)
         => (string?)(await ReadAsync(HttpMethod.Get, $"{Drive}/root?$select=id,webUrl", null, ct))["webUrl"];
+
+    /// <summary>Whether the app reaches the company's main site too. It shouldn't: then it was given too much.</summary>
+    public async Task<bool> CanOpenMainSiteAsync(CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Get, "sites/root/drive/root/children?$select=id&$top=1", null, ct);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return false;
+        await ThrowIfFailedAsync(response, ct);
+        return true;
+    }
 
     public async Task<SharePointFolders> GetFoldersAsync(CancellationToken ct)
     {

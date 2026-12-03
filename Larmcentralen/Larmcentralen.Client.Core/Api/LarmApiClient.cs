@@ -431,6 +431,47 @@ public class LarmApiClient(HttpClient http)
         => await http.GetFromJsonAsync<FeedbackCounts>("api/feedback/counts", ct)
            ?? throw new InvalidOperationException("The API returned empty counts.");
 
+    /// <summary>How the copy in SharePoint is doing (admin only). Not part of the sync: it needs a connection.</summary>
+    public async Task<SharePointStatus> GetSharePointAsync(CancellationToken ct = default)
+        => await http.GetFromJsonAsync<SharePointStatus>("api/sharepoint", ct)
+           ?? throw new InvalidOperationException("The API returned an empty SharePoint status.");
+
+    /// <summary>Starts a round in the background. <paramref name="everything"/> sends unchanged instruktioner too.</summary>
+    public async Task SyncSharePointAsync(bool everything, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/sharepoint/sync?everything={(everything ? "true" : "false")}", null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Makes a new certificate on the server.</summary>
+    public async Task CreateSharePointCertificateAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync("api/sharepoint/certificate", null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>The zip for IT. 400 (with a reason) for a wrong address or name.</summary>
+    public async Task<byte[]> GetSharePointPackageAsync(string siteUrl, string library, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/sharepoint/package", new { siteUrl, library }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    /// <summary>Tests the file from IT, and turns the copy on when it works. 400 (with a reason) when it doesn't.</summary>
+    public async Task ConnectSharePointAsync(SharePointAnswer answer, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/sharepoint/connect", answer, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Turns the copy off (the connection is kept) or on again.</summary>
+    public async Task SetSharePointEnabledAsync(bool enabled, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync("api/sharepoint/enabled", new { enabled }, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     /// <summary>Downloads the alarm and its solutions as a .docx.</summary>
     public async Task<(byte[] Bytes, string FileName)> ExportAlarmAsync(int alarmId, CancellationToken ct = default)
     {

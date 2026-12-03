@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SolutionFeedback> SolutionFeedback => Set<SolutionFeedback>();
     public DbSet<SolutionSuggestion> SolutionSuggestions => Set<SolutionSuggestion>();
     public DbSet<SharePointDocument> SharePointDocuments => Set<SharePointDocument>();
+    public DbSet<SharePointSettings> SharePointSettings => Set<SharePointSettings>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -139,6 +140,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<Alarm>().WithMany().HasForeignKey(s => s.AlarmId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Solution>().WithMany().HasForeignKey(s => s.SolutionId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(s => new { s.Status, s.CreatedAt });
+        });
+
+        // One row: the connection to SharePoint set in the app. Admin only, not synced.
+        modelBuilder.Entity<SharePointSettings>(e =>
+        {
+            e.ToTable("SharePointSettings");
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.TenantId).HasMaxLength(50);
+            e.Property(s => s.ClientId).HasMaxLength(50);
+            e.Property(s => s.CertificateThumbprint).HasMaxLength(100);
+            e.Property(s => s.DriveId).HasMaxLength(200);
+            e.Property(s => s.SiteUrl).HasMaxLength(400);
+            e.Property(s => s.Library).HasMaxLength(100);
+            e.Property(s => s.NewCertificateThumbprint).HasMaxLength(100);
         });
 
         // What was last sent to SharePoint, per instruktion. No key to Solutions: the row (and the files in _Arkiv)

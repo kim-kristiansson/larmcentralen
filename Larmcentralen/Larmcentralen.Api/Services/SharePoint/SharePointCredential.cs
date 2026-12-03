@@ -1,34 +1,25 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Azure.Core;
 using Azure.Identity;
 using Larmcentralen.Application.Interfaces;
-using Microsoft.Extensions.Options;
 
 namespace Larmcentralen.Api.Services.SharePoint;
 
-/// <summary>Finds the certificate and signs in to Microsoft Graph as the app registration. Keeps the token while it lasts.</summary>
-public sealed class SharePointCredential(IOptions<SharePointOptions> options)
+/// <summary>Gives a Microsoft Graph token for a connection.</summary>
+public delegate Task<string> SharePointSignIn(SharePointOptions options, CancellationToken ct);
+
+/// <summary>Signs in to Microsoft Graph as the app registration, with the certificate. Keeps the token while it lasts.</summary>
+public sealed class SharePointCredential(ISharePointCertificates certificates)
 {
     private static readonly string[] Scopes = ["https://graph.microsoft.com/.default"];
     private readonly Lock _lock = new();
-    private TokenCredential? _credential;
+    private (SharePointOptions Options, TokenCredential Credential)? _last;
 
-    /// <summary>When the certificate stops working, or null when it isn't found.</summary>
-    public DateTime? CertificateExpiresAt
-    {
-        get
-        {
-            using var certificate = Find();
-            return certificate?.NotAfter.ToUniversalTime();
-        }
-    }
-
-    public async Task<string> GetTokenAsync(CancellationToken ct)
+    public async Task<string> GetTokenAsync(SharePointOptions options, CancellationToken ct)
     {
         try
         {
-            return (await Credential().GetTokenAsync(new TokenRequestContext(Scopes), ct)).Token;
+            return (await Credential(options).GetTokenAsync(new TokenRequestContext(Scopes), ct)).Token;
         }
         catch (Exception ex) when (ex is AuthenticationFailedException or CryptographicException or ArgumentException)
         {
@@ -37,28 +28,17 @@ public sealed class SharePointCredential(IOptions<SharePointOptions> options)
         }
     }
 
-    private TokenCredential Credential()
+    /// <summary>A new one for every new connection, also one that is only tested: an old token doesn't have new access.</summary>
+    private TokenCredential Credential(SharePointOptions options)
     {
         lock (_lock)
         {
-            if (_credential is not null) return _credential;
-            var certificate = Find()
+            if (_last is { } last && ReferenceEquals(last.Options, options)) return last.Credential;
+            var certificate = certificates.Find(options.CertificateThumbprint)
                 ?? throw new SharePointUnavailableException("Certifikatet för SharePoint finns inte på servern, eller så får API:t inte läsa det.");
-            return _credential = new ClientCertificateCredential(options.Value.TenantId.Trim(), options.Value.ClientId.Trim(), certificate);
+            var credential = new ClientCertificateCredential(options.TenantId.Trim(), options.ClientId.Trim(), certificate);
+            _last = (options, credential);
+            return credential;
         }
-    }
-
-    /// <summary>In the Windows certificate store: the API's own account first, then the machine.</summary>
-    private X509Certificate2? Find()
-    {
-        foreach (var location in new[] { StoreLocation.CurrentUser, StoreLocation.LocalMachine })
-        {
-            using var store = new X509Store(StoreName.My, location);
-            try { store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly); }
-            catch (CryptographicException) { continue; }
-            var found = store.Certificates.Find(X509FindType.FindByThumbprint, options.Value.CertificateThumbprint.Trim(), validOnly: false);
-            if (found.FirstOrDefault(c => c.HasPrivateKey) is { } certificate) return certificate;
-        }
-        return null;
     }
 }

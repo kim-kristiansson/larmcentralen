@@ -1,0 +1,450 @@
+@page "/installningar/sharepoint"
+@inherits KnowledgeBaseComponent
+@using Larmcentralen.Client.Core.Api
+@inject IFileSaveService FileSaver
+
+<PageTitle>SharePoint · Larmcentralen</PageTitle>
+
+<AdminSettingsShell>
+<BackLink Fallback="installningar" />
+
+@if (!CanEdit)
+{
+    <h1 class="page-title">SharePoint</h1>
+    <NoEditAccess />
+}
+else
+{
+    <div class="admin-head">
+        <h1>SharePoint</h1>
+        @if (IsOnline && _status is { Connected: true, Off: null } on)
+        {
+            <div class="admin-head-actions">
+                @if (on.LibraryUrl?.StartsWith("https://", StringComparison.Ordinal) == true)
+                {
+                    <a class="btn" href="@on.LibraryUrl" target="_blank" rel="noopener">Öppna biblioteket</a>
+                }
+                <OnlineButton Class="btn btn-primary" Disabled="@(_busy || on.Running)" OnClick="@(() => SyncAsync(everything: false))">@(on.Running ? "Synkar…" : "Synka nu")</OnlineButton>
+            </div>
+        }
+    </div>
+    <p class="admin-sub">En kopia av instruktionerna i företagets SharePoint. Originalet finns i Larmcentralen, så ändra alltid här.</p>
+
+    @if (!IsOnline)
+    {
+        <p class="notice">SharePoint kräver anslutning till servern.</p>
+    }
+    else if (_status is null)
+    {
+        @if (_error is null)
+        {
+            <p class="muted">Hämtar läget…</p>
+        }
+    }
+    else
+    {
+        var status = _status;
+        <div class="status" role="status" aria-label="Läge">
+            <p class="status-line">
+                <span class="dot @Dot(status)" aria-hidden="true"></span><strong>@State(status)</strong>
+                <span class="muted">· @Detail(status)</span>
+            </p>
+            @if (status.Off is null && status.Error is { } problem)
+            {
+                <p class="status-problem error-text">@problem</p>
+                <p class="status-problem muted">Larmcentralen fungerar som vanligt. Servern försöker igen av sig själv.</p>
+            }
+        </div>
+    }
+
+    @if (_message is not null)
+    {
+        <p class="success" role="status">@_message</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="error" role="alert">@_error</p>
+    }
+
+    @if (IsOnline && _status is { } s)
+    {
+        @if (s.Connected)
+        {
+            <div class="rows">
+                <section class="row" aria-labelledby="copied-title">
+                    <div class="row-label">
+                        <h2 id="copied-title">Kopierade instruktioner</h2>
+                        <p class="muted">Varje instruktion finns som Word-fil och textfil. Borttagna flyttas till mappen _Arkiv.</p>
+                    </div>
+                    <p class="row-control"><span><strong>@s.Synced</strong> i biblioteket <span class="muted">· @s.Archived i _Arkiv</span></span></p>
+                </section>
+                <section class="row" aria-labelledby="certificate-title">
+                    <div class="row-label">
+                        <h2 id="certificate-title">Certifikat</h2>
+                        <p class="muted">Serverns inloggning till SharePoint.</p>
+                    </div>
+                    <div class="row-control">
+                        @if (s.CertificateExpiresAt is { } expires)
+                        {
+                            <span class="@(ExpiresSoon(expires) ? "warn-text" : "")">@(expires < DateTime.UtcNow ? "Gick ut" : ExpiresSoon(expires) ? "Går ut" : "Gäller till") @Day(expires)</span>
+                        }
+                        else
+                        {
+                            <span class="warn-text">Finns inte på servern</span>
+                        }
+                        @if (s.CanSetUp && s.NewCertificateExpiresAt is null)
+                        {
+                            <OnlineButton Disabled="_busy" OnClick="CreateCertificateAsync">Förnya</OnlineButton>
+                        }
+                    </div>
+                </section>
+                @if (s.Off is null)
+                {
+                    <section class="row" aria-labelledby="everything-title">
+                        <div class="row-label">
+                            <h2 id="everything-title">Synka om allt</h2>
+                            <p class="muted">Skickar alla filer igen. Använd det om någon har ändrat filer i SharePoint.</p>
+                        </div>
+                        <div class="row-control">
+                            <OnlineButton Disabled="@(_busy || s.Running)" OnClick="@(() => SyncAsync(everything: true))">Synka om allt</OnlineButton>
+                        </div>
+                    </section>
+                }
+                @if (s.CanSetUp)
+                {
+                    <section class="row" aria-labelledby="connection-title">
+                        <div class="row-label">
+                            <h2 id="connection-title">Anslutning</h2>
+                            <p class="muted">Stäng av kopian eller byt till ett annat bibliotek. Filerna i SharePoint ligger kvar.</p>
+                        </div>
+                        <div class="row-control">
+                            @if (!Changing(s))
+                            {
+                                <button type="button" class="btn" disabled="@_busy" @onclick="@(() => _changeLibrary = true)">Byt bibliotek</button>
+                            }
+                            @if (s.Off is null)
+                            {
+                                <OnlineButton Class="btn btn-danger-outline" Disabled="_busy" OnClick="@(() => _confirmOff = true)">Stäng av</OnlineButton>
+                            }
+                            else
+                            {
+                                <OnlineButton Class="btn btn-primary" Disabled="_busy" OnClick="@(() => SetEnabledAsync(true))">Slå på</OnlineButton>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+        }
+
+        @if (s.Problems.Count > 0)
+        {
+            <section class="panel" aria-labelledby="problems-title">
+                <h2 id="problems-title">Kunde inte kopieras (@s.Problems.Count)</h2>
+                <div class="table-scroll">
+                    <table class="admin-table">
+                        <thead><tr><th scope="col">Instruktion</th><th scope="col">Orsak</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in s.Problems)
+                            {
+                                var title = Kb.Index.GetSolution(item.SolutionId)?.Title;
+                                var alarm = Kb.Index.AlarmsForSolution(item.SolutionId).FirstOrDefault();
+                                <tr @key="item.SolutionId">
+                                    <td>
+                                        @if (title is not null && alarm is not null)
+                                        {
+                                            <a href="larm/@alarm.Alarm.Id">@title</a>
+                                        }
+                                        else
+                                        {
+                                            @(title ?? $"INS-{item.SolutionId:00000}")
+                                        }
+                                    </td>
+                                    <td>@item.Error</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        @if (s.CanSetUp && (!s.Connected || Changing(s)))
+        {
+            var made = s.NewCertificateExpiresAt ?? (s.Connected ? s.CertificateExpiresAt : null);
+            @if (s.Connected)
+            {
+                <div class="change-head">
+                    <h2>@(s.NewCertificateExpiresAt is null ? "Byt bibliotek" : "Förnya certifikatet")</h2>
+                    @if (s.NewCertificateExpiresAt is null)
+                    {
+                        <button type="button" class="btn" disabled="@_busy" @onclick="@(() => _changeLibrary = false)">Avbryt</button>
+                    }
+                </div>
+                <p class="muted change-sub">
+                    @(s.NewCertificateExpiresAt is null
+                        ? "Kopian fortsätter i det gamla biblioteket tills filen från IT har testats. Sedan kopieras allt till det nya."
+                        : "När IT har kört skriptet slutar det gamla certifikatet gälla, och kopian väntar tills du har lagt in filen.")
+                </p>
+            }
+
+            <section class="panel step @(made is null ? "now" : "done")" aria-labelledby="step1-title">
+                <div class="panel-head">
+                    <span class="num" aria-hidden="true">@(made is null ? "1" : "✓")</span>
+                    <h2 id="step1-title">Certifikat</h2>
+                    <span class="spacer"></span>
+                    @if (made is { } until)
+                    {
+                        <span class="chip-state ok">Skapat · gäller till @Day(until)</span>
+                    }
+                </div>
+                <div class="body">
+                    @if (made is null)
+                    {
+                        <OnlineButton Class="btn btn-primary" Disabled="_busy" OnClick="CreateCertificateAsync">Skapa certifikat</OnlineButton>
+                    }
+                    <p class="muted small">Serverns inloggning till SharePoint. Den hemliga delen lämnar aldrig servern.</p>
+                </div>
+            </section>
+
+            <section class="panel step @(made is not null && _answer is null ? "now" : "")" aria-labelledby="step2-title">
+                <div class="panel-head">
+                    <span class="num" aria-hidden="true">2</span>
+                    <h2 id="step2-title">IT ger åtkomst</h2>
+                </div>
+                <div class="body">
+                    <div class="fields">
+                        <label>
+                            <span>Sajtens adress</span>
+                            <input class="admin-input" type="url" @bind="_site" @bind:event="oninput" placeholder="https://foretaget.sharepoint.com/sites/larmcentralen" autocomplete="off" spellcheck="false" />
+                        </label>
+                        <label>
+                            <span>Bibliotek</span>
+                            <input class="admin-input" @bind="_library" @bind:event="oninput" maxlength="100" autocomplete="off" />
+                        </label>
+                    </div>
+                    <OnlineButton Class="@(made is not null && _answer is null ? "btn btn-primary" : "btn")"
+                                  Disabled="@(_busy || made is null || _site.Trim().Length == 0 || _library.Trim().Length == 0)" OnClick="DownloadPackageAsync">Ladda ner paket till IT</OnlineButton>
+                    <p class="muted small">
+                        Paketet innehåller ett skript, certifikatets öppna del och en färdig begäran på engelska. IT kör skriptet en gång och skickar tillbaka en fil.
+                        Åtkomsten gäller bara det här biblioteket, och IT kan ta bort den när som helst.
+                    </p>
+                </div>
+            </section>
+
+            <section class="panel step @(_answer is null ? "" : "now")" aria-labelledby="step3-title">
+                <div class="panel-head">
+                    <span class="num" aria-hidden="true">3</span>
+                    <h2 id="step3-title">Filen från IT</h2>
+                </div>
+                <div class="body">
+                    <div class="pick">
+                        <label class="btn pick-file @(made is null || _busy ? "disabled" : "")">
+                            <InputFile @key="_fileKey" OnChange="ReadFileAsync" accept=".json" disabled="@(made is null || _busy)" class="visually-hidden" />
+                            @(_answer is null ? "Välj fil" : "Välj en annan fil")
+                        </label>
+                        <OnlineButton Class="@(_answer is null ? "btn" : "btn btn-primary")" Disabled="@(_busy || _answer is null)" OnClick="ConnectAsync">
+                            @(_connecting ? "Testar…" : s.Connected ? "Testa och byt" : "Testa och slå på")
+                        </OnlineButton>
+                        @if (_answer is not null)
+                        {
+                            <span class="muted">@_fileName</span>
+                        }
+                    </div>
+                    <p class="muted small">@SharePointAnswer.FileName. Servern kontrollerar åtkomsten innan något kopieras.</p>
+                </div>
+            </section>
+        }
+
+        <ConfirmDialog Open="_confirmOff"
+                       Title="Stäng av kopian till SharePoint?"
+                       Message="Nya ändringar kopieras inte längre. Filerna som finns i SharePoint ligger kvar, och du kan slå på kopian igen här."
+                       ConfirmText="Stäng av"
+                       OnConfirm="@(() => SetEnabledAsync(false))"
+                       OnCancel="@(() => _confirmOff = false)" />
+    }
+}
+</AdminSettingsShell>
+
+@code {
+    /// <summary>How often the status is refreshed while the page is open.</summary>
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
+
+    private SharePointStatus? _status;
+    private string _site = "";
+    private string _library = "Instruktioner";
+    private SharePointAnswer? _answer;
+    private string? _fileName;
+    private int _fileKey;
+    private bool _changeLibrary;
+    private bool _confirmOff;
+    private bool _busy;
+    private bool _connecting;
+    private string? _message;
+    private string? _error;
+    private bool _loadFailed;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _ = RefreshLoopAsync(_cts.Token);
+    }
+
+    private async Task RefreshLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(RefreshInterval);
+            while (await timer.WaitForNextTickAsync(ct))
+                await InvokeAsync(async () =>
+                {
+                    if (_busy) return;
+                    await RefreshAsync();
+                    StateHasChanged();
+                });
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was left.
+        }
+    }
+
+    /// <summary>The status, and the form the first time only, so typing is kept.</summary>
+    private async Task RefreshAsync()
+    {
+        if (!CanEdit || !IsOnline) return;
+        try
+        {
+            var status = await Kb.CallApiAsync((api, ct) => api.GetSharePointAsync(ct));
+            if (_status is null)
+            {
+                _site = status.SiteUrl ?? "";
+                _library = status.Library ?? _library;
+            }
+            _status = status;
+            if (_loadFailed) _error = null;
+            _loadFailed = false;
+        }
+        catch (Exception ex)
+        {
+            // Later a missed refresh only leaves the status as it was.
+            if (_status is not null) return;
+            _loadFailed = true;
+            _error = $"Läget kunde inte hämtas. {Reason(ex)}";
+        }
+    }
+
+    /// <summary>The steps are shown again for a connection that works: another library, or a new certificate under way.</summary>
+    private bool Changing(SharePointStatus status) => _changeLibrary || status.NewCertificateExpiresAt is not null;
+
+    private static string Dot(SharePointStatus s) => s.Off is not null ? "none" : s.Error is not null ? "off" : "ok";
+
+    private static string State(SharePointStatus s) => s switch
+    {
+        { Connected: false, CanSetUp: true } => "Inte inställt",
+        { Off: not null } => "Avstängt",
+        { Error: not null } => "Stoppad",
+        { Running: true } => "Synkar…",
+        _ => "Igång"
+    };
+
+    private static string Detail(SharePointStatus s) => s switch
+    {
+        { CanSetUp: false, Off: { } reason } => reason,
+        { Connected: false } => "frivilligt, Larmcentralen fungerar lika bra utan",
+        { Off: not null } => "filerna i SharePoint ligger kvar men uppdateras inte",
+        { LastOkAt: { } at } => $"senast synkad {Format.When(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)))}",
+        _ => "inte synkad sedan servern startade"
+    };
+
+    private static bool ExpiresSoon(DateTime expires) => expires < DateTime.UtcNow.AddDays(30);
+
+    private static string Day(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("d MMMM yyyy", Format.Swedish);
+
+    private Task SyncAsync(bool everything) => RunAsync("Synken kunde inte startas.", async () =>
+    {
+        await Kb.CallApiAsync(async (api, ct) => { await api.SyncSharePointAsync(everything, ct); return true; });
+        _message = "Synken startar om några sekunder.";
+    });
+
+    private Task CreateCertificateAsync() => RunAsync("Certifikatet kunde inte skapas.", async () =>
+    {
+        await Kb.CallApiAsync(async (api, ct) => { await api.CreateSharePointCertificateAsync(ct); return true; });
+        ClearFile();
+    });
+
+    private Task DownloadPackageAsync() => RunAsync("Paketet kunde inte laddas ner.", async () =>
+    {
+        var zip = await Kb.CallApiAsync((api, ct) => api.GetSharePointPackageAsync(_site, _library, ct));
+        if (await FileSaver.SaveAsync("Larmcentralen-SharePoint.zip", zip) is { } path) _message = $"Sparad: {path}. Skicka den till IT.";
+    });
+
+    private Task ConnectAsync() => RunAsync("", async () =>
+    {
+        _connecting = true;
+        var changed = _status?.Connected == true;
+        await Kb.CallApiAsync(async (api, ct) => { await api.ConnectSharePointAsync(_answer!, ct); return true; });
+        _changeLibrary = false;
+        ClearFile();
+        _message = changed ? "Åtkomsten fungerar och den nya anslutningen används nu." : "Åtkomsten fungerar. Instruktionerna kopieras nu.";
+    });
+
+    private Task SetEnabledAsync(bool enabled)
+    {
+        _confirmOff = false;
+        return RunAsync(enabled ? "Kopian kunde inte slås på." : "Kopian kunde inte stängas av.", async () =>
+            await Kb.CallApiAsync(async (api, ct) => { await api.SetSharePointEnabledAsync(enabled, ct); return true; }));
+    }
+
+    /// <summary>One thing at a time, with the server's own reason when it fails, and the status read again after it.</summary>
+    private async Task RunAsync(string failed, Func<Task> action)
+    {
+        _busy = true;
+        _message = _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = $"{failed} {Reason(ex)}".Trim();
+        }
+        finally
+        {
+            _busy = _connecting = false;
+        }
+        await RefreshAsync();
+    }
+
+    private async Task ReadFileAsync(InputFileChangeEventArgs e)
+    {
+        _message = _error = null;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 100_000));
+            _answer = SharePointAnswer.Parse(await reader.ReadToEndAsync());
+        }
+        catch (IOException)
+        {
+            _answer = null; // too large to be the file
+        }
+        _fileName = e.File.Name;
+        if (_answer is null) _error = $"{e.File.Name} är inte filen från IT. Den heter {SharePointAnswer.FileName}.";
+        _fileKey++; // so the same file can be chosen again
+    }
+
+    private void ClearFile()
+    {
+        _answer = null;
+        _fileName = null;
+    }
+
+    private static string Reason(Exception ex) => ex is ApiException { Detail: { } detail } ? detail : ex.Message;
+
+    public override void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        base.Dispose();
+    }
+}

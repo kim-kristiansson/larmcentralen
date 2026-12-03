@@ -1,0 +1,53 @@
+/* SharePoint (admin, inside AdminSettingsShell): status, the connection as rows, and the setup as three steps. */
+.error-text { color: var(--error); font-weight: 600; }
+.warn-text { color: var(--warn); font-weight: 600; }
+.small { font-size: var(--text-sm); }
+.spacer { flex: 1; }
+.success, .error { margin: 0 0 var(--space-4); }
+
+.status {
+  margin-bottom: var(--space-4); padding: var(--space-2) var(--space-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1);
+}
+.status-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; }
+.status-problem { margin: 2px 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.dot { flex: none; width: 10px; height: 10px; margin-right: 2px; border-radius: 50%; }
+.dot.ok { background: var(--ok-dot); }
+.dot.off { background: var(--off-dot); }
+.dot.none { background: var(--muted); }
+
+.rows, .panel { margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.row { display: grid; grid-template-columns: minmax(14rem, 26rem) minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-6); padding: var(--space-3) var(--space-4); }
+.row + .row { border-top: 1px solid var(--border); }
+.row-label h2, .panel h2 { font-size: var(--text-lg); margin: 0; }
+.row-label p { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.row-control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+
+.panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.panel-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+.chip-state { font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 10px; border-radius: var(--radius-pill); }
+.chip-state.ok { color: var(--success); background: var(--success-bg); }
+
+.change-head { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); }
+.change-head h2 { flex: 1; margin: 0; }
+.change-sub { margin: var(--space-1) 0 var(--space-3); }
+
+.step { margin-bottom: var(--space-3); }
+.num { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); font-size: 14px; font-weight: 700; }
+.step.now .num { background: var(--action); color: var(--on-action); }
+.step.done .num { background: var(--success-bg); color: var(--success); }
+.body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding-left: 40px; }
+.body p { margin: 0; }
+.fields { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-3); width: 100%; }
+.fields label { display: grid; gap: 4px; min-width: 0; font-size: var(--text-sm); font-weight: 600; }
+.fields input { width: 100%; min-width: 0; font-size: var(--text-md); font-weight: 400; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pick-file { position: relative; }
+.pick-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pick-file.disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (max-width: 800px) {
+  .row, .fields { grid-template-columns: minmax(0, 1fr); }
+  .body { padding-left: 0; }
+}
