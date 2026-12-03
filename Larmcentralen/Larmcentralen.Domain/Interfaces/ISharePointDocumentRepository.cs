@@ -1,0 +1,15 @@
+using Larmcentralen.Domain.Entities;
+
+namespace Larmcentralen.Domain.Interfaces;
+
+public interface ISharePointDocumentRepository
+{
+    /// <summary>Every instruktion that is not in the bin, with its larm, their codes, units and avdelningar. Not tracked.</summary>
+    Task<List<Solution>> GetActiveSolutionsAsync(CancellationToken ct = default);
+
+    /// <summary>Every row, tracked.</summary>
+    Task<List<SharePointDocument>> GetAllAsync(CancellationToken ct = default);
+
+    void Add(SharePointDocument document);
+    Task SaveChangesAsync(CancellationToken ct = default);
+}

@@ -1,4 +1,3 @@
-using Larmcentralen.Api.Services;
 using Larmcentralen.Application.DTOs;
 using Larmcentralen.Application.Interfaces;
 using Larmcentralen.Application.Services;
@@ -13,11 +12,10 @@ public class AlarmsController(IAlarmService service) : ControllerBase
     /// <summary>Removes a shared solution from this alarm only. 409 when it is the solution's last alarm.</summary>
     [HttpDelete("{alarmId:int}/solutions/{solutionId:int}")]
     public async Task<IActionResult> UnlinkSolution(int alarmId, int solutionId,
-        [FromServices] ISolutionService solutions, [FromServices] ISharePointSyncService sync)
+        [FromServices] ISolutionService solutions)
     {
         var result = await solutions.UnlinkAsync(alarmId, solutionId);
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(sync, result);
         return NoContent();
     }
 
@@ -27,11 +25,10 @@ public class AlarmsController(IAlarmService service) : ControllerBase
     /// </summary>
     [HttpPost("{alarmId:int}/solutions/{solutionId:int}/detach")]
     public async Task<IActionResult> DetachSolution(int alarmId, int solutionId,
-        [FromServices] ISolutionService solutions, [FromServices] ISharePointSyncService sync)
+        [FromServices] ISolutionService solutions)
     {
         var result = await solutions.DetachAsync(alarmId, solutionId);
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(sync, result);
         return Ok(result.Solution);
     }
 
@@ -91,24 +88,6 @@ public class AlarmsController(IAlarmService service) : ControllerBase
 
         var (bytes, fileName) = result.Value;
         return File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName);
-    }
-    
-    [HttpPost("{id}/upload-sharepoint")]
-    public async Task<IActionResult> UploadToSharePoint(
-        int id,
-        [FromServices] ExportService exportService,
-        [FromServices] SharePointUploadService sharePointService)
-    {
-        var result = await exportService.ExportAlarmToDocxAsync(id);
-        if (result is null) return NotFound();
-
-        var (bytes, fileName) = result.Value;
-        var url = await sharePointService.UploadAsync(bytes, fileName, "Larmcentralen");
-
-        if (url is null)
-            return StatusCode(500, "Could not upload to SharePoint");
-
-        return Ok(new { url });
     }
     
     [HttpGet("by-ids")]

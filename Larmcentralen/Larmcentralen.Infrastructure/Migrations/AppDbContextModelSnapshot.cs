@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202114332_AddAlarmToOperatorFeedback";
+    public override string LastMigrationId => "20261203100738_AddSharePointDocuments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -431,6 +431,46 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Result", "ReceivedAt");
 
                 b.ToTable("IncomingSms");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SharePointDocument", b =>
+            {
+                b.Property<int>("SolutionId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Archived")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("DocxItemId")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("DriveId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Hash")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MarkdownItemId")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("SyncedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("SolutionId");
+
+                b.ToTable("SharePointDocuments");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SmsSettings", b =>

@@ -121,7 +121,8 @@ function New-ApiStartInfo([string[]]$arguments) {
     $info.Environment['Elks__FetchIntervalSeconds'] = '0'
     $info.Environment['SharePoint__TenantId'] = ''
     $info.Environment['SharePoint__ClientId'] = ''
-    $info.Environment['SharePoint__ClientSecret'] = ''
+    $info.Environment['SharePoint__CertificateThumbprint'] = ''
+    $info.Environment['SharePoint__DriveId'] = ''
     return $info
 }
 

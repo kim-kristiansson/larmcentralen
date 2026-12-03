@@ -3,13 +3,16 @@ using System.Threading.RateLimiting;
 using Larmcentralen.Api.Realtime;
 using Larmcentralen.Api.Security;
 using Larmcentralen.Api.Services;
+using Larmcentralen.Api.Services.SharePoint;
 using Larmcentralen.Application.Interfaces;
 using Larmcentralen.Application.Services;
+using Larmcentralen.Application.Services.SharePoint;
 using Larmcentralen.Domain.Interfaces;
 using Larmcentralen.Infrastructure.Data;
 using Larmcentralen.Infrastructure.Repositories;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -74,8 +77,6 @@ builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 // Erases what has been in the bin (Papperskorg) longer than 30 days.
 builder.Services.AddHostedService<TrashEraseService>();
-builder.Services.AddScoped<ISharePointSyncService, SharePointSyncService>();
-builder.Services.AddScoped<SharePointUploadService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<SmsAlarmService>();
 builder.Services.AddHttpClient<IElksApi, ElksApi>(c => c.Timeout = TimeSpan.FromSeconds(30));
@@ -92,6 +93,27 @@ builder.Services.AddSingleton<HandledSmsIds>();
 // Fetches new alarm SMS from 46elks, so the API needs no public address.
 builder.Services.AddSingleton<ElksSmsFetcher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ElksSmsFetcher>());
+
+// The optional copy of the instruktioner in SharePoint. Does nothing until the SharePoint section is filled in.
+builder.Services.AddSingleton<SharePointCredential>();
+builder.Services.AddSingleton(sp => new SharePointSyncState
+{
+    Off = sp.GetRequiredService<IOptions<SharePointOptions>>().Value.WhyOff(
+        new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(
+            sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")).DataSource,
+        Path.GetTempPath())
+});
+builder.Services.AddTransient<NeverDeleteHandler>();
+builder.Services.AddHttpClient(nameof(GraphSharePointLibrary), c => c.Timeout = TimeSpan.FromMinutes(2))
+    .AddHttpMessageHandler<NeverDeleteHandler>();
+builder.Services.AddScoped(sp => new GraphSharePointLibrary(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GraphSharePointLibrary)),
+    sp.GetRequiredService<IOptions<SharePointOptions>>(),
+    sp.GetRequiredService<SharePointCredential>().GetTokenAsync));
+builder.Services.AddScoped<ISharePointLibrary>(sp => sp.GetRequiredService<GraphSharePointLibrary>());
+builder.Services.AddScoped<ISharePointDocumentRepository, SharePointDocumentRepository>();
+builder.Services.AddScoped<SharePointSync>();
+builder.Services.AddHostedService<SharePointSyncWorker>();
 
 // Configurations
 builder.Services.Configure<ElksOptions>(

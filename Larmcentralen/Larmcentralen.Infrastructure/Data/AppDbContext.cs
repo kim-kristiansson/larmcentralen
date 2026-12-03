@@ -23,6 +23,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SolutionVote> SolutionVotes => Set<SolutionVote>();
     public DbSet<SolutionFeedback> SolutionFeedback => Set<SolutionFeedback>();
     public DbSet<SolutionSuggestion> SolutionSuggestions => Set<SolutionSuggestion>();
+    public DbSet<SharePointDocument> SharePointDocuments => Set<SharePointDocument>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -138,6 +139,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<Alarm>().WithMany().HasForeignKey(s => s.AlarmId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Solution>().WithMany().HasForeignKey(s => s.SolutionId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(s => new { s.Status, s.CreatedAt });
+        });
+
+        // What was last sent to SharePoint, per instruktion. No key to Solutions: the row (and the files in _Arkiv)
+        // outlives its instruktion. Not synced to the apps.
+        modelBuilder.Entity<SharePointDocument>(e =>
+        {
+            e.ToTable("SharePointDocuments");
+            e.HasKey(d => d.SolutionId);
+            e.Property(d => d.SolutionId).ValueGeneratedNever();
+            e.Property(d => d.DriveId).HasMaxLength(200);
+            e.Property(d => d.DocxItemId).HasMaxLength(100);
+            e.Property(d => d.MarkdownItemId).HasMaxLength(100);
+            e.Property(d => d.Hash).HasMaxLength(64);
+            e.Property(d => d.Error).HasMaxLength(500);
         });
 
         // Alarms that came in by SMS, for Aviseringar and Statistik. Pruned to a year; not synced, no key to Alarms.

@@ -5,14 +5,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Larmcentralen.Api.Controllers;
 
 /// <summary>
-/// Solutions. A solution can be shared by several alarms; every change refreshes the SharePoint
-/// document of each alarm that showed it before or shows it after.
+/// Solutions. A solution can be shared by several alarms; the copy in SharePoint
+/// (when there is one) follows by itself, see SharePointSyncWorker.
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class SolutionsController(
-    ISolutionService service,
-    ISharePointSyncService syncService) : ControllerBase
+public class SolutionsController(ISolutionService service) : ControllerBase
 {
     [HttpGet("by-alarm/{alarmId:int}")]
     public async Task<ActionResult<List<SolutionDto>>> GetByAlarm(int alarmId)
@@ -30,7 +28,6 @@ public class SolutionsController(
     {
         var result = await service.CreateAsync(dto);
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(syncService, result);
         return CreatedAtAction(nameof(Get), new { id = result.Solution!.Id }, result.Solution);
     }
 
@@ -40,7 +37,6 @@ public class SolutionsController(
     {
         var result = await service.UpdateAsync(id, dto);
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(syncService, result);
         return NoContent();
     }
 
@@ -50,7 +46,6 @@ public class SolutionsController(
     {
         var result = await service.DeleteAsync(id);
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(syncService, result);
         return NoContent();
     }
 }
@@ -66,10 +61,4 @@ internal static class SolutionResultExtensions
         WriteStatus.Conflict => c.Problem(error, statusCode: StatusCodes.Status409Conflict),
         _ => c.StatusCode(StatusCodes.Status500InternalServerError)
     };
-
-    public static async Task SyncAlarmsAsync(this ControllerBase _, ISharePointSyncService sync, SolutionWriteResult result)
-    {
-        foreach (var alarmId in result.AffectedAlarmIds ?? [])
-            await sync.SyncAlarmAsync(alarmId);
-    }
 }

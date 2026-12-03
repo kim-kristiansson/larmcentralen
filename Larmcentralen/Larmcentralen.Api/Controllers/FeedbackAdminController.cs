@@ -12,7 +12,7 @@ namespace Larmcentralen.Api.Controllers;
 /// </summary>
 [ApiController]
 [Authorize(Policy = Policies.Edit)]
-public class FeedbackAdminController(IFeedbackService service, ISharePointSyncService syncService) : ControllerBase
+public class FeedbackAdminController(IFeedbackService service) : ControllerBase
 {
     /// <summary><c>?status=Pending|Approved|Rejected</c>, all when left out. Newest first.</summary>
     [HttpGet("api/suggestions")]
@@ -32,7 +32,6 @@ public class FeedbackAdminController(IFeedbackService service, ISharePointSyncSe
     {
         var result = await service.ApproveAsync(id, dto ?? new ApproveSuggestionDto());
         if (result.Status != WriteStatus.Ok) return this.ToError(result);
-        await this.SyncAlarmsAsync(syncService, result);
         return Ok(new { solutionId = result.Solution?.Id });
     }
 

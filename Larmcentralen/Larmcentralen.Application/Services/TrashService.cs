@@ -13,9 +13,8 @@ namespace Larmcentralen.Application.Services;
 ///
 /// Offline PCs need nothing special: the sync snapshot leaves binned rows out, so they disappear on the next sync.
 ///
-/// SharePoint (later): when solutions are kept in SharePoint too, the final erase here should archive their documents
-/// there (move or mark), never delete them, so SharePoint stays the copy a mistake in the app cannot wipe.
-/// Hook it into <see cref="EraseBatchAsync"/>.
+/// SharePoint: the sync (SharePoint/SharePointSync) sees that an instruktion is no longer active and moves its files to
+/// _Arkiv, and back after a restore. The final erase here changes nothing there.
 /// </summary>
 public class TrashService(ITrashRepository repo, IEquipmentRepository equipment, IAreaRepository areas) : ITrashService
 {

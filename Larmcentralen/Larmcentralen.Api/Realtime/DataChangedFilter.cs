@@ -1,4 +1,5 @@
 using Larmcentralen.Api.Security;
+using Larmcentralen.Api.Services.SharePoint;
 using Larmcentralen.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -11,8 +12,9 @@ namespace Larmcentralen.Api.Realtime;
 /// <see cref="RequireAdminForWritesConvention"/>), so no service has to remember it. The SMS webhook is anonymous and
 /// left out: <c>SmsAlarmService</c> says itself when an SMS added something. A write that didn't change the knowledge
 /// base (a setting, a connection test) only costs the apps one extra sync.
+/// The copy in SharePoint is woken the same way.
 /// </summary>
-public sealed class DataChangedFilter(ILiveNotifier notifier) : IAsyncResultFilter
+public sealed class DataChangedFilter(ILiveNotifier notifier, SharePointSyncState sharePoint) : IAsyncResultFilter
 {
     private static readonly HashSet<string> ReadMethods = new(StringComparer.OrdinalIgnoreCase) { "GET", "HEAD", "OPTIONS" };
 
@@ -28,5 +30,6 @@ public sealed class DataChangedFilter(ILiveNotifier notifier) : IAsyncResultFilt
         // A vote, synpunkt or förslag doesn't change what the apps show.
         if (context.ActionDescriptor.EndpointMetadata.OfType<ContributeAttribute>().Any()) return;
         notifier.DataChanged();
+        sharePoint.Request();
     }
 }

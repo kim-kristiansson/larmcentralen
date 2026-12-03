@@ -52,7 +52,7 @@ public sealed class RoleTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("POST", "api/equipment")]
     [InlineData("PUT", "api/equipment/1")]
     [InlineData("DELETE", "api/equipment/1")]
-    [InlineData("POST", "api/alarms/1/upload-sharepoint")]
+    [InlineData("POST", "api/sharepoint/sync")]
     [InlineData("DELETE", "api/alarms/1/solutions/1")]
     [InlineData("POST", "api/alarms/1/solutions/1/detach")]
     [InlineData("POST", "api/alarm-codes")]
