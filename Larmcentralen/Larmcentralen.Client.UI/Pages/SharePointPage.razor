@@ -81,7 +81,7 @@ else
                 <section class="row" aria-labelledby="certificate-title">
                     <div class="row-label">
                         <h2 id="certificate-title">Certifikat</h2>
-                        <p class="muted">Serverns inloggning till SharePoint.</p>
+                        <p class="muted">Nyckeln som servern använder när filerna kopieras.</p>
                     </div>
                     <div class="row-control">
                         @if (s.CertificateExpiresAt is { } expires)
@@ -202,7 +202,7 @@ else
                     {
                         <OnlineButton Class="btn btn-primary" Disabled="_busy" OnClick="CreateCertificateAsync">Skapa certifikat</OnlineButton>
                     }
-                    <p class="muted small">Serverns inloggning till SharePoint. Den hemliga delen lämnar aldrig servern.</p>
+                    <p class="muted small">En nyckel som servern skapar åt sig själv. Med den visar servern för Microsoft att det är Larmcentralen, så ingen person behöver logga in när filerna kopieras. Den hemliga delen lämnar aldrig servern.</p>
                 </div>
             </section>
 

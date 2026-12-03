@@ -24,7 +24,7 @@ public sealed class SharePointCredential(ISharePointCertificates certificates)
         catch (Exception ex) when (ex is AuthenticationFailedException or CryptographicException or ArgumentException)
         {
             throw new SharePointUnavailableException(
-                "Inloggningen till Microsoft 365 misslyckades. Kontrollera nätverket, att certifikatet inte har gått ut och att IT inte har stängt av appen.", ex);
+                "Servern kom inte in i Microsoft 365. Kontrollera nätverket, att certifikatet inte har gått ut och att IT inte har stängt av appen.", ex);
         }
     }
 
