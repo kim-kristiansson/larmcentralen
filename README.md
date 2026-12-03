@@ -227,15 +227,19 @@ for decisions that are expensive to get wrong.
 
 ## SharePoint (optional)
 
-The API can keep a copy of every instruktion in one SharePoint library: a `.docx` to read and search, and the Markdown
-original in `_md`. It goes one way. The database is the original, nothing is read back, and the app works the same with
+The API can keep a copy of every instruktion in one SharePoint library, arranged so it can be used without the app. It
+goes one way. The database is the original, nothing is read back, and the app works the same with
 SharePoint off or unreachable.
 
+- **One Word file per larm, in its unit's folder:** `SQ-linan/T101 Härdugn/T101 M200.1 Temperatur elskåp.docx`. A shared
+  instruktion lies in every unit's folder and says which the others are. The instruktion's title is added to the name
+  when the larm has several. Renamed units and larm keep their folders, files and version history.
+- **The Markdown original** is kept once per instruktion, in `_Arkiv/_md`.
 - **Any site, any library name.** The API only knows the library's id. Point it at another library and everything is
   uploaded there.
 - **Nothing is ever deleted.** What is removed in the app is moved to `_Arkiv` with Status Arkiverad, and back when it is
-  restored from the Papperskorg. `NeverDeleteHandler` stops a delete from leaving the computer.
-- **How it runs.** `SharePointSyncWorker` compares the database with what it last sent (`SharePointDocuments`) at
+  restored from the Papperskorg. So is the folder of a unit without instruktioner. `NeverDeleteHandler` stops a delete from leaving the computer.
+- **How it runs.** `SharePointSyncWorker` compares the database with what it last sent (`SharePointFiles`) at
   start-up, a few seconds after a change in the app and every 15 minutes. `GET /api/sharepoint` shows how it is going,
   `POST /api/sharepoint/sync?everything=true` uploads everything again (admin key).
 - **Demo databases never sync:** the sync is off for a database under the temp folder.
@@ -252,6 +256,15 @@ SharePoint off or unreachable.
 
 The same page shows how the sync is going and turns it off, renews the certificate (12 months) and changes library.
 The API must keep running as the same Windows account, since the certificate belongs to it.
+
+**Once, by hand in SharePoint** (the app can only reach files and columns, not views or menus):
+
+1. The view "Alla dokument": show Namn, Larmkod, Instruktion, Gäller även and Uppdaterad, sorted by Namn.
+2. A new view "Per larmkod": no folders, only Status = Aktiv, grouped by Larmkod, sorted by Enhet.
+3. Put the library first in the site's menu.
+
+A library from before the folders needs the script run once more, for the columns Instruktion and Gäller även: Byt
+bibliotek → Ladda ner paket till IT. Until then the files are in place, but the page says the columns could not be filled.
 
 **Without the app:** `scripts/sharepoint` has the same steps as three scripts, `1-New-Certificate.ps1` and
 `3-Connect-Larmcentralen.ps1` on the server and `2-Setup-SharePoint.ps1` for the administrator (the one in the zip). They

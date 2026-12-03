@@ -8,7 +8,8 @@
     You choose the site and the library. The script can be run again at any time; it only adds what is missing.
 
     1. Finds the site (it must exist) and the document library. Creates the library if it is missing.
-    2. Adds eight columns to the library. Existing columns and files are not touched.
+    2. Adds ten columns to the library. Of its own columns from before only the name shown is updated. No others, and no
+       files, are touched.
     3. Creates an app registration that signs in with the certificate in -CertificateFile. No password or secret.
        If the app registration exists, its certificate is replaced by this one.
     4. Gives the app registration the Microsoft Graph application permission Lists.SelectedOperations.Selected. On its
@@ -165,16 +166,23 @@ try {
     $columns = @(
         @{ name = 'LcId'; displayName = 'InstruktionsId'; indexed = $true; text = @{} }
         @{ name = 'LcAvdelning'; displayName = 'Avdelning'; text = @{} }
-        @{ name = 'LcEnheter'; displayName = 'Enheter'; text = @{} }
-        @{ name = 'LcKoder'; displayName = 'Larmkoder'; text = @{} }
+        @{ name = 'LcEnheter'; displayName = 'Enhet'; text = @{} }
+        @{ name = 'LcKoder'; displayName = 'Larmkod'; text = @{} }
+        @{ name = 'LcInstruktion'; displayName = 'Instruktion'; text = @{} }
+        @{ name = 'LcGallerAven'; displayName = 'Gäller även'; text = @{} }
         @{ name = 'LcStatus'; displayName = 'Status'; choice = @{ choices = @('Aktiv', 'Arkiverad'); displayAs = 'dropDownMenu' } }
         @{ name = 'LcRevision'; displayName = 'Revision'; number = @{ decimalPlaces = 'none' } }
-        @{ name = 'LcAndrad'; displayName = 'Senast ändrad i appen'; dateTime = @{ displayAs = 'standard'; format = 'dateTime' } }
+        @{ name = 'LcAndrad'; displayName = 'Uppdaterad'; dateTime = @{ displayAs = 'standard'; format = 'dateTime' } }
         @{ name = 'LcHash'; displayName = 'Innehållshash'; text = @{} }
     )
-    $existing = @(Get-GraphItems "sites/$($site.id)/lists/$($list.id)/columns?`$select=name").name
-    foreach ($column in $columns | Where-Object { $_.name -notin $existing }) {
-        Invoke-Graph POST "sites/$($site.id)/lists/$($list.id)/columns" $column | Out-Null
+    $existing = @(Get-GraphItems "sites/$($site.id)/lists/$($list.id)/columns?`$select=id,name,displayName")
+    foreach ($column in $columns) {
+        $found = $existing | Where-Object name -EQ $column.name | Select-Object -First 1
+        if (-not $found) { Invoke-Graph POST "sites/$($site.id)/lists/$($list.id)/columns" $column | Out-Null }
+        elseif ($found.displayName -ne $column.displayName) {
+            Invoke-Graph PATCH "sites/$($site.id)/lists/$($list.id)/columns/$($found.id)" @{ displayName = $column.displayName } | Out-Null
+        }
+        else { continue }
         Write-Host "    $($column.displayName)"
     }
 

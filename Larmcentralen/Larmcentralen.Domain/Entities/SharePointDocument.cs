@@ -1,29 +1,41 @@
 namespace Larmcentralen.Domain.Entities;
 
 /// <summary>
-/// What the API last put in SharePoint for one instruktion: which two files (.docx and .md) and which version of the
-/// text. Comparing this with the instruktioner is the whole sync (see SharePointSync). The row outlives its
-/// instruktion, so <see cref="SolutionId"/> is not a foreign key: the files stay in _Arkiv for good.
+/// One file the API has put in SharePoint, and which version of the text it holds. An instruktion has one .docx for every
+/// larm it is linked to (in that unit's folder) and one .md. Comparing these with the instruktioner is the whole sync (see
+/// SharePointSync). The row outlives its instruktion and larm, so the ids are not foreign keys: the files stay in _Arkiv
+/// for good.
 /// </summary>
 public class SharePointDocument
 {
+    /// <summary><see cref="AlarmId"/> of the .md, which belongs to no larm.</summary>
+    public const int TextCopy = 0;
+
     /// <summary>The instruktion's id, which is also the number in INS-00042. Ids are never reused.</summary>
     public int SolutionId { get; set; }
 
-    /// <summary>The library the files are in. Another one configured later (a new site) means: upload everything there.</summary>
+    /// <summary>The larm this .docx is for, or <see cref="TextCopy"/>.</summary>
+    public int AlarmId { get; set; }
+
+    /// <summary>The library the file is in. Another one configured later (a new site) means: upload everything there.</summary>
     public string DriveId { get; set; } = string.Empty;
 
-    /// <summary>SharePoint's own ids for the files. They survive renames and moves, and so does the version history.</summary>
-    public string? DocxItemId { get; set; }
-    public string? MarkdownItemId { get; set; }
+    /// <summary>SharePoint's own id for the file. It survives renames and moves, and so does the version history.</summary>
+    public string? ItemId { get; set; }
 
-    /// <summary>Hash of everything in the files, or null until both have been uploaded.</summary>
+    /// <summary>Folders and name, "SQ-linan/T101 Härdugn/T101 M200.1 Temperatur elskåp.docx". Null in _Arkiv.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Hash of the file and where it lies, or null until it has been uploaded.</summary>
     public string? Hash { get; set; }
+
+    /// <summary>The columns hold the same version as the file.</summary>
+    public bool ColumnsSet { get; set; }
 
     /// <summary>Counts the versions sent to SharePoint (the column Revision).</summary>
     public int Revision { get; set; }
 
-    /// <summary>The instruktion is gone from the app (Papperskorg or deleted) and its files are in _Arkiv.</summary>
+    /// <summary>Gone from the app (Papperskorg, deleted, or no longer linked to the larm), and the file is in _Arkiv.</summary>
     public bool Archived { get; set; }
 
     public DateTime? SyncedAt { get; set; }

@@ -15,9 +15,14 @@ public class SharePointDocumentRepository(AppDbContext db) : ISharePointDocument
             .ToListAsync(ct);
 
     public Task<List<SharePointDocument>> GetAllAsync(CancellationToken ct = default)
-        => db.SharePointDocuments.OrderBy(d => d.SolutionId).ToListAsync(ct);
+        => db.SharePointDocuments.OrderBy(d => d.SolutionId).ThenBy(d => d.AlarmId).ToListAsync(ct);
+
+    public Task<List<SharePointFolder>> GetFoldersAsync(CancellationToken ct = default)
+        => db.SharePointFolders.ToListAsync(ct);
 
     public void Add(SharePointDocument document) => db.SharePointDocuments.Add(document);
+    public void Add(SharePointFolder folder) => db.SharePointFolders.Add(folder);
+    public void Remove(SharePointFolder folder) => db.SharePointFolders.Remove(folder);
 
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
 }

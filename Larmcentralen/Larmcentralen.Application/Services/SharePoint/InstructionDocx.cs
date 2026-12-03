@@ -42,7 +42,7 @@ public static class InstructionDocx
         using var stream = new MemoryStream();
         using (var word = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
-            word.PackageProperties.Title = Clean(file.Title);
+            word.PackageProperties.Title = Clean(file.Heading);
             word.PackageProperties.Creator = "Larmcentralen";
             var main = word.AddMainDocumentPart();
             main.AddNewPart<StyleDefinitionsPart>().Styles = CreateStyles();
@@ -68,15 +68,17 @@ public static class InstructionDocx
 
         public void Write(InstructionFile file)
         {
-            body.Append(StyledText("Title", file.Title));
-            foreach (var (label, value) in new[] { ("Enheter", file.Units), ("Larmkoder", file.Codes), ("Avdelning", file.Areas) })
-                if (value.Length > 0)
-                    body.Append(new Paragraph(Properties("Uppgifter"), TextRun($"{label}: ", new Format(Bold: true)), TextRun(value, new Format())));
             var changed = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(file.ChangedAt, DateTimeKind.Utc), Sweden);
-            body.Append(StyledText("Uppgifter", $"{file.Key} · ändrad {changed.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}"));
-            body.Append(StyledText("Uppgifter", "Kopia från Larmcentralen. Ändringar görs i appen, inte här."));
+            body.Append(StyledText("Title", file.Heading));
+            if (!file.Heading.EndsWith(file.Title, StringComparison.OrdinalIgnoreCase)) body.Append(StyledText("Subtitle", file.Title));
+            body.Append(StyledText("Uppgifter", $"{file.UnitName} · {file.Areas} · Uppdaterad {changed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"));
+            body.Append(StyledText("Uppgifter", "Kopia från Larmcentralen. Ändras bara i appen, så en utskrift kan vara gammal."));
 
             WriteBlocks(Markdown.Parse(file.Content, Pipeline), new Place());
+
+            // Last, so there is no doubt at the top about which unit this is for.
+            if (file.AlsoFor.Length > 0) body.Append(StyledText("Uppgifter", $"Samma instruktion gäller även: {file.AlsoFor}"));
+            body.Append(StyledText("Uppgifter", file.SolutionKey));
 
             body.Append(new SectionProperties(
                 new PageSize { Width = 11906, Height = 16838 },
@@ -369,6 +371,7 @@ public static class InstructionDocx
             Paragraph("Normal", "Normal"),
             Paragraph("Title", "Title", new StyleParagraphProperties(new SpacingBetweenLines { After = "120" }),
                 new StyleRunProperties(new Bold(), new FontSize { Val = "40" })),
+            Paragraph("Subtitle", "Subtitle", run: new StyleRunProperties(new FontSize { Val = "28" })),
             Heading(1, "32"), Heading(2, "28"), Heading(3, "24"), Heading(4, "22"),
             Paragraph("ListParagraph", "List Paragraph", new StyleParagraphProperties(new SpacingBetweenLines { After = "60" })),
             Paragraph("Quote", "Quote", new StyleParagraphProperties(new Indentation { Left = "360" }), new StyleRunProperties(new Italic())),

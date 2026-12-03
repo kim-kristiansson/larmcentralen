@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203103150_AddSharePointSettings";
+    public override string LastMigrationId => "20261203115307_OrganizeSharePointFiles";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -438,12 +438,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("SolutionId")
                     .HasColumnType("INTEGER");
 
+                b.Property<int>("AlarmId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<bool>("Archived")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("DocxItemId")
-                    .HasMaxLength(100)
-                    .HasColumnType("TEXT");
+                b.Property<bool>("ColumnsSet")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("DriveId")
                     .IsRequired()
@@ -458,8 +460,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("TEXT");
 
-                b.Property<string>("MarkdownItemId")
+                b.Property<string>("ItemId")
                     .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Path")
+                    .HasMaxLength(400)
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Revision")
@@ -468,9 +474,35 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("SyncedAt")
                     .HasColumnType("TEXT");
 
-                b.HasKey("SolutionId");
+                b.HasKey("SolutionId", "AlarmId");
 
-                b.ToTable("SharePointDocuments");
+                b.ToTable("SharePointFiles");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.SharePointFolder", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("DriveId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ItemId")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Key");
+
+                b.ToTable("SharePointFolders");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SharePointSettings", b =>

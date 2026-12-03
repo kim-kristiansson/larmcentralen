@@ -10,6 +10,11 @@ public interface ISharePointDocumentRepository
     /// <summary>Every row, tracked.</summary>
     Task<List<SharePointDocument>> GetAllAsync(CancellationToken ct = default);
 
+    /// <summary>The folders of avdelningar and units, tracked.</summary>
+    Task<List<SharePointFolder>> GetFoldersAsync(CancellationToken ct = default);
+
     void Add(SharePointDocument document);
+    void Add(SharePointFolder folder);
+    void Remove(SharePointFolder folder);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

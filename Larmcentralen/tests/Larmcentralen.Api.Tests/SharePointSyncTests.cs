@@ -45,8 +45,19 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<Created>(Ct))!.Id;
     }
 
-    private Task<int> AddAsync(string title = "Byt termoelement", string content = "1. Stäng av")
-        => PostAsync("api/solutions", new { title, content, sortOrder = 10, alarmIds = new[] { _alarm } });
+    private Task<int> AddAsync(string title = "Byt termoelement", string content = "1. Stäng av", params int[] alarms)
+        => PostAsync("api/solutions", new { title, content, sortOrder = 10, alarmIds = alarms.Length > 0 ? alarms : [_alarm] });
+
+    /// <summary>The same larm on another unit.</summary>
+    private async Task<int> AddUnitAsync(string unit, int? area = null, string title = "Termoelementfel", string code = "M200.0")
+        => await PostAsync("api/alarms", new
+        {
+            title, severity = "Hög", alarmCode = code,
+            equipmentId = await PostAsync("api/equipment", new { title = unit, areaId = area ?? _area })
+        });
+
+    private async Task RenameUnitAsync(string title)
+        => (await _api.PutAsJsonAsync($"api/equipment/{_unit}", new { title, areaId = _area }, Ct)).EnsureSuccessStatusCode();
 
     private async Task EditAsync(int id, string title, string content)
         => (await _api.PutAsJsonAsync($"api/solutions/{id}", new { title, content, sortOrder = 10 }, Ct)).EnsureSuccessStatusCode();
@@ -59,41 +70,100 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     private static string Key(int id) => InstructionFile.KeyOf(id);
+    private const string Docx = "SQ-linjen/T101 Härdugn/T101 M200.0 Termoelementfel.docx";
+    private static string Md(int id, string title = "Byt termoelement") => $"_Arkiv/_md/{Key(id)} {title}.md";
 
     [Fact]
-    public async Task A_new_instruktion_becomes_a_docx_and_an_md_with_columns_and_then_nothing_more_is_sent()
+    public async Task A_new_instruktion_becomes_a_docx_in_its_units_folder_and_an_md_and_then_nothing_more_is_sent()
     {
         var id = await AddAsync();
 
-        Assert.Equal(new SharePointSyncResult(1, 0, 0), await SyncAsync());
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync());
 
-        Assert.Equal([$"/{Key(id)} T101 Byt termoelement.docx", $"_md/{Key(id)} T101 Byt termoelement.md"], _library.Paths);
+        Assert.Equal([Docx, Md(id)], _library.Paths);
         var md = _library.Files.Single(f => f.Name.EndsWith(".md"));
         Assert.Contains("1. Stäng av", Encoding.UTF8.GetString(md.Content));
-        Assert.All(_library.Files, f =>
-        {
-            Assert.Equal((Key(id), "T101", "SQ-linjen", "M200.0", "Aktiv", 1),
-                (f.Columns["LcId"], f.Columns["LcEnheter"], f.Columns["LcAvdelning"], f.Columns["LcKoder"], f.Columns["LcStatus"], f.Columns["LcRevision"]));
-        });
+        Assert.Null(md.Columns["LcStatus"]);
+        var docx = _library.Files.Single(f => f.Name.EndsWith(".docx"));
+        Assert.Equal(("T101 M200.0 Termoelementfel", "Byt termoelement", $"{Key(id)}-{_alarm}", "T101", "SQ-linjen", "M200.0", "Aktiv", 1),
+            (docx.Columns["Title"], docx.Columns["LcInstruktion"], docx.Columns["LcId"], docx.Columns["LcEnheter"], docx.Columns["LcAvdelning"],
+                docx.Columns["LcKoder"], docx.Columns["LcStatus"], docx.Columns["LcRevision"]));
 
         Assert.Equal(new SharePointSyncResult(0, 0, 0), await SyncAsync());
         Assert.Equal(2, _library.Uploads);
     }
 
     [Fact]
-    public async Task An_edit_and_a_renamed_unit_update_the_same_files()
+    public async Task A_shared_instruktion_lies_in_every_units_folder_and_says_which_the_others_are()
+    {
+        var other = await AddUnitAsync("W2", code: "M200.6");
+        var id = await AddAsync(alarms: [_alarm, other]);
+
+        await SyncAsync();
+
+        Assert.Equal([Docx, "SQ-linjen/W2 Tvätt/W2 M200.6 Termoelementfel.docx", Md(id)], _library.Paths);
+        Assert.Equal(["W2 M200.6", "T101 M200.0"], _library.Files.Take(2).Select(f => f.Columns["LcGallerAven"]));
+
+        (await _api.DeleteAsync($"api/alarms/{other}", Ct)).EnsureSuccessStatusCode();
+        await SyncAsync();
+
+        Assert.Equal([Docx, $"_Arkiv/W2 M200.6 Termoelementfel ({Key(id)}-{other}).docx", Md(id)], _library.Paths);
+        Assert.Null(_library.Files[0].Columns["LcGallerAven"]);
+        Assert.Contains(_library.Folders, f => f.Name.StartsWith("W2 Tvätt (tom mapp") && f.Folder == "_Arkiv");
+    }
+
+    [Fact]
+    public async Task Several_instruktioner_on_a_larm_have_their_titles_in_the_names_and_the_same_title_the_number()
+    {
+        var a = await AddAsync("Byt givare");
+        var b = await AddAsync("Mät kabeln");
+        var c = await AddAsync("Mät kabeln");
+
+        Assert.Equal(new SharePointSyncResult(6, 0, 0), await SyncAsync());
+
+        const string start = "SQ-linjen/T101 Härdugn/T101 M200.0 Termoelementfel - ";
+        Assert.Equal(
+            new[] { start + "Byt givare.docx", $"{start}Mät kabeln ({Key(b)}-{_alarm}).docx", $"{start}Mät kabeln ({Key(c)}-{_alarm}).docx" }.Order(),
+            _library.Paths.Where(p => p.EndsWith(".docx")).Order());
+
+        // Down to one again, and it takes the short name.
+        foreach (var id in new[] { b, c }) (await _api.DeleteAsync($"api/solutions/{id}", Ct)).EnsureSuccessStatusCode();
+        await SyncAsync();
+        Assert.Contains(Docx, _library.Paths);
+        Assert.Contains(Md(a, "Byt givare"), _library.Paths);
+    }
+
+    [Fact]
+    public async Task An_edit_and_a_renamed_unit_update_the_same_files_and_folders()
     {
         var id = await AddAsync();
         await SyncAsync();
         var ids = _library.Files.Select(f => f.Id).ToList();
+        var folders = _library.Folders.Select(f => f.Id).ToList();
 
         await EditAsync(id, "Byt givare", "Ny text");
-        (await _api.PutAsJsonAsync($"api/equipment/{_unit}", new { title = "T102", areaId = _area }, Ct)).EnsureSuccessStatusCode();
+        await RenameUnitAsync("T102");
         await SyncAsync();
 
-        Assert.Equal([$"/{Key(id)} T102 Byt givare.docx", $"_md/{Key(id)} T102 Byt givare.md"], _library.Paths);
+        Assert.Equal(["SQ-linjen/T102 Härdugn/T102 M200.0 Termoelementfel.docx", Md(id, "Byt givare")], _library.Paths);
         Assert.Equal(ids, _library.Files.Select(f => f.Id));
+        Assert.Equal(folders, _library.Folders.Select(f => f.Id));
         Assert.All(_library.Files, f => Assert.Equal(2, f.Columns["LcRevision"]));
+    }
+
+    [Fact]
+    public async Task When_the_columns_are_missing_the_file_is_sent_once_and_only_the_columns_are_tried_again()
+    {
+        await AddAsync();
+        _library.ColumnsMissing = true;
+        Assert.Equal(new SharePointSyncResult(0, 0, 2), await SyncAsync());
+        Assert.Equal(new SharePointSyncResult(0, 0, 2), await SyncAsync());
+        Assert.Equal(2, _library.Uploads);
+
+        _library.ColumnsMissing = false;
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync());
+        Assert.Equal(2, _library.Uploads);
+        Assert.All(_library.Files, f => Assert.Equal(1, f.Columns["LcRevision"]));
     }
 
     [Fact]
@@ -104,9 +174,9 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         (await _api.DeleteAsync($"api/solutions/{id}", Ct)).EnsureSuccessStatusCode();
 
-        Assert.Equal(new SharePointSyncResult(0, 1, 0), await SyncAsync());
-        Assert.All(_library.Paths, p => Assert.StartsWith("_Arkiv/", p));
-        Assert.Equal(2, _library.Files.Count);
+        Assert.Equal(new SharePointSyncResult(0, 2, 0), await SyncAsync());
+        Assert.Equal([$"_Arkiv/T101 M200.0 Termoelementfel ({Key(id)}-{_alarm}).docx", $"_Arkiv/{Key(id)} Byt termoelement.md"], _library.Paths);
+        Assert.All(_library.Folders, f => Assert.Equal("_Arkiv", f.Folder)); // nothing is left but _Arkiv
         Assert.All(_library.Files, f => Assert.Equal("Arkiverad", f.Columns["LcStatus"]));
         Assert.Equal(new SharePointSyncResult(0, 0, 0), await SyncAsync());
     }
@@ -130,9 +200,9 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         (await _api.PostAsync($"api/trash/{batch}/restore", null, Ct)).EnsureSuccessStatusCode();
         await SyncAsync();
-        Assert.Equal([$"/{Key(id)} T101 Byt termoelement.docx", $"_md/{Key(id)} T101 Byt termoelement.md"], _library.Paths);
+        Assert.Equal([Docx, Md(id)], _library.Paths);
         Assert.Equal(ids, _library.Files.Select(f => f.Id));
-        Assert.All(_library.Files, f => Assert.Equal("Aktiv", f.Columns["LcStatus"]));
+        Assert.All(_library.Files, f => Assert.Equal(f.Name.EndsWith(".md") ? null : "Aktiv", f.Columns["LcStatus"]));
 
         batch = await BinAsync();
         (await _api.DeleteAsync($"api/trash/{batch}", Ct)).EnsureSuccessStatusCode();
@@ -148,12 +218,13 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         await AddAsync("Hel");
         _library.Fail = name => name.Contains("Trasig") ? new SharePointFileException("Låst.") : null;
 
-        Assert.Equal(new SharePointSyncResult(1, 0, 1), await SyncAsync());
+        Assert.Equal(new SharePointSyncResult(2, 0, 2), await SyncAsync());
         var status = await _api.GetFromJsonAsync<SharePointStatusDto>("api/sharepoint", Ct);
-        Assert.Equal([new SharePointProblemDto(bad, "Låst.")], status!.Problems);
+        Assert.Equal([new SharePointProblemDto(bad, "Låst.")], status!.Problems); // once, though it is two files
+        Assert.Equal(1, status.Synced);
 
         _library.Fail = null;
-        Assert.Equal(new SharePointSyncResult(1, 0, 0), await SyncAsync());
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync());
         Assert.Equal(4, _library.Files.Count);
     }
 
@@ -172,15 +243,16 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Files_the_database_has_lost_track_of_are_found_by_their_number()
+    public async Task Folders_and_files_the_database_has_lost_track_of_are_used_again()
     {
         var id = await AddAsync();
-        _library.Put("", $"{Key(id)} T101 Gammal rubrik.docx");
-        _library.Put("_Arkiv", $"{Key(id)} T101 Gammal rubrik.md");
+        var folder = await _library.GetOrCreateFolderAsync(await _library.GetOrCreateFolderAsync("", "SQ-linjen", Ct), "T101 Härdugn", Ct);
+        await _library.UploadNewAsync(folder, "T101 M200.0 Termoelementfel.docx", [], Ct);
 
         await SyncAsync();
 
-        Assert.Equal([$"/{Key(id)} T101 Byt termoelement.docx", $"_md/{Key(id)} T101 Byt termoelement.md"], _library.Paths);
+        Assert.Equal([Docx, Md(id)], _library.Paths);
+        Assert.Equal(2, _library.Folders.Count);
     }
 
     [Fact]
@@ -191,7 +263,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         _library.Files.RemoveAll(f => f.Name.EndsWith(".docx"));
 
         Assert.Equal(new SharePointSyncResult(0, 0, 0), await SyncAsync());
-        Assert.Equal(new SharePointSyncResult(1, 0, 0), await SyncAsync(everything: true));
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync(everything: true));
 
         Assert.Equal(2, _library.Files.Count);
         Assert.All(_library.Files, f => Assert.Equal(1, f.Columns["LcRevision"])); // the text is the same version
@@ -204,9 +276,10 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         await SyncAsync();
         var old = _library.Files.ToList();
         _library.Files.Clear();
+        _library.Folders.Clear();
         _library.DriveId = "another";
 
-        Assert.Equal(new SharePointSyncResult(1, 0, 0), await SyncAsync());
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync());
 
         Assert.Equal(2, _library.Files.Count);
         Assert.Empty(_library.Files.Select(f => f.Id).Intersect(old.Select(f => f.Id)));
@@ -236,19 +309,32 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("Fel: \"A/B\" <test> 50% #1?", "INS-00042 T101 Fel A B test 50 1")]
-    [InlineData("Byt säkring.", "INS-00042 T101 Byt säkring")]
-    [InlineData("", "INS-00042 T101")]
-    public void File_names_only_have_characters_sharepoint_takes(string title, string expected)
-        => Assert.Equal(expected, File(title, "").Name);
+    [InlineData("Fel: \"A/B\" <test> 50% #1?", "T101 M200.1 Fel A B test 50 1.docx")]
+    [InlineData("Byt säkring.", "T101 M200.1 Byt säkring.docx")]
+    [InlineData("", "T101 M200.1.docx")]
+    public void File_names_only_have_characters_sharepoint_takes(string alarm, string expected)
+        => Assert.Equal(expected, File("Titel", "", alarm).Name);
+
+    [Theory]
+    [InlineData("Härdugn", "104:an", "T104 Härdugn (104an)")]
+    [InlineData("Övrigt", null, "T104")]
+    [InlineData("t104", "T104", "T104")]
+    public void A_units_folder_is_named_so_it_can_be_recognised(string? type, string? displayName, string expected)
+    {
+        var unit = new Equipment { Id = 5, Title = "T104", EquipmentType = type, DisplayName = displayName, Area = new Area { Title = "_SQ/linan" } };
+        var file = InstructionFile.All([new Solution { Id = 1, Title = "x", Alarms = [new Alarm { Id = 1, Title = "y", Equipment = unit }] }])[0];
+
+        Assert.Equal(["SQ linan", expected], file.Folders.Select(f => f.Name));
+    }
 
     [Fact]
     public void Long_titles_are_cut_in_file_names_and_columns()
     {
-        var file = File(new string('å', 300), "");
+        var file = File(new string('ä', 300), "", new string('å', 300));
 
-        Assert.Equal(100, file.Name.Length);
+        Assert.Equal(125, file.Name.Length);
         Assert.Equal(255, ((string)file.Columns(1)["Title"]!).Length);
+        Assert.Equal(255, ((string)file.Columns(1)["LcInstruktion"]!).Length);
     }
 
     [Fact]
@@ -303,22 +389,30 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         Assert.Empty(new OpenXmlValidator().Validate(word, Ct).Select(e => $"{e.Path?.XPath}: {e.Description}"));
         var body = word.MainDocumentPart!.Document!.Body!;
         var styles = body.Descendants<DocumentFormat.OpenXml.Wordprocessing.ParagraphStyleId>().Select(s => s.Val!.Value).ToHashSet();
-        Assert.Superset(new HashSet<string?> { "Title", "Heading2", "Fara", "Varning", "Info", "Quote", "Kod", "ListParagraph" }, styles);
-        foreach (var text in new[] { "Byt givare", "Het yta!", "Handskar", "Vänta 10 minuter.", "Mer om mätningen", "☒ Klart", "☐ Kvar", "Bild: Skåp", "TE-101", "RESET 1", "<b>inte html</b> & slut", "larmet" })
+        Assert.Superset(new HashSet<string?> { "Title", "Subtitle", "Heading2", "Fara", "Varning", "Info", "Quote", "Kod", "ListParagraph" }, styles);
+        foreach (var text in new[] { "T101 M200.1 Hög temperatur", "Byt givare", "INS-00042", "Het yta!", "Handskar", "Vänta 10 minuter.", "Mer om mätningen", "☒ Klart", "☐ Kvar", "Bild: Skåp", "TE-101", "RESET 1", "<b>inte html</b> & slut", "larmet" })
             Assert.Contains(text, body.InnerText);
         Assert.Equal(["https://example.com/m.pdf", "https://example.com/skap.png"],
             word.MainDocumentPart.HyperlinkRelationships.Select(h => h.Uri.ToString()).Order());
     }
 
-    private static InstructionFile File(string title, string content) => new(new Solution
+    private static InstructionFile File(string title, string content, string alarm = "Hög temperatur") => InstructionFile.All([new Solution
     {
         Id = 42,
         Title = title,
         Content = content,
-        Alarms = [new Alarm { Equipment = new Equipment { Title = "T101", Area = new Area { Title = "SQ" } } }]
-    });
+        Alarms =
+        [
+            new Alarm
+            {
+                Id = 17, Title = alarm, AlarmCode = new AlarmCode { Code = "M200.1" },
+                Equipment = new Equipment { Id = 5, Title = "T101", Area = new Area { Id = 1, Title = "SQ" } }
+            }
+        ]
+    }])[0];
 
-    private sealed class FakeFile(string id, string folder, string name)
+    /// <summary>A file or folder. The folder is the id of the one it lies in.</summary>
+    private sealed class FakeItem(string id, string folder, string name)
     {
         public string Id { get; } = id;
         public string Folder { get; set; } = folder;
@@ -331,28 +425,32 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     {
         private int _next;
         public string DriveId { get; set; } = "drive";
-        public List<FakeFile> Files { get; } = [];
+        public List<FakeItem> Files { get; } = [];
+        public List<FakeItem> Folders { get; } = [];
         public int Uploads { get; private set; }
         public Func<string, Exception?>? Fail { get; set; }
-        public List<string> Paths => Files.Select(f => $"{f.Folder}/{f.Name}").ToList();
+        public bool ColumnsMissing { get; set; }
+        public List<string> Paths => Files.Select(f => PathOf(f.Folder) + f.Name).ToList();
 
-        public FakeFile Put(string folder, string name)
+        private string PathOf(string folder)
+            => Folders.FirstOrDefault(f => f.Id == folder) is { } own ? $"{PathOf(own.Folder)}{own.Name}/" : folder.Length > 0 ? folder + "/" : "";
+
+        private static FakeItem? Named(List<FakeItem> items, string folder, string name)
+            => items.FirstOrDefault(f => f.Folder == folder && f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        public Task<SharePointFolders> GetFoldersAsync(CancellationToken ct) => Task.FromResult(new SharePointFolders("", "_Arkiv/_md", "_Arkiv"));
+
+        public Task<string> GetOrCreateFolderAsync(string parentId, string name, CancellationToken ct)
         {
-            var file = new FakeFile($"item{++_next}", folder, name);
-            Files.Add(file);
-            return file;
+            if (Named(Folders, parentId, name) is not { } folder) Folders.Add(folder = new FakeItem($"folder{++_next}", parentId, name));
+            return Task.FromResult(folder.Id);
         }
-
-        public Task<SharePointFolders> GetFoldersAsync(CancellationToken ct) => Task.FromResult(new SharePointFolders("", "_md", "_Arkiv"));
-
-        public Task<List<SharePointFile>> ListFilesAsync(string folderId, CancellationToken ct)
-            => Task.FromResult(Files.Where(f => f.Folder == folderId).Select(f => new SharePointFile(f.Id, f.Name)).ToList());
 
         public Task<string> UploadNewAsync(string folderId, string name, byte[] content, CancellationToken ct)
         {
             if (Fail?.Invoke(name) is { } error) throw error;
             Uploads++;
-            var file = Put(folderId, name);
+            if (Named(Files, folderId, name) is not { } file) Files.Add(file = new FakeItem($"item{++_next}", folderId, name));
             file.Content = content;
             return Task.FromResult(file.Id);
         }
@@ -367,14 +465,17 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         public Task<bool> MoveAsync(string itemId, string folderId, string? name, CancellationToken ct)
         {
-            if (Files.FirstOrDefault(f => f.Id == itemId) is not { } file) return Task.FromResult(false);
-            file.Folder = folderId;
-            file.Name = name ?? file.Name;
+            var items = Folders.Any(f => f.Id == itemId) ? Folders : Files;
+            if (items.FirstOrDefault(f => f.Id == itemId) is not { } item) return Task.FromResult(false);
+            if (Named(items, folderId, name ?? item.Name) is { } other && other != item) throw new SharePointFileException("Namnet är upptaget.");
+            item.Folder = folderId;
+            item.Name = name ?? item.Name;
             return Task.FromResult(true);
         }
 
         public Task SetColumnsAsync(string itemId, IReadOnlyDictionary<string, object?> columns, CancellationToken ct)
         {
+            if (ColumnsMissing) throw new SharePointFileException("Kolumner saknas.");
             var file = Files.Single(f => f.Id == itemId);
             foreach (var (name, value) in columns) file.Columns[name] = value;
             return Task.CompletedTask;
@@ -410,12 +511,12 @@ public sealed class GraphSharePointLibraryTests
     [Fact]
     public async Task Missing_folders_are_created_and_files_go_by_id()
     {
-        var graph = new Graph(r => r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("_Arkiv")
+        var graph = new Graph(r => r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.Contains(":/_")
             ? Answer(HttpStatusCode.NotFound)
             : Answer(HttpStatusCode.OK, r.Method == HttpMethod.Post ? """{"id":"new"}""" : """{"id":"x"}"""));
         var library = Library(graph);
 
-        Assert.Equal(new SharePointFolders("x", "x", "new"), await library.GetFoldersAsync(Ct));
+        Assert.Equal(new SharePointFolders("x", "new", "new"), await library.GetFoldersAsync(Ct));
         await library.UploadNewAsync("x", "INS-00001 Å b.md", "hej"u8.ToArray(), Ct);
         Assert.True(await library.UpdateAsync("f", "hej"u8.ToArray(), Ct));
         Assert.True(await library.MoveAsync("f", "x", "n.md", Ct));
@@ -424,9 +525,12 @@ public sealed class GraphSharePointLibraryTests
         Assert.Equal(
         [
             "GET root?$select=id",
-            "GET root:/_md?$select=id",
-            "GET root:/_Arkiv?$select=id",
+            "GET items/x:/_Arkiv?$select=id",
             """POST items/x/children {"name":"_Arkiv","folder":{},"@microsoft.graph.conflictBehavior":"fail"}""",
+            "GET items/new:/_md?$select=id",
+            "GET items/x:/_md?$select=id",
+            "GET items/new:/_md?$select=id",
+            """POST items/new/children {"name":"_md","folder":{},"@microsoft.graph.conflictBehavior":"fail"}""",
             "PUT items/x:/INS-00001%20%C3%85%20b.md:/content hej",
             "PUT items/f/content hej",
             """PATCH items/f {"parentReference":{"id":"x"},"name":"n.md"}""",
@@ -435,22 +539,18 @@ public sealed class GraphSharePointLibraryTests
     }
 
     [Fact]
-    public async Task Listing_follows_the_pages_and_skips_folders()
+    public async Task The_md_folder_on_the_first_page_is_moved_into_the_archive()
     {
-        var graph = new Graph(r => Answer(HttpStatusCode.OK, r.RequestUri!.Query.Contains("page2")
-            ? """{"value":[{"id":"2","name":"b.md","file":{}}]}"""
-            : """{"value":[{"id":"1","name":"a.md","file":{}},{"id":"d","name":"_md"}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/drives/b!1/items/x/children?page2"}"""));
+        var graph = new Graph(r => r.RequestUri!.AbsolutePath switch
+        {
+            var p when p.EndsWith("/items/arkiv:/_md") => Answer(HttpStatusCode.NotFound),
+            var p when p.EndsWith("/_Arkiv") => Answer(HttpStatusCode.OK, """{"id":"arkiv"}"""),
+            var p when p.EndsWith("/_md") => Answer(HttpStatusCode.OK, """{"id":"md"}"""),
+            _ => Answer(HttpStatusCode.OK, """{"id":"root"}""")
+        });
 
-        Assert.Equal([new SharePointFile("1", "a.md"), new SharePointFile("2", "b.md")], await Library(graph).ListFilesAsync("x", Ct));
-    }
-
-    [Fact]
-    public async Task The_token_is_never_sent_to_another_address()
-    {
-        var graph = new Graph(_ => Answer(HttpStatusCode.OK, """{"value":[],"@odata.nextLink":"https://example.com/next"}"""));
-
-        await Assert.ThrowsAsync<SharePointUnavailableException>(() => Library(graph).ListFilesAsync("x", Ct));
-        Assert.Single(graph.Calls);
+        Assert.Equal(new SharePointFolders("root", "md", "arkiv"), await Library(graph).GetFoldersAsync(Ct));
+        Assert.Equal("""PATCH items/md {"parentReference":{"id":"arkiv"}}""", graph.Calls[^1]);
     }
 
     [Fact]

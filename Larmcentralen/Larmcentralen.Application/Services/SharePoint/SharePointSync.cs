@@ -1,10 +1,11 @@
-using System.Text;
+using System.Globalization;
 using Larmcentralen.Application.Interfaces;
 using Larmcentralen.Domain.Entities;
 using Larmcentralen.Domain.Interfaces;
 
 namespace Larmcentralen.Application.Services.SharePoint;
 
+/// <summary>How many files were sent, moved to _Arkiv, and could not be handled.</summary>
 public sealed record SharePointSyncResult(int Uploaded, int Archived, int Failed);
 
 /// <summary>
@@ -12,46 +13,56 @@ public sealed record SharePointSyncResult(int Uploaded, int Archived, int Failed
 /// (<see cref="SharePointDocument"/>) and evens out the difference. Nothing else has to tell it what happened, so an
 /// edit, a renamed unit, the Papperskorg, a restore, a lost connection and a restart all end up right.
 ///
-/// The database is the original. Nothing is read back from SharePoint, and nothing is ever deleted there: an
-/// instruktion that is gone from the app has its files moved to _Arkiv.
+/// The database is the original. Nothing is read back from SharePoint, and nothing is ever deleted there: a file whose
+/// instruktion or larm is gone from the app is moved to _Arkiv, and so is a folder that is no longer used.
 /// </summary>
 public sealed class SharePointSync(ISharePointDocumentRepository repo, ISharePointLibrary library)
 {
-    /// <param name="everything">"Synka om allt": uploads every instruktion again, also unchanged ones.</param>
+    /// <param name="everything">"Synka om allt": uploads every file again, also unchanged ones.</param>
     /// <exception cref="SharePointUnavailableException">SharePoint can't be used now. What was done so far is kept.</exception>
     public async Task<SharePointSyncResult> RunAsync(bool everything, CancellationToken ct)
     {
-        var files = (await repo.GetActiveSolutionsAsync(ct)).Select(s => new InstructionFile(s)).ToList();
-        var rows = (await repo.GetAllAsync(ct)).ToDictionary(d => d.SolutionId);
+        var files = InstructionFile.All(await repo.GetActiveSolutionsAsync(ct));
+        var rows = (await repo.GetAllAsync(ct)).ToDictionary(d => (d.SolutionId, d.AlarmId));
+        SharePointDocument? RowOf(InstructionFile file) => rows.GetValueOrDefault((file.SolutionId, file.AlarmId));
 
-        var changed = files.Where(f => everything || NeedsUpload(rows.GetValueOrDefault(f.SolutionId), f)).ToList();
-        var active = files.Select(f => f.SolutionId).ToHashSet();
+        var active = files.Select(f => (f.SolutionId, f.AlarmId)).ToHashSet();
         // Files in a library that is no longer used are left alone.
-        var gone = rows.Values.Where(r => !r.Archived && !active.Contains(r.SolutionId) && r.DriveId == library.DriveId).ToList();
+        var gone = rows.Where(r => !active.Contains(r.Key) && !r.Value.Archived && IsHere(r.Value)).Select(r => r.Value).ToList();
+        // The ones already there first: they may have to leave a name that a new one takes.
+        var changed = files.Where(f => everything || NeedsUpload(RowOf(f), f))
+            .OrderBy(f => RowOf(f) is { ItemId: not null, Archived: false } row && IsHere(row) ? 0 : 1).ToList();
 
         // Also with nothing to do: it shows that the login and the library still work.
-        var run = new Run(await library.GetFoldersAsync(ct));
+        var run = new Run(await library.GetFoldersAsync(ct), rows, (await repo.GetFoldersAsync(ct)).ToDictionary(f => f.Key));
         int uploaded = 0, archived = 0, failed = 0;
 
-        foreach (var file in changed)
-        {
-            if (!rows.TryGetValue(file.SolutionId, out var row))
-                repo.Add(row = new SharePointDocument { SolutionId = file.SolutionId });
-            if (await TryAsync(row, () => UploadAsync(run, row, file, ct))) uploaded++;
-            else failed++;
-        }
         foreach (var row in gone)
         {
             if (await TryAsync(row, () => ArchiveAsync(run, row, ct))) archived++;
             else failed++;
         }
+        foreach (var file in changed)
+        {
+            if (RowOf(file) is not { } row)
+            {
+                repo.Add(row = new SharePointDocument { SolutionId = file.SolutionId, AlarmId = file.AlarmId });
+                rows.Add((file.SolutionId, file.AlarmId), row);
+            }
+            if (await TryAsync(row, () => UploadAsync(run, row, file, everything, ct))) uploaded++;
+            else failed++;
+        }
+        // Not while a file is left behind: it would go along to _Arkiv.
+        if (failed == 0) await ArchiveUnusedFoldersAsync(run, files.SelectMany(f => f.Folders).Select(f => f.Key).ToHashSet(), ct);
         return new SharePointSyncResult(uploaded, archived, failed);
     }
 
-    private bool NeedsUpload(SharePointDocument? row, InstructionFile file)
-        => row is null || row.Archived || row.Error is not null || row.Hash != file.Hash || row.DriveId != library.DriveId;
+    private bool IsHere(SharePointDocument row) => row.DriveId == library.DriveId;
 
-    /// <summary>A problem with one instruktion's files is kept on its row, and the others go on.</summary>
+    private bool NeedsUpload(SharePointDocument? row, InstructionFile file)
+        => row is null || row.Archived || row.Error is not null || !row.ColumnsSet || row.Hash != file.Hash || !IsHere(row);
+
+    /// <summary>A problem with one file is kept on its row, and the others go on.</summary>
     private async Task<bool> TryAsync(SharePointDocument row, Func<Task> action)
     {
         try
@@ -73,66 +84,109 @@ public sealed class SharePointSync(ISharePointDocumentRepository repo, ISharePoi
         }
     }
 
-    private async Task UploadAsync(Run run, SharePointDocument row, InstructionFile file, CancellationToken ct)
+    private async Task UploadAsync(Run run, SharePointDocument row, InstructionFile file, bool everything, CancellationToken ct)
     {
-        if (row.DriveId != library.DriveId)
+        if (!IsHere(row))
         {
             row.DriveId = library.DriveId;
-            row.DocxItemId = row.MarkdownItemId = row.Hash = null;
+            row.ItemId = row.Hash = row.Path = null;
+            row.Archived = false;
         }
-        var revision = row.Hash == file.Hash ? row.Revision : row.Revision + 1;
-        var columns = file.Columns(revision);
-
-        row.DocxItemId = await PutAsync(run, row.DocxItemId, run.Folders.Root, file, ".docx", InstructionDocx.Create(file), ct);
-        await library.SetColumnsAsync(row.DocxItemId, columns, ct);
-        row.MarkdownItemId = await PutAsync(run, row.MarkdownItemId, run.Folders.Markdown, file, ".md", Encoding.UTF8.GetBytes(file.Markdown), ct);
-        await library.SetColumnsAsync(row.MarkdownItemId, columns, ct);
-
-        row.Hash = file.Hash;
-        row.Revision = revision;
-        row.Archived = false;
-    }
-
-    /// <summary>A new version of the file we know, or of one with the same INS number, or else a new file. Returns its id.</summary>
-    private async Task<string> PutAsync(Run run, string? knownId, string folderId, InstructionFile file, string extension, byte[] content, CancellationToken ct)
-    {
-        async Task<bool> ReplaceAsync(string id)
-            => await library.MoveAsync(id, folderId, file.Name + extension, ct) && await library.UpdateAsync(id, content, ct);
-
-        if (knownId is not null && await ReplaceAsync(knownId)) return knownId;
-        // A file we have lost track of: a rebuilt database, or an upload whose answer never came.
-        if (await FindAsync(run, file.Key, extension, ct) is { } found && await ReplaceAsync(found)) return found;
-        return await library.UploadNewAsync(folderId, file.Name + extension, content, ct);
-    }
-
-    private async Task<string?> FindAsync(Run run, string key, string extension, CancellationToken ct)
-    {
-        if (run.Files is null)
+        // When only the columns failed last time, the file itself isn't sent again: that would be a new version every round.
+        if (everything || row.Archived || row.ItemId is null || row.Hash != file.Hash)
         {
-            var files = new List<SharePointFile>();
-            foreach (var folder in new[] { run.Folders.Root, run.Folders.Markdown, run.Folders.Archive })
-                files.AddRange(await library.ListFilesAsync(folder, ct));
-            run.Files = files;
+            row.ColumnsSet = false;
+            var folderId = run.Folders.Markdown;
+            if (!file.IsText)
+            {
+                folderId = run.Folders.Root;
+                foreach (var folder in file.Folders) folderId = await FolderAsync(run, folder, folderId, ct);
+            }
+            row.ItemId = await PutAsync(run, row, folderId, file, ct);
+            if (row.Hash != file.Hash) row.Revision++;
+            row.Hash = file.Hash;
+            row.Path = file.Path;
+            row.Archived = false;
         }
-        return run.Files.FirstOrDefault(f => (f.Name.StartsWith(key + " ", StringComparison.OrdinalIgnoreCase)
-                                              || f.Name.Equals(key + extension, StringComparison.OrdinalIgnoreCase))
-                                             && f.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))?.Id;
+        await library.SetColumnsAsync(row.ItemId, file.Columns(row.Revision), ct);
+        row.ColumnsSet = true;
+    }
+
+    /// <summary>A new version of the file we know, in its new place when it has one, or else a new file. Returns its id.</summary>
+    private async Task<string> PutAsync(Run run, SharePointDocument row, string folderId, InstructionFile file, CancellationToken ct)
+    {
+        var content = file.ToBytes();
+        if (row.ItemId is { } id && await library.MoveAsync(id, folderId, file.Name, ct) && await library.UpdateAsync(id, content, ct))
+            return id;
+        // An upload replaces a file with the same name. That is right for one we have lost track of, but not for one of ours
+        // that hasn't got its new name yet.
+        if (run.Rows.Values.Any(r => r != row && IsHere(r) && !r.Archived && string.Equals(r.Path, file.Path, StringComparison.OrdinalIgnoreCase)))
+            throw new SharePointFileException("En annan fil har fortfarande namnet i SharePoint. Servern försöker igen.");
+        return await library.UploadNewAsync(folderId, file.Name, content, ct);
+    }
+
+    /// <summary>The folder's id. It is renamed, moved or made when it has to be, once a round.</summary>
+    private async Task<string> FolderAsync(Run run, InstructionFolder folder, string parentId, CancellationToken ct)
+    {
+        if (run.Ready.TryGetValue(folder.Key, out var ready)) return ready;
+
+        var row = run.FolderRows.GetValueOrDefault(folder.Key);
+        if (row is null || row.DriveId != library.DriveId || !await library.MoveAsync(row.ItemId, parentId, folder.Name, ct))
+        {
+            var id = await library.GetOrCreateFolderAsync(parentId, folder.Name, ct);
+            if (run.FolderRows.Values.Any(f => f != row && f.DriveId == library.DriveId && f.ItemId == id))
+                throw new SharePointFileException($"En annan mapp heter fortfarande {folder.Name} i SharePoint. Servern försöker igen.");
+            if (row is null)
+            {
+                repo.Add(row = new SharePointFolder { Key = folder.Key });
+                run.FolderRows.Add(folder.Key, row);
+            }
+            row.DriveId = library.DriveId;
+            row.ItemId = id;
+        }
+        row.Name = folder.Name;
+        return run.Ready[folder.Key] = row.ItemId;
     }
 
     private async Task ArchiveAsync(Run run, SharePointDocument row, CancellationToken ct)
     {
-        foreach (var id in new[] { row.DocxItemId, row.MarkdownItemId })
-            // A file somebody removed in SharePoint has nothing left to archive.
-            if (id is not null && await library.MoveAsync(id, run.Folders.Archive, null, ct))
-                await library.SetColumnsAsync(id, new Dictionary<string, object?> { ["LcStatus"] = "Arkiverad" }, ct);
+        // Files from every unit lie together in _Arkiv, so there the name has the number too.
+        var name = row.Path is { } path
+            ? InstructionFile.WithKey(path[(path.LastIndexOf('/') + 1)..], InstructionFile.KeyOf(row.SolutionId, row.AlarmId))
+            : null;
+        // A file somebody removed in SharePoint has nothing left to archive.
+        if (row.ItemId is { } id && await library.MoveAsync(id, run.Folders.Archive, name, ct))
+            await library.SetColumnsAsync(id, new Dictionary<string, object?> { ["LcStatus"] = "Arkiverad" }, ct);
         row.Archived = true;
+        row.Path = null;
     }
 
-    private sealed class Run(SharePointFolders folders)
+    /// <summary>The folder of a unit or avdelning without instruktioner, the units' first.</summary>
+    private async Task ArchiveUnusedFoldersAsync(Run run, HashSet<string> used, CancellationToken ct)
     {
-        public SharePointFolders Folders { get; } = folders;
+        foreach (var row in run.FolderRows.Values.Where(f => f.DriveId == library.DriveId && !used.Contains(f.Key))
+                     .OrderByDescending(f => f.Key, StringComparer.Ordinal).ToList())
+        {
+            var name = $"{row.Name} (tom mapp {DateTime.UtcNow.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture)})";
+            try
+            {
+                await library.MoveAsync(row.ItemId, run.Folders.Archive, name, ct);
+            }
+            catch (SharePointFileException)
+            {
+                continue; // tried again next round
+            }
+            repo.Remove(row);
+            await repo.SaveChangesAsync(CancellationToken.None);
+        }
+    }
 
-        /// <summary>The files in the library, listed the first time they are needed.</summary>
-        public List<SharePointFile>? Files { get; set; }
+    private sealed record Run(
+        SharePointFolders Folders,
+        Dictionary<(int SolutionId, int AlarmId), SharePointDocument> Rows,
+        Dictionary<string, SharePointFolder> FolderRows)
+    {
+        /// <summary>The folders already seen to in this round, by key.</summary>
+        public Dictionary<string, string> Ready { get; } = [];
     }
 }

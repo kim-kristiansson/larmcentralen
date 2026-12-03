@@ -53,32 +53,22 @@ public sealed class GraphSharePointLibrary(HttpClient http, SharePointOptions op
     public async Task<SharePointFolders> GetFoldersAsync(CancellationToken ct)
     {
         var root = IdOf(await ReadAsync(HttpMethod.Get, $"{Drive}/root?$select=id", null, ct));
-        return new SharePointFolders(root, await FolderAsync(root, MarkdownFolder, ct), await FolderAsync(root, ArchiveFolder, ct));
+        var archive = await GetOrCreateFolderAsync(root, ArchiveFolder, ct);
+        if (await FindAsync(archive, MarkdownFolder, ct) is { } markdown) return new SharePointFolders(root, markdown, archive);
+        // It used to lie on the library's first page.
+        if (await FindAsync(root, MarkdownFolder, ct) is { } old && await MoveAsync(old, archive, null, ct))
+            return new SharePointFolders(root, old, archive);
+        return new SharePointFolders(root, await GetOrCreateFolderAsync(archive, MarkdownFolder, ct), archive);
     }
 
-    private async Task<string> FolderAsync(string root, string name, CancellationToken ct)
-    {
-        using (var found = await SendAsync(HttpMethod.Get, $"{Drive}/root:/{name}?$select=id", null, ct))
-            if (found.StatusCode != HttpStatusCode.NotFound) return IdOf(await JsonAsync(found, ct));
-        return IdOf(await ReadAsync(HttpMethod.Post, $"{Item(root)}/children",
+    public async Task<string> GetOrCreateFolderAsync(string parentId, string name, CancellationToken ct)
+        => await FindAsync(parentId, name, ct) ?? IdOf(await ReadAsync(HttpMethod.Post, $"{Item(parentId)}/children",
             Json(new JsonObject { ["name"] = name, ["folder"] = new JsonObject(), ["@microsoft.graph.conflictBehavior"] = "fail" }), ct));
-    }
 
-    public async Task<List<SharePointFile>> ListFilesAsync(string folderId, CancellationToken ct)
+    private async Task<string?> FindAsync(string parentId, string name, CancellationToken ct)
     {
-        var files = new List<SharePointFile>();
-        var next = $"{Item(folderId)}/children?$select=id,name,file&$top=200";
-        while (next is not null)
-        {
-            var page = await ReadAsync(HttpMethod.Get, next, null, ct);
-            foreach (var item in page["value"]!.AsArray())
-                if (item!["file"] is not null) files.Add(new SharePointFile(IdOf(item), (string)item["name"]!));
-            next = (string?)page["@odata.nextLink"];
-            // The token goes along with every call: only ever to Graph.
-            if (next is not null && !next.StartsWith(BaseAddress.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
-                throw new SharePointUnavailableException("SharePoint svarade med en oväntad adress.");
-        }
-        return files;
+        using var found = await SendAsync(HttpMethod.Get, $"{Item(parentId)}:/{Uri.EscapeDataString(name)}?$select=id", null, ct);
+        return found.StatusCode == HttpStatusCode.NotFound ? null : IdOf(await JsonAsync(found, ct));
     }
 
     public async Task<string> UploadNewAsync(string folderId, string name, byte[] content, CancellationToken ct)
@@ -99,7 +89,7 @@ public sealed class GraphSharePointLibrary(HttpClient http, SharePointOptions op
         using var response = await SendAsync(HttpMethod.Patch, $"{Item(itemId)}/listItem/fields",
             new StringContent(JsonSerializer.Serialize(columns), new MediaTypeHeaderValue("application/json")), ct);
         if (response.StatusCode == HttpStatusCode.BadRequest)
-            throw new SharePointFileException($"Kolumnerna kunde inte fyllas i. Saknas någon i biblioteket? ({await ErrorAsync(response, ct)})");
+            throw new SharePointFileException($"Filen är på plats, men kolumnerna kunde inte fyllas i. Be IT köra skriptet ur ett nytt paket, så läggs de som saknas till. ({await ErrorAsync(response, ct)})");
         await ThrowIfFailedAsync(response, ct);
     }
 
@@ -148,6 +138,7 @@ public sealed class GraphSharePointLibrary(HttpClient http, SharePointOptions op
             401 or 403 => new SharePointUnavailableException($"Appen har inte åtkomst till biblioteket. IT kan ge den tillbaka. ({detail})"),
             404 => new SharePointUnavailableException($"Biblioteket finns inte, eller så har appen inte åtkomst till det. ({detail})"),
             429 or >= 500 => new SharePointUnavailableException("SharePoint är upptaget just nu. Servern försöker igen.", null, RetryAfter(response)),
+            409 => new SharePointFileException("Det finns redan något med samma namn i SharePoint. Servern försöker igen."),
             423 => new SharePointFileException("Filen är låst i SharePoint, kanske för att någon har den öppen."),
             _ => new SharePointFileException($"SharePoint tog inte emot filen ({status}, {detail}).")
         };
