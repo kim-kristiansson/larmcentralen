@@ -36,6 +36,11 @@ Everything targets **.NET 11**. The target framework is set once in `Directory.B
 - Creating, editing and deleting need a connection in v1. After each write the app re-syncs.
 - Solutions (åtgärder) are stored as Markdown, edited with Milkdown (MIT, bundled locally) and shown with Markdig with raw HTML switched off.
 - The Fara, Varning and Info boxes are GitHub alerts in that Markdown (`> [!CAUTION]`, `> [!WARNING]` and `> [!NOTE]`), so the text stays plain Markdown. Fara is for risk of personal injury. A future Word export should map `[!CAUTION]` to the Word style "Fara", `[!WARNING]` to "Varning" and `[!NOTE]` to "Info" (`[!TIP]` and `[!IMPORTANT]` like Info).
+- Pictures in an instruktion are `![Bildtext](bilder/<name>)` in the Markdown. The editor shrinks them in the WebView (longest side 1600 px,
+  JPG or PNG, hidden data such as the position is left out) and the name is made from the content, so a name never gets another picture.
+  On save the pictures are sent first (`POST /api/pictures`, admin key), then the text. After each sync the app fetches the ones it lacks
+  in the background and keeps them in the folder `bilder` beside its local database; `App.OnWebResourceRequested` gives them to the
+  WebView from there, also offline. An instruktion has at most 20. Pictures can't be added in a förslag yet.
 
 ## Server database
 
@@ -47,6 +52,8 @@ On start-up the API creates the file if needed, applies migrations and turns on 
   SQLite's file locking.
 - Back up with `sqlite3 larmcentralen.db ".backup backup.db"` or Litestream, not by copying the
   file while the API is running (the `-wal` file holds recent writes).
+- The pictures are in the same file (table `Pictures`), so the backup has them too. One that no instruktion, waiting förslag or
+  Papperskorg has used for 30 days is erased.
 - Search is case-insensitive for å, ä and ö: the API replaces SQLite's ASCII-only `lower()` with
   .NET's on every connection (`Infrastructure/Data/SqliteSetup.cs`).
 
@@ -235,6 +242,7 @@ SharePoint off or unreachable.
   instruktion lies in every unit's folder and says which the others are. The instruktion's title is added to the name
   when the larm has several. Renamed units and larm keep their folders, files and version history.
 - **The Markdown original** is kept once per instruktion, in `_Arkiv/_md`.
+- **Pictures** are in the Word files with their Bildtext, and once each in `_Arkiv/_md/bilder` for the Markdown.
 - **Any site, any library name.** The API only knows the library's id. Point it at another library and everything is
   uploaded there.
 - **Nothing is ever deleted.** What is removed in the app is moved to `_Arkiv` with Status Arkiverad, and back when it is

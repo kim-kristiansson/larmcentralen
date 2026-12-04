@@ -73,6 +73,29 @@
   content: attr(data-placeholder); color: var(--muted); pointer-events: none; position: absolute;
 }
 
+/* Pictures (picture.ts). While one is selected, the bar with Bildtext and buttons is under it. */
+.md-picture-error { flex-basis: 100%; margin: 0; padding: var(--space-2); color: var(--error); font-weight: 600; }
+.md-picture-error[hidden], .md-picturebar[hidden] { display: none; }
+/* ProseMirror puts this beside a picture for the cursor; it must not take any room. */
+.md-surface ::deep .ProseMirror-separator { display: inline; width: 0; height: 0; margin: 0; }
+.md-surface ::deep .md-picture { margin-bottom: 0; cursor: pointer; white-space: normal; }
+.md-surface ::deep .md-picture.ProseMirror-selectednode { outline: none; cursor: default; }
+.md-surface ::deep .md-picture.ProseMirror-selectednode > img { outline: 3px solid var(--focus); outline-offset: 2px; }
+.md-surface ::deep .md-picture.ProseMirror-selectednode > .picture-text { display: none; }
+.md-surface ::deep .md-picture > .is-hint { color: var(--muted); font-style: italic; }
+.md-surface ::deep .md-picturebar {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); user-select: text;
+}
+.md-surface ::deep .md-picturebar label { display: grid; gap: var(--space-1); flex: 1 1 16rem; font-weight: 600; font-size: var(--text-md); line-height: 1.3; }
+.md-surface ::deep .md-picturebar input {
+  min-width: 0; height: var(--control-h-sm); padding: 0 var(--space-3); font: inherit; font-weight: 400; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+/* Where a picture that is dragged in lands. */
+.md-surface ::deep .md-drop-line { position: absolute; left: var(--space-4); right: var(--space-4); height: 3px; border-radius: 3px; background: var(--focus); pointer-events: none; z-index: 1; }
+.md-surface ::deep .md-drop-line[hidden] { display: none; }
+
 /* Tables (prosemirror-tables) */
 .md-surface ::deep .ProseMirror table { table-layout: fixed; overflow: hidden; }
 .md-surface ::deep .ProseMirror td, .md-surface ::deep .ProseMirror th { vertical-align: top; position: relative; min-width: 4em; }

@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204091822_RemoveNicknames";
+    public override string LastMigrationId => "20261204102957_AddPictures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -425,6 +425,27 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Result", "ReceivedAt");
 
                 b.ToTable("IncomingSms");
+            });
+
+        modelBuilder.Entity("Larmcentralen.Domain.Entities.Picture", b =>
+            {
+                b.Property<string>("Name")
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("UnusedSince")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Name");
+
+                b.ToTable("Pictures");
             });
 
         modelBuilder.Entity("Larmcentralen.Domain.Entities.SharePointDocument", b =>

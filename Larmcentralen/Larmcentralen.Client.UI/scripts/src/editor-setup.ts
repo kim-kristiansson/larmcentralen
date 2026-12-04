@@ -12,6 +12,7 @@ import { $view, getMarkdown as readMarkdown, type $Prose } from "@milkdown/kit/u
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { NodeView } from "@milkdown/kit/prose/view";
 import { isAllowedUrl, isVideoUrl } from "./url";
+import { isOwnPicture, pictureView, type PictureUi } from "./picture";
 import { blockquoteHandler, configureAlerts, remarkAlerts } from "./alerts";
 
 /**
@@ -42,8 +43,12 @@ function configureOutput(ctx: Ctx): void {
   ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false });
 }
 
-/** Shows an image whose address ends in .mp4 or .webm as a video, as the reader does; other images as images. */
-const mediaView = $view(imageSchema.node, () => (initial: ProseNode): NodeView => {
+/**
+ * Our own pictures with their Bildtext (picture.ts). An image whose address ends in .mp4 or .webm is a video, as in the
+ * reader; other images are images.
+ */
+const mediaView = (ui: PictureUi | undefined) => $view(imageSchema.node, () => (initial: ProseNode, editorView, getPos): NodeView => {
+  if (isOwnPicture(String(initial.attrs["src"] ?? ""))) return pictureView(initial, editorView, getPos, ui);
   let node = initial;
   const build = (n: ProseNode): HTMLElement => {
     const src = String(n.attrs["src"] ?? "");
@@ -70,7 +75,7 @@ const mediaView = $view(imageSchema.node, () => (initial: ProseNode): NodeView =
     update: (next) => {
       if (next.type !== node.type) return false;
       const kind = (n: ProseNode) => isVideoUrl(String(n.attrs["src"] ?? ""));
-      if (kind(next) !== kind(node)) return false; // video <-> image: let ProseMirror rebuild
+      if (kind(next) !== kind(node) || isOwnPicture(String(next.attrs["src"] ?? ""))) return false; // video <-> image: let ProseMirror rebuild
       node = next;
       const fresh = build(next);
       (view.dom as HTMLElement).replaceWith(fresh);
@@ -88,7 +93,7 @@ const mediaView = $view(imageSchema.node, () => (initial: ProseNode): NodeView =
 export async function createEditor(
   root: HTMLElement,
   markdown: string,
-  extra?: { config?: (ctx: Ctx) => void; plugins?: $Prose[] },
+  extra?: { config?: (ctx: Ctx) => void; plugins?: $Prose[]; pictures?: PictureUi },
 ): Promise<Editor> {
   const editor = Editor.make()
     .config((ctx) => {
@@ -104,7 +109,7 @@ export async function createEditor(
     .use(clipboard)
     // Always an empty paragraph after a table or code block at the end, so there is somewhere to keep writing.
     .use(trailing)
-    .use(mediaView)
+    .use(mediaView(extra?.pictures))
     .use(remarkAlerts);
   for (const p of extra?.plugins ?? []) editor.use(p);
   // Milkdown writes an empty paragraph as a raw "<br />" line so blank lines survive a round trip. Åtgärder never

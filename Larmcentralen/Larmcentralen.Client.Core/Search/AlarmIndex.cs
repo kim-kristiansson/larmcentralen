@@ -193,6 +193,8 @@ public sealed class AlarmIndex
     public AlarmGuidance GuidanceFor(Alarm alarm)
         => new(alarm.IsAcknowledgeOnly, _solutionsByAlarm[alarm.Id].Count());
 
+    public IReadOnlyCollection<Solution> Solutions => _solutions.Values;
+
     public Solution? GetSolution(int solutionId)
         => _solutions.GetValueOrDefault(solutionId);
 

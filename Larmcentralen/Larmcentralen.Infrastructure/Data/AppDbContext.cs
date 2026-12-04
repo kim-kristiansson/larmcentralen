@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SharePointFolder> SharePointFolders => Set<SharePointFolder>();
     public DbSet<SharePointSettings> SharePointSettings => Set<SharePointSettings>();
 
+    public DbSet<Picture> Pictures => Set<Picture>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // SQLite stores dates as text without a time zone. Every date in this app is written
@@ -177,6 +179,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(f => f.DriveId).HasMaxLength(200);
             e.Property(f => f.ItemId).HasMaxLength(100);
             e.Property(f => f.Name).HasMaxLength(100);
+        });
+
+        // The pictures in the instruktioner. The texts point to them by name, so there is no key to Solutions.
+        modelBuilder.Entity<Picture>(e =>
+        {
+            e.ToTable("Pictures");
+            e.HasKey(p => p.Name);
+            e.Property(p => p.Name).HasMaxLength(40);
         });
 
         // Alarms that came in by SMS, for Aviseringar and Statistik. Pruned to a year; not synced, no key to Alarms.

@@ -62,4 +62,12 @@ public class FeedbackFormatTests
         Assert.Equal("T101 och T103", FeedbackFormat.List(["T101", "T103"]));
         Assert.Equal("T101, T102 och T103", FeedbackFormat.List(["T101", "T102", "T103"]));
     }
+
+    [Fact]
+    public void A_picture_is_shown_by_its_bildtext_in_the_diff()
+    {
+        const string url = "bilder/0123456789abcdef0123456789abcdef.jpg";
+        Assert.Equal([new DiffLine(DiffKind.Removed, "[Bild: Skåp]"), new DiffLine(DiffKind.Added, "[Bild]")],
+            FeedbackFormat.LineDiff($"![Skåp]({url})", $"![]({url})"));
+    }
 }

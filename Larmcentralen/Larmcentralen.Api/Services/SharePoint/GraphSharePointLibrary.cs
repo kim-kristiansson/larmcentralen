@@ -65,6 +65,8 @@ public sealed class GraphSharePointLibrary(HttpClient http, SharePointOptions op
         => await FindAsync(parentId, name, ct) ?? IdOf(await ReadAsync(HttpMethod.Post, $"{Item(parentId)}/children",
             Json(new JsonObject { ["name"] = name, ["folder"] = new JsonObject(), ["@microsoft.graph.conflictBehavior"] = "fail" }), ct));
 
+    public async Task<bool> ExistsAsync(string folderId, string name, CancellationToken ct) => await FindAsync(folderId, name, ct) is not null;
+
     private async Task<string?> FindAsync(string parentId, string name, CancellationToken ct)
     {
         using var found = await SendAsync(HttpMethod.Get, $"{Item(parentId)}:/{Uri.EscapeDataString(name)}?$select=id", null, ct);

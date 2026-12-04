@@ -3,6 +3,7 @@ using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Larmcentralen.Domain.Entities;
 using Markdig;
 using Markdig.Extensions.Alerts;
 using Markdig.Extensions.EmphasisExtras;
@@ -10,19 +11,24 @@ using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using A = DocumentFormat.OpenXml.Drawing;
 using MdTable = Markdig.Extensions.Tables.Table;
 using MdTableCell = Markdig.Extensions.Tables.TableCell;
 using MdTableRow = Markdig.Extensions.Tables.TableRow;
+using Pic = DocumentFormat.OpenXml.Drawing.Pictures;
+using Picture = Larmcentralen.Domain.Entities.Picture;
 using Table = DocumentFormat.OpenXml.Wordprocessing.Table;
 using TableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
 using TableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 
 namespace Larmcentralen.Application.Services.SharePoint;
 
 /// <summary>
 /// The Word copy of an instruktion, for reading and for SharePoint's search. Covers what the app's editor can write
 /// (see SolutionContent in Client.UI, which has the same Markdown pipeline). The Fara, Varning and Info boxes are
-/// paragraph styles with those names. Pictures and films become links, since only their address is in the text.
+/// paragraph styles with those names. The app's own pictures are in the file, with their Bildtext under them. Pictures
+/// and films from elsewhere become links, since only their address is in the text.
 /// </summary>
 public static class InstructionDocx
 {
@@ -37,7 +43,7 @@ public static class InstructionDocx
 
     private static readonly TimeZoneInfo Sweden = TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm");
 
-    public static byte[] Create(InstructionFile file)
+    public static byte[] Create(InstructionFile file, IReadOnlyDictionary<string, byte[]> pictures)
     {
         using var stream = new MemoryStream();
         using (var word = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -48,7 +54,7 @@ public static class InstructionDocx
             main.AddNewPart<StyleDefinitionsPart>().Styles = CreateStyles();
             var body = new Body();
             main.Document = new Document(body);
-            new Writer(main, body).Write(file);
+            new Writer(main, body, pictures).Write(file);
         }
         return stream.ToArray();
     }
@@ -61,10 +67,12 @@ public static class InstructionDocx
     /// <summary>Where a block is: the paragraph style of the box around it, and how deep in lists.</summary>
     private sealed record Place(string? Style = null, int Depth = -1);
 
-    private sealed class Writer(MainDocumentPart main, Body body)
+    private sealed class Writer(MainDocumentPart main, Body body, IReadOnlyDictionary<string, byte[]> pictures)
     {
         private const int BulletAbstract = 1, NumberAbstract = 2, BulletNumbering = 1;
         private readonly List<NumberingInstance> _numbered = [];
+        private readonly Dictionary<string, string> _pictureParts = [];
+        private int _drawings;
 
         public void Write(InstructionFile file)
         {
@@ -248,6 +256,12 @@ public static class InstructionDocx
                         break;
                     case LinkInline link:
                         var url = link.GetDynamicUrl?.Invoke() ?? link.Url;
+                        if (link.IsImage && Picture.NameInUrl(url) is { } name && pictures.TryGetValue(name, out var content)
+                            && Picture.SizeOf(content) is { } size)
+                        {
+                            WritePicture(name, content, size, link, to);
+                            break;
+                        }
                         WriteLink(url, to, format, (x, f) =>
                         {
                             if (link.IsImage) x.Append(TextRun(IsFilm(url) ? "Film: " : "Bild: ", f));
@@ -260,6 +274,53 @@ public static class InstructionDocx
                         break;
                 }
         }
+
+        /// <summary>The picture, never wider than the text or higher than about half a page, and its Bildtext on the line below.</summary>
+        private void WritePicture(string name, byte[] content, (int Width, int Height) size, LinkInline link, OpenXmlElement to)
+        {
+            if (!_pictureParts.TryGetValue(name, out var partId))
+            {
+                var part = main.AddImagePart(name.EndsWith(".png", StringComparison.Ordinal) ? ImagePartType.Png : ImagePartType.Jpeg);
+                using var stream = new MemoryStream(content);
+                part.FeedData(stream);
+                _pictureParts.Add(name, partId = main.GetIdOfPart(part));
+            }
+
+            // Word measures in EMU: 360 000 a centimetre, 9 525 a pixel.
+            const double maxWidth = 14 * 360_000, maxHeight = 12 * 360_000;
+            var scale = Math.Min(9_525, Math.Min(maxWidth / size.Width, maxHeight / size.Height));
+            long width = Math.Max(1, (long)(size.Width * scale)), height = Math.Max(1, (long)(size.Height * scale));
+            var id = (uint)++_drawings;
+            var text = Clean(PlainText(link));
+
+            to.Append(new Run(new Drawing(new Wp.Inline(
+                new Wp.Extent { Cx = width, Cy = height },
+                new Wp.DocProperties { Id = id, Name = $"Bild {id}", Description = text },
+                new Wp.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
+                new A.Graphic(new A.GraphicData(new Pic.Picture(
+                    new Pic.NonVisualPictureProperties(
+                        new Pic.NonVisualDrawingProperties { Id = id, Name = name },
+                        new Pic.NonVisualPictureDrawingProperties()),
+                    new Pic.BlipFill(new A.Blip { Embed = partId }, new A.Stretch(new A.FillRectangle())),
+                    new Pic.ShapeProperties(
+                        new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = width, Cy = height }),
+                        new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
+                { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+            { DistanceFromTop = 0, DistanceFromBottom = 0, DistanceFromLeft = 0, DistanceFromRight = 0 })));
+
+            if (text.Length > 0) to.Append(new Run(new Break()), TextRun(text, new Format(Italic: true)));
+            // What follows in the same paragraph, such as another picture, goes on its own line.
+            if (link.NextSibling is not null) to.Append(new Run(new Break()));
+        }
+
+        private static string PlainText(ContainerInline inlines) => string.Concat(inlines.Descendants().Select(i => i switch
+        {
+            LiteralInline literal => literal.Content.ToString(),
+            CodeInline code => code.Content,
+            HtmlEntityInline entity => entity.Transcoded.ToString(),
+            LineBreakInline => " ",
+            _ => ""
+        })).Trim();
 
         /// <summary>Only http and https become links. Anything else, such as a link inside the app, is kept as text.</summary>
         private void WriteLink(string? url, OpenXmlElement to, Format format, Action<OpenXmlElement, Format> write)

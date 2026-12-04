@@ -174,17 +174,17 @@ test("the Ruta menu applies, switches and removes a box, with the mouse and the 
   assert.equal(menu.hidden, false, "the button opens the menu");
   item("caution").click();
   assert.equal(menu.hidden, true, "choosing closes the menu");
-  assert.equal(interop.getMarkdown(handle), "> [!CAUTION]\n> Het yta.");
+  assert.equal(await interop.getMarkdown(handle), "> [!CAUTION]\n> Het yta.");
   assert.equal(button.dataset["kind"], "caution");
   assert.equal(button.title, "Ruta: Fara");
   assert.equal(item("caution").getAttribute("aria-checked"), "true");
 
   button.click();
   item("note").click();
-  assert.equal(interop.getMarkdown(handle), "> [!NOTE]\n> Het yta.", "switches the kind");
+  assert.equal(await interop.getMarkdown(handle), "> [!NOTE]\n> Het yta.", "switches the kind");
   button.click();
   item("none").click();
-  assert.equal(interop.getMarkdown(handle), "Het yta.", "Ingen ruta removes the box");
+  assert.equal(await interop.getMarkdown(handle), "Het yta.", "Ingen ruta removes the box");
   assert.equal(button.title, "Ruta");
 
   // Keyboard: ArrowDown on the button opens the menu and focuses the first item; arrows move; Escape returns focus.
@@ -195,7 +195,7 @@ test("the Ruta menu applies, switches and removes a box, with the mouse and the 
   key(document.activeElement!, "ArrowDown");
   assert.equal(document.activeElement, item("warning"));
   (document.activeElement as HTMLButtonElement).click();
-  assert.equal(interop.getMarkdown(handle), "> [!WARNING]\n> Het yta.");
+  assert.equal(await interop.getMarkdown(handle), "> [!WARNING]\n> Het yta.");
   key(button, "ArrowDown");
   assert.equal(document.activeElement, item("warning"), "the current kind gets focus");
   key(document.activeElement!, "Escape");

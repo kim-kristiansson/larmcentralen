@@ -115,7 +115,9 @@ public sealed class SharePointSync(ISharePointDocumentRepository repo, ISharePoi
     /// <summary>A new version of the file we know, in its new place when it has one, or else a new file. Returns its id.</summary>
     private async Task<string> PutAsync(Run run, SharePointDocument row, string folderId, InstructionFile file, CancellationToken ct)
     {
-        var content = file.ToBytes();
+        var pictures = await repo.GetPicturesAsync(Picture.NamesIn(file.Content), ct);
+        if (file.IsText) await PutPicturesAsync(run, pictures, ct);
+        var content = file.ToBytes(pictures);
         if (row.ItemId is { } id && await library.MoveAsync(id, folderId, file.Name, ct) && await library.UpdateAsync(id, content, ct))
             return id;
         // An upload replaces a file with the same name. That is right for one we have lost track of, but not for one of ours
@@ -123,6 +125,15 @@ public sealed class SharePointSync(ISharePointDocumentRepository repo, ISharePoi
         if (run.Rows.Values.Any(r => r != row && IsHere(r) && !r.Archived && string.Equals(r.Path, file.Path, StringComparison.OrdinalIgnoreCase)))
             throw new SharePointFileException("En annan fil har fortfarande namnet i SharePoint. Servern försöker igen.");
         return await library.UploadNewAsync(folderId, file.Name, content, ct);
+    }
+
+    /// <summary>The .md shows its pictures from the folder bilder beside it. A name always has the same content, so once is enough.</summary>
+    private async Task PutPicturesAsync(Run run, Dictionary<string, byte[]> pictures, CancellationToken ct)
+    {
+        if (pictures.Count == 0) return;
+        var folderId = await library.GetOrCreateFolderAsync(run.Folders.Markdown, Picture.Folder, ct);
+        foreach (var (name, content) in pictures)
+            if (!await library.ExistsAsync(folderId, name, ct)) await library.UploadNewAsync(folderId, name, content, ct);
     }
 
     /// <summary>The folder's id. It is renamed, moved or made when it has to be, once a round.</summary>

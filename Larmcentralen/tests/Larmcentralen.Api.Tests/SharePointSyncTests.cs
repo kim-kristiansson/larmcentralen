@@ -167,6 +167,27 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_picture_is_in_the_docx_and_once_in_the_folder_bilder_beside_the_md()
+    {
+        using var sent = await _api.PostAsync("api/pictures", new ByteArrayContent(PictureTests.Png()), Ct);
+        sent.EnsureSuccessStatusCode();
+        var name = Picture.NameOf(PictureTests.Png())!;
+        var id = await AddAsync(content: $"1. Stäng av\n\n   ![Brytaren](bilder/{name})");
+
+        Assert.Equal(new SharePointSyncResult(2, 0, 0), await SyncAsync());
+
+        Assert.Equal(PictureTests.Png(), _library.Files.Single(f => f.Name == name).Content);
+        Assert.Contains($"_Arkiv/_md/bilder/{name}", _library.Paths);
+        using (var word = WordprocessingDocument.Open(new MemoryStream(_library.Files.Single(f => f.Name.EndsWith(".docx")).Content), false))
+            Assert.Single(word.MainDocumentPart!.ImageParts);
+
+        var uploads = _library.Uploads;
+        await EditAsync(id, "Byt termoelement", $"1. Bryt strömmen\n\n   ![Brytaren](bilder/{name})");
+        await SyncAsync();
+        Assert.Equal(uploads + 2, _library.Uploads);
+    }
+
+    [Fact]
     public async Task A_deleted_instruktion_is_moved_to_the_archive()
     {
         var id = await AddAsync();
@@ -380,6 +401,10 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
             ![Skåp](https://example.com/skap.png)
 
+            ![Plinten till höger](bilder/PICTURE) ![](bilder/PICTURE)
+
+            ![Borta](bilder/0123456789abcdef0123456789abcdef.jpg)
+
             | Givare | Värde |
             | :- | -: |
             | TE-101 | 4–20 |
@@ -394,16 +419,21 @@ public sealed class SharePointSyncTests : IAsyncLifetime
             <b>inte html</b> &amp; slut
             """;
 
-        using var word = WordprocessingDocument.Open(new MemoryStream(InstructionDocx.Create(File("Byt \u0001givare", markdown))), false);
+        var name = Picture.NameOf(PictureTests.Png())!;
+        var file = File("Byt \u0001givare", markdown.Replace("PICTURE", name));
+        using var word = WordprocessingDocument.Open(
+            new MemoryStream(InstructionDocx.Create(file, new Dictionary<string, byte[]> { [name] = PictureTests.Png() })), false);
 
         Assert.Empty(new OpenXmlValidator().Validate(word, Ct).Select(e => $"{e.Path?.XPath}: {e.Description}"));
         var body = word.MainDocumentPart!.Document!.Body!;
         var styles = body.Descendants<DocumentFormat.OpenXml.Wordprocessing.ParagraphStyleId>().Select(s => s.Val!.Value).ToHashSet();
         Assert.Superset(new HashSet<string?> { "Title", "Subtitle", "Heading2", "Fara", "Varning", "Info", "Quote", "Kod", "ListParagraph" }, styles);
-        foreach (var text in new[] { "T101 M200.1 Hög temperatur", "Byt givare", "INS-00042", "Het yta!", "Handskar", "Vänta 10 minuter.", "Mer om mätningen", "☒ Klart", "☐ Kvar", "Bild: Skåp", "TE-101", "RESET 1", "<b>inte html</b> & slut", "larmet" })
+        foreach (var text in new[] { "T101 M200.1 Hög temperatur", "Byt givare", "INS-00042", "Het yta!", "Handskar", "Vänta 10 minuter.", "Mer om mätningen", "☒ Klart", "☐ Kvar", "Bild: Skåp", "Plinten till höger", "Bild: Borta", "TE-101", "RESET 1", "<b>inte html</b> & slut", "larmet" })
             Assert.Contains(text, body.InnerText);
         Assert.Equal(["https://example.com/m.pdf", "https://example.com/skap.png"],
             word.MainDocumentPart.HyperlinkRelationships.Select(h => h.Uri.ToString()).Order());
+        Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Drawing>().Count());
+        Assert.Single(word.MainDocumentPart.ImageParts);
     }
 
     private static InstructionFile File(string title, string content, string alarm = "Hög temperatur") => InstructionFile.All([new Solution
@@ -464,6 +494,8 @@ public sealed class SharePointSyncTests : IAsyncLifetime
             file.Content = content;
             return Task.FromResult(file.Id);
         }
+
+        public Task<bool> ExistsAsync(string folderId, string name, CancellationToken ct) => Task.FromResult(Named(Files, folderId, name) is not null);
 
         public Task<bool> UpdateAsync(string itemId, byte[] content, CancellationToken ct)
         {

@@ -223,6 +223,14 @@ code { font-family: var(--font-mono); }
 .rich-content pre code { background: none; padding: 0; font-weight: 400; font-size: inherit; }
 .rich-content del, .rich-content s { text-decoration-thickness: 0.1em; }
 .rich-content img, .rich-content video { display: block; max-width: 100%; height: auto; margin: 0.8em 0; border-radius: 6px; }
+/* Our own pictures, in the reader and the editor: the picture, its Bildtext, or that it isn't here yet. */
+.rich-content .picture { display: block; margin: 0.6em 0; }
+.rich-content .picture img { margin: 0; max-width: min(100%, 560px); max-height: 480px; width: auto; }
+.picture-open { display: block; max-width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; }
+.picture-text { display: block; margin-top: 6px; font-size: var(--text-md); line-height: 1.4; color: var(--ink-soft); }
+.picture-missing { display: none; max-width: 560px; padding: var(--space-5) var(--space-4); border: 2px dashed var(--border-strong); border-radius: var(--radius); color: var(--ink-soft); font-size: var(--text-md); }
+.rich-content .picture.is-missing img { display: none; }
+.picture.is-missing .picture-missing { display: block; }
 .rich-content .contains-task-list { list-style: none; padding-left: 0.5em; }
 .rich-content .task-list-item-checkbox { width: 1.1em; height: 1.1em; margin-right: 0.5em; vertical-align: -0.15em; }
 

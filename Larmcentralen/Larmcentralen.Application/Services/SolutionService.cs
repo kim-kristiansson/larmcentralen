@@ -9,7 +9,8 @@ namespace Larmcentralen.Application.Services;
 /// Solutions and their links to alarms. A solution can be shared by several alarms, and always
 /// has at least one: the last link cannot be removed, the solution is deleted instead.
 /// </summary>
-public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, IFeedbackRepository feedback) : ISolutionService
+public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, IFeedbackRepository feedback, IPictureRepository pictures)
+    : ISolutionService
 {
     public async Task<List<SolutionDto>> GetByAlarmIdAsync(int alarmId)
         => (await repo.GetByAlarmIdAsync(alarmId)).Select(ToDto).ToList();
@@ -24,6 +25,7 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, 
     {
         var ids = dto.AlarmIds ?? (dto.AlarmId is { } single ? [single] : null);
         var (linked, error) = await ResolveAlarmsAsync(ids);
+        error ??= await CheckPicturesAsync(dto.Content);
         if (error is not null) return SolutionWriteResult.Invalid(error);
 
         var solution = new Solution
@@ -46,6 +48,10 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, 
     {
         var solution = await repo.GetByIdWithDetailsAsync(id);
         if (solution is null) return SolutionWriteResult.NotFound();
+
+        // Linking it to another larm sends the same text again: that always goes.
+        if ((solution.Content ?? "") != (dto.Content ?? "") && await CheckPicturesAsync(dto.Content) is { } pictureError)
+            return SolutionWriteResult.Invalid(pictureError);
 
         var before = AlarmIdsOf(solution);
 
@@ -148,6 +154,16 @@ public class SolutionService(ISolutionRepository repo, IAlarmRepository alarms, 
         return missing.Count > 0
             ? (null, $"Larmet finns inte: {string.Join(", ", missing)}.")
             : (found, null);
+    }
+
+    /// <summary>The apps send the pictures first, so one that is missing here would be missing for everyone.</summary>
+    private async Task<string?> CheckPicturesAsync(string? content)
+    {
+        var names = Picture.NamesIn(content);
+        if (names.Count > Picture.MaxPerSolution) return $"En instruktion kan ha högst {Picture.MaxPerSolution} bilder.";
+        return (await pictures.UseAsync(names)).Count > 0
+            ? "En bild i texten finns inte på servern. Ta bort den och lägg till den igen."
+            : null;
     }
 
     private static List<int> AlarmIdsOf(Solution s) => s.Alarms.Select(a => a.Id).Order().ToList();

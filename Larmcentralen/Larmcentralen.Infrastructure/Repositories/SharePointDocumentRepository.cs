@@ -20,6 +20,9 @@ public class SharePointDocumentRepository(AppDbContext db) : ISharePointDocument
     public Task<List<SharePointFolder>> GetFoldersAsync(CancellationToken ct = default)
         => db.SharePointFolders.ToListAsync(ct);
 
+    public async Task<Dictionary<string, byte[]>> GetPicturesAsync(IReadOnlyCollection<string> names, CancellationToken ct = default)
+        => names.Count == 0 ? [] : await db.Pictures.AsNoTracking().Where(p => names.Contains(p.Name)).ToDictionaryAsync(p => p.Name, p => p.Content, ct);
+
     public void Add(SharePointDocument document) => db.SharePointDocuments.Add(document);
     public void Add(SharePointFolder folder) => db.SharePointFolders.Add(folder);
     public void Remove(SharePointFolder folder) => db.SharePointFolders.Remove(folder);

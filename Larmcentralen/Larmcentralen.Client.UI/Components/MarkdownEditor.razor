@@ -1,5 +1,6 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject Pictures Pictures
 @* Word-like editing with the locally bundled Milkdown (js/milkdown-interop.js, built from scripts/src).
    Stores Markdown; nobody types markup. The toolbar is fixed above the text. Buttons start disabled and
    are switched on by the script once the editor runs. *@
@@ -67,6 +68,12 @@
             <button type="button" data-cmd="table" title="Tabell (3 × 3)" aria-label="Infoga tabell" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 15h18M9 4v16M15 4v16" /></svg>
             </button>
+            @if (AllowPictures)
+            {
+                <button type="button" data-cmd="picture" title="Bild" aria-label="Infoga bild" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4" /></svg>
+                </button>
+            }
             <button type="button" data-cmd="link" title="Länk (Ctrl+K)" aria-label="Länk" aria-pressed="false" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></svg>
             </button>
@@ -79,6 +86,13 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
             </button>
         </div>
+        @* Why a picture couldn't be added: the script shows the one that fits. In the toolbar, so it is seen wherever the text is. *@
+        <p class="md-picture-error" data-problem="type" role="alert" hidden>Det går bara att lägga till JPG, PNG och WebP. Är det en HEIC-bild från en iPhone, spara den som JPG först.</p>
+        <p class="md-picture-error" data-problem="size" role="alert" hidden>Bilden är för stor. Den får vara högst 25 MB.</p>
+        <p class="md-picture-error" data-problem="broken" role="alert" hidden>Bilden gick inte att läsa. Filen kan vara skadad.</p>
+        <p class="md-picture-error" data-problem="many" role="alert" hidden>En instruktion kan ha högst @PictureStore.MaxPerSolution bilder.</p>
+        <p class="md-picture-error" data-problem="failed" role="alert" hidden>Bilden kunde inte läggas till. Försök igen.</p>
+        <p class="md-picture-error" data-problem="notallowed" role="alert" hidden>Det går inte att lägga till bilder i ett förslag än.</p>
     </div>
 
     <div class="md-linkbar" hidden>
@@ -91,6 +105,23 @@
         <button type="button" class="btn btn-small" data-link="cancel">Avbryt</button>
         <p class="md-link-error" role="alert" hidden>Länken måste börja med https:// eller http://, eller vara en sökväg i appen.</p>
     </div>
+
+    @if (AllowPictures)
+    {
+        <input type="file" class="md-picture-file" accept="image/jpeg,image/png,image/webp" aria-label="Välj bild" hidden />
+    }
+    @* Copied by the script to under the selected picture. *@
+    <span class="md-picturebar" data-missing="@SolutionContent.MissingPicture" data-hint="Klicka på bilden för att skriva en bildtext" hidden>
+        <label>
+            <span>Bildtext (valfri)</span>
+            <input type="text" maxlength="300" autocomplete="off" />
+        </label>
+        @if (AllowPictures)
+        {
+            <button type="button" class="btn btn-small" data-picture="replace">Byt bild</button>
+        }
+        <button type="button" class="btn btn-small btn-danger-outline" data-picture="remove">Ta bort</button>
+    </span>
 
     <div class="md-surface"></div>
 </div>
@@ -106,10 +137,13 @@
     private string? _loadError;
     /// <summary>Set by DisposeAsync. The editor starts asynchronously, so the page can close while it starts.</summary>
     private bool _disposed;
+    private DotNetObjectReference<MarkdownEditor>? _self;
 
     /// <summary>The Markdown the editor starts with. Read the current text with <see cref="GetMarkdownAsync"/>.</summary>
     [Parameter] public string? InitialMarkdown { get; set; }
     [Parameter] public string Placeholder { get; set; } = "Skriv instruktionen här…";
+    /// <summary>Whether pictures can be added. The page must then send them before the text (<see cref="Sync.Pictures.SendNewAsync"/>).</summary>
+    [Parameter] public bool AllowPictures { get; set; }
     /// <summary>Accessible name of the text area, read by screen readers.</summary>
     [Parameter] public string Label { get; set; } = "Instruktion, steg för steg";
 
@@ -125,7 +159,8 @@
                 return;
             }
             _module = module;
-            var editor = await module.InvokeAsync<IJSObjectReference>("create", _root, InitialMarkdown ?? "", Placeholder, Label);
+            if (AllowPictures) _self = DotNetObjectReference.Create(this);
+            var editor = await module.InvokeAsync<IJSObjectReference>("create", _root, InitialMarkdown ?? "", Placeholder, Label, _self);
             if (_disposed)
             {
                 // The page closed while the editor was starting: DisposeAsync found nothing to clean up, so do it here.
@@ -163,10 +198,15 @@
         }
     }
 
+    /// <summary>Called by the script with a picture it has shrunk. Kept on this device until the text is saved.</summary>
+    [JSInvokable]
+    public Task<string> SavePicture(byte[] content) => Pictures.AddAsync(content);
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
         _disposed = true;
+        _self?.Dispose();
         var (module, editor) = (_module, _editor);
         _module = null;
         _editor = null;

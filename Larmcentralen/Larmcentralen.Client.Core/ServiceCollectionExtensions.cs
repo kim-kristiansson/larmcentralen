@@ -14,7 +14,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers the API client, local store, recent alarms, the knowledge base, the incoming alarms (Aviseringar),
     /// the live connection to the API (LiveUpdates), this device's own choices and what operators send about the
-    /// instruktioner (OperatorFeedback, with its offline outbox).
+    /// instruktioner (OperatorFeedback, with its offline outbox), and the pictures in them (Pictures).
     /// A host can register its own <see cref="INetworkStatus"/>; the default assumes the network is up.
     /// </summary>
     public static IServiceCollection AddLarmcentralenClient(
@@ -36,9 +36,11 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(sp => new LarmApiClient(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName)));
         services.TryAddSingleton(_ => new LocalStore(databasePath));
+        services.TryAddSingleton(_ => new PictureStore(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, "bilder")));
         services.TryAddSingleton<RecentAlarms>();
         services.TryAddSingleton<INetworkStatus, AlwaysOnlineNetworkStatus>();
         services.TryAddSingleton<KnowledgeBase>();
+        services.TryAddSingleton<Pictures>();
         services.TryAddSingleton<AlarmFeed>();
         services.TryAddSingleton<LiveUpdates>();
         services.TryAddSingleton<DevicePreferences>();

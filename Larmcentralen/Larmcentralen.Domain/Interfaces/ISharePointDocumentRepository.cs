@@ -13,6 +13,9 @@ public interface ISharePointDocumentRepository
     /// <summary>The folders of avdelningar and units, tracked.</summary>
     Task<List<SharePointFolder>> GetFoldersAsync(CancellationToken ct = default);
 
+    /// <summary>The pictures with those names. One that is missing is left out.</summary>
+    Task<Dictionary<string, byte[]>> GetPicturesAsync(IReadOnlyCollection<string> names, CancellationToken ct = default);
+
     void Add(SharePointDocument document);
     void Add(SharePointFolder folder);
     void Remove(SharePointFolder folder);

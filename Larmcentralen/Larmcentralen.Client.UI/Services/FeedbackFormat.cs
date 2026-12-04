@@ -9,7 +9,7 @@ public enum DiffKind { Same, Removed, Added }
 public readonly record struct DiffLine(DiffKind Kind, string Text);
 
 /// <summary>Text for Från operatörerna (förslag, synpunkter) and the line diff of a förslag.</summary>
-public static class FeedbackFormat
+public static partial class FeedbackFormat
 {
     /// <summary>"2 dec", or "2 dec 2025" in another year. Never the time of day.</summary>
     public static string Day(DateOnly date, DateOnly? today = null)
@@ -36,7 +36,7 @@ public static class FeedbackFormat
     /// <summary>
     /// A line diff of two Markdown texts (longest common subsequence of the lines), for "Skillnader" on a förslag.
     /// Blank lines are left out: Markdown uses them only to separate blocks. Within a changed stretch the removed
-    /// lines come first, then the added ones.
+    /// lines come first, then the added ones. Our own pictures are shown as "[Bild: Bildtext]".
     /// </summary>
     public static IReadOnlyList<DiffLine> LineDiff(string? before, string? after)
     {
@@ -63,8 +63,11 @@ public static class FeedbackFormat
             else
                 result.Add(new DiffLine(DiffKind.Added, b[y++]));
         }
-        return result;
+        return result.ConvertAll(l => l with { Text = PictureInText().Replace(l.Text, m => m.Groups[1].Length > 0 ? $"[Bild: {m.Groups[1]}]" : "[Bild]") });
     }
+
+    [GeneratedRegex(@"!\[((?:\\.|[^\]\\])*)\]\(bilder/[0-9a-f]{32}\.(?:jpg|png)\)")]
+    private static partial Regex PictureInText();
 
     /// <summary>The editor writes a space at the edge of a text as "&amp;#x20;". It means nothing to the reader, so a
     /// space typed first or last in a step is neither shown as a code nor counted as a change.</summary>

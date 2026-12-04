@@ -472,6 +472,24 @@ public class LarmApiClient(HttpClient http)
         await EnsureSuccessAsync(response, ct);
     }
 
+    /// <summary>A picture in an instruktion, or null when the server doesn't have it.</summary>
+    public async Task<byte[]?> GetPictureAsync(string name, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/pictures/{name}", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    /// <summary>Sends a JPG or PNG. One the server already has is fine too.</summary>
+    public async Task SendPictureAsync(byte[] content, CancellationToken ct = default)
+    {
+        using var body = new ByteArrayContent(content);
+        body.Headers.ContentType = new("application/octet-stream");
+        using var response = await http.PostAsync("api/pictures", body, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     /// <summary>Downloads the alarm and its solutions as a .docx.</summary>
     public async Task<(byte[] Bytes, string FileName)> ExportAlarmAsync(int alarmId, CancellationToken ct = default)
     {

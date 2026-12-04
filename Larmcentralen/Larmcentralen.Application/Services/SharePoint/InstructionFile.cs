@@ -154,7 +154,9 @@ public sealed partial class InstructionFile
         ["LcHash"] = Hash
     };
 
-    public byte[] ToBytes() => IsText ? Encoding.UTF8.GetBytes(Markdown) : InstructionDocx.Create(this);
+    /// <param name="pictures">The pictures in the text, by name. They go into the .docx; the .md only names them.</param>
+    public byte[] ToBytes(IReadOnlyDictionary<string, byte[]> pictures)
+        => IsText ? Encoding.UTF8.GetBytes(Markdown) : InstructionDocx.Create(this, pictures);
 
     /// <summary>The text exactly as in the app, after a small header so the file makes sense on its own.</summary>
     private string Markdown

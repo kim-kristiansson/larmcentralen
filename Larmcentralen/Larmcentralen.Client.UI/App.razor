@@ -3,6 +3,7 @@
 @inject AlarmFeed Feed
 @inject LiveUpdates Live
 @inject OperatorFeedback Feedback
+@inject Pictures Pictures
 @* Root component. Hosts (Blazor Hybrid today, a web app later) render this. *@
 
 @if (_ready)
@@ -55,6 +56,8 @@ else
             await Feed.InitializeAsync();
             // Votes, synpunkter and förslag written offline wait in the outbox; they go after the next sync.
             await Feedback.InitializeAsync();
+            // The pictures in the instruktioner are fetched after each sync.
+            Pictures.Start();
             _ready = true;
             Kb.StartBackgroundSync(SyncInterval);
             // Hears at once when an alarm comes in or the data changes; the timed sync stays as a safety net.

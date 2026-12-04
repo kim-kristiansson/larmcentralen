@@ -55,6 +55,7 @@ builder.Services.AddScoped<IEquipmentTypeRepository, EquipmentTypeRepository>();
 builder.Services.AddScoped<IAlarmEventRepository, AlarmEventRepository>();
 builder.Services.AddScoped<IStatisticsRepository, StatisticsRepository>();
 builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();
+builder.Services.AddScoped<IPictureRepository, PictureRepository>();
 
 // Services
 builder.Services.AddScoped<IAreaService, AreaService>();
@@ -75,7 +76,7 @@ builder.Services.AddScoped<IAlarmEventService, AlarmEventService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 // Votes, synpunkter and förslag from operators (Från operatörerna).
 builder.Services.AddScoped<IFeedbackService, FeedbackService>();
-// Erases what has been in the bin (Papperskorg) longer than 30 days.
+// Erases what has been in the bin (Papperskorg), and pictures nothing uses, longer than 30 days.
 builder.Services.AddHostedService<TrashEraseService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<SmsAlarmService>();

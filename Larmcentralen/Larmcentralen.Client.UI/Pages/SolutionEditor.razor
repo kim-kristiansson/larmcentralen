@@ -3,6 +3,7 @@
 @inherits KnowledgeBaseComponent
 @inject BackNavigation Back
 @inject OperatorFeedback Feedback
+@inject Pictures Pictures
 
 <PageTitle>@(IsNew ? "Ny instruktion" : "Redigera instruktion") · Larmcentralen</PageTitle>
 
@@ -90,7 +91,7 @@ else
 
         <div class="field">
             <span class="field-label">Instruktion, steg för steg</span>
-            <MarkdownEditor @ref="_editor" InitialMarkdown="@_initialMarkdown" />
+            <MarkdownEditor @ref="_editor" InitialMarkdown="@_initialMarkdown" AllowPictures="true" />
         </div>
 
         @if (Sharing)
@@ -382,6 +383,9 @@ else
             var time = string.IsNullOrWhiteSpace(_form.EstimatedTime) ? null : _form.EstimatedTime.Trim();
             // Only send links to a server that knows about sharing; older ones keep their single AlarmId.
             List<int>? alarmIds = Sharing ? _selected.Order().ToList() : null;
+
+            // First, so a saved text never shows a picture that isn't there.
+            await Pictures.SendNewAsync(content, _initialMarkdown);
 
             if (_suggestion is { } suggestion)
             {

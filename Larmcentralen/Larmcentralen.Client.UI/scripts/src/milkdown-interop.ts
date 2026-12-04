@@ -16,7 +16,7 @@ import {
 import { toggleStrikethroughCommand, insertTableCommand, addRowAfterCommand } from "@milkdown/kit/preset/gfm";
 import { undoCommand, redoCommand } from "@milkdown/kit/plugin/history";
 import { $prose, callCommand } from "@milkdown/kit/utils";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { findWrapping, liftTarget } from "@milkdown/kit/prose/transform";
 import type { MarkType, Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
@@ -24,12 +24,18 @@ import { readTable, nextCellOrNewRow } from "./table-tools";
 import { createTableOverlay } from "./table-overlay";
 import { createEditor, markdownOf } from "./editor-setup";
 import { isAllowedUrl } from "./url";
+import {
+  countPictures, insertPicture, isOwnPicture, MAX_PICTURES, pastedFiles, PICTURE_PREFIX, PictureError, pictureSpot, replacePicture, shrink,
+  type PictureProblem,
+} from "./picture";
 import type { AlertKind } from "./alerts";
 
 export { isAllowedUrl } from "./url";
 
 export interface MarkdownEditorHandle {
   editor: Editor;
+  /** Settles when the pictures being added are in the text. */
+  settled: () => Promise<void>;
   dispose: () => void;
 }
 
@@ -45,7 +51,19 @@ interface ToolbarState {
   codeBlock: boolean;
 }
 
-export async function create(root: HTMLElement, markdown: string, placeholder: string, label = "Instruktion"): Promise<MarkdownEditorHandle> {
+/** The Razor component, which keeps the files. */
+interface PictureKeeper {
+  invokeMethodAsync(method: "SavePicture", content: Uint8Array): Promise<string>;
+}
+
+/** `keeper` is null where pictures can't be added (förslag); those already in the text still show. */
+export async function create(
+  root: HTMLElement,
+  markdown: string,
+  placeholder: string,
+  label = "Instruktion",
+  keeper: PictureKeeper | null = null,
+): Promise<MarkdownEditorHandle> {
   const surface = root.querySelector<HTMLElement>(".md-surface");
   const toolbar = root.querySelector<HTMLElement>(".md-toolbar");
   const linkBar = root.querySelector<HTMLElement>(".md-linkbar");
@@ -81,8 +99,118 @@ export async function create(root: HTMLElement, markdown: string, placeholder: s
       }),
   );
 
+  // --- Pictures ---------------------------------------------------------------------------------
+  const fileInput = root.querySelector<HTMLInputElement>(".md-picture-file");
+  const pictureBar = root.querySelector<HTMLElement>(".md-picturebar");
+  const pictureErrors = Array.from(root.querySelectorAll<HTMLElement>(".md-picture-error"));
+  const dropLine = document.createElement("div");
+  dropLine.className = "md-drop-line";
+  dropLine.hidden = true;
+  let replacing = false;
+  let adding: Promise<void> = Promise.resolve();
+  let closed = false;
+
+  const showPictureProblem = (problem: PictureProblem | null): void => {
+    for (const e of pictureErrors) e.hidden = e.dataset["problem"] !== problem;
+  };
+
+  const pickPicture = (replace: boolean): void => {
+    replacing = replace;
+    if (!fileInput) return;
+    fileInput.multiple = !replace;
+    fileInput.value = "";
+    fileInput.click();
+  };
+
+  /** One after another, in the order they came. */
+  function addPictures(files: File[], replace = false): void {
+    adding = adding.then(async () => {
+      showPictureProblem(null);
+      for (const file of files) {
+        try {
+          if (!keeper) throw new PictureError("notallowed");
+          if (!replace && countPictures(view().state.doc) >= MAX_PICTURES) throw new PictureError("many");
+          const name = await keeper.invokeMethodAsync("SavePicture", await shrink(file));
+          if (closed) return;
+          const { state } = view();
+          const { selection } = state;
+          const selected = selection instanceof NodeSelection && isOwnPicture(String(selection.node.attrs["src"] ?? ""));
+          view().dispatch(replace && selected ? replacePicture(state, selection.from, PICTURE_PREFIX + name) : insertPicture(state, PICTURE_PREFIX + name));
+        } catch (e) {
+          if (closed) return;
+          if (!(e instanceof PictureError)) console.error(e);
+          showPictureProblem(e instanceof PictureError ? e.problem : "failed");
+          return;
+        }
+      }
+      view().focus();
+    });
+  }
+
+  /** Files from outside, not a picture or text dragged within the editor (which the browser may also offer as a file). */
+  const draggedFromOutside = (v: EditorView, e: DragEvent): boolean => !v.dragging && !!e.dataTransfer?.types.includes("Files");
+  const dropPos = (v: EditorView, e: DragEvent): number => v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? v.state.doc.content.size;
+
+  const picturePlugin = $prose(
+    () =>
+      new Plugin({
+        key: new PluginKey("larm-pictures"),
+        props: {
+          handleKeyDown: (v, e) => {
+            // Enter on a selected picture goes on after it, instead of replacing it.
+            const { selection } = v.state;
+            if (e.key === "Enter" && selection instanceof NodeSelection && selection.node.type.name === "image")
+              v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, selection.to)));
+            return false;
+          },
+          handleDOMEvents: {
+            paste: (_, e) => {
+              const files = pastedFiles(e.clipboardData);
+              if (!files) return false;
+              e.preventDefault();
+              addPictures(files);
+              return true;
+            },
+            dragover: (v, e) => {
+              if (!draggedFromOutside(v, e)) return false;
+              e.preventDefault();
+              if (!keeper) return true;
+              if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+              const spot = pictureSpot(v.state.doc, dropPos(v, e));
+              dropLine.style.top = `${v.coordsAtPos(spot.pos, -1).bottom - surface.getBoundingClientRect().top + 2}px`;
+              dropLine.hidden = false;
+              return true;
+            },
+            dragleave: (v, e) => {
+              if (!(e.relatedTarget instanceof Node && v.dom.contains(e.relatedTarget))) dropLine.hidden = true;
+              return false;
+            },
+            drop: (v, e) => {
+              dropLine.hidden = true;
+              if (!draggedFromOutside(v, e)) return false;
+              // Always, or the WebView opens the file instead of the app.
+              e.preventDefault();
+              const files = Array.from(e.dataTransfer?.files ?? []);
+              if (files.length === 0) return true;
+              v.dispatch(v.state.tr.setSelection(TextSelection.near(v.state.doc.resolve(dropPos(v, e)))));
+              addPictures(files);
+              return true;
+            },
+          },
+        },
+      }),
+  );
+
   const editor = await createEditor(surface, markdown, {
-    plugins: [toolbarPlugin, placeholderPlugin],
+    plugins: [toolbarPlugin, placeholderPlugin, picturePlugin],
+    ...(pictureBar && {
+      pictures: {
+        bar: pictureBar,
+        missing: pictureBar.dataset["missing"] ?? "",
+        hint: pictureBar.dataset["hint"] ?? "",
+        replace: () => pickPicture(true),
+      },
+    }),
     config: (ctx) => {
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
@@ -149,6 +277,7 @@ export async function create(root: HTMLElement, markdown: string, placeholder: s
       else run(createCodeBlockCommand.key);
     },
     table: () => insertTable(),
+    picture: () => pickPicture(false),
 
     link: () => openLinkBar(),
     undo: () => run(undoCommand.key),
@@ -447,6 +576,13 @@ export async function create(root: HTMLElement, markdown: string, placeholder: s
     nextCellOrNewRow(v.state, v.dispatch, () => run(addRowAfterCommand.key), () => view().state);
   };
 
+  const onFilesPicked = (): void => {
+    const files = Array.from(fileInput?.files ?? []);
+    if (files.length > 0) addPictures(files, replacing);
+  };
+  fileInput?.addEventListener("change", onFilesPicked);
+  surface.append(dropLine);
+
   surface.addEventListener("keydown", onEditorKey);
   surface.addEventListener("keydown", onTableTab, true);
   for (const b of buttons) b.disabled = false;
@@ -458,7 +594,11 @@ export async function create(root: HTMLElement, markdown: string, placeholder: s
 
   return {
     editor,
+    settled: () => adding,
     dispose: () => {
+      closed = true;
+      fileInput?.removeEventListener("change", onFilesPicked);
+      dropLine.remove();
       toolbar.removeEventListener("mousedown", keepSelection);
       toolbar.removeEventListener("keydown", onToolbarKey);
       boxMenu.removeEventListener("click", onBoxMenuClick);
@@ -478,9 +618,9 @@ export async function create(root: HTMLElement, markdown: string, placeholder: s
   };
 }
 
-/** The document as Markdown, without trailing blank lines. */
-/** The document as Markdown (links and images with a refused address are removed first). */
-export function getMarkdown(handle: MarkdownEditorHandle): string {
+/** The document as Markdown (links and images with a refused address are removed first). Waits for pictures being added. */
+export async function getMarkdown(handle: MarkdownEditorHandle): Promise<string> {
+  await handle.settled();
   return markdownOf(handle.editor);
 }
 

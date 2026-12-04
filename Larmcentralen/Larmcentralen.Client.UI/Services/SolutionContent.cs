@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Larmcentralen.Client.Core.Storage;
 using Markdig;
 using Markdig.Extensions.EmphasisExtras;
 using Markdig.Renderers;
@@ -34,6 +35,9 @@ public static partial class SolutionContent
         .DisableHtml()
         .Build();
 
+    /// <summary>Shown instead of a picture this device doesn't have yet.</summary>
+    public const string MissingPicture = "Bilden är inte hämtad än.";
+
     /// <summary>True when there is nothing to show: no content, or only whitespace (non-breaking and zero-width too).</summary>
     public static bool IsEmpty(string? content)
         => string.IsNullOrWhiteSpace(content) || string.IsNullOrWhiteSpace(content.Replace('\u00A0', ' ').Replace("\u200B", ""));
@@ -52,7 +56,7 @@ public static partial class SolutionContent
         using var writer = new StringWriter();
         var renderer = new HtmlRenderer(writer);
         Pipeline.Setup(renderer);
-        renderer.ObjectRenderers.Replace<LinkInlineRenderer>(new VideoAwareLinkRenderer());
+        renderer.ObjectRenderers.Replace<LinkInlineRenderer>(new MediaLinkRenderer());
         renderer.Render(document);
         writer.Flush();
         return writer.ToString();
@@ -107,12 +111,20 @@ public static partial class SolutionContent
         }
     }
 
-    /// <summary>Renders ![text](film.mp4) as a video with controls; every other link or image as usual.</summary>
-    private sealed class VideoAwareLinkRenderer : LinkInlineRenderer
+    /// <summary>
+    /// Our own pictures with their Bildtext, and a button around them that opens them large (PictureViewer).
+    /// ![text](film.mp4) as a video with controls; every other link or image as usual.
+    /// </summary>
+    private sealed class MediaLinkRenderer : LinkInlineRenderer
     {
         protected override void Write(HtmlRenderer renderer, LinkInline link)
         {
             var url = link.GetDynamicUrl?.Invoke() ?? link.Url;
+            if (link.IsImage && PictureStore.NameInUrl(url) is not null)
+            {
+                WritePicture(renderer, link, url!);
+                return;
+            }
             if (!link.IsImage || !IsVideoUrl(url))
             {
                 base.Write(renderer, link);
@@ -132,6 +144,28 @@ public static partial class SolutionContent
             // Fallback text (the alt text) for a WebView that can't play the file.
             renderer.WriteChildren(link);
             renderer.Write("</video>");
+        }
+
+        private static void WritePicture(HtmlRenderer renderer, LinkInline link, string url)
+        {
+            // In a link, a click follows the link.
+            var linked = link.Parent is LinkInline;
+            var text = string.Concat(link.Descendants().Select(i => i switch
+            {
+                LiteralInline literal => literal.Content.ToString(),
+                CodeInline code => code.Content,
+                HtmlEntityInline entity => entity.Transcoded.ToString(),
+                _ => ""
+            })).Trim();
+            renderer.Write("<span class=\"picture\">");
+            if (!linked) renderer.Write("<button type=\"button\" class=\"picture-open\" title=\"Visa större\">");
+            renderer.Write("<img src=\"").WriteEscapeUrl(url);
+            renderer.Write("\" alt=\"").WriteEscape(text.Length > 0 ? text : "Bild").Write("\">");
+            if (!linked) renderer.Write("</button>");
+            renderer.Write("<span class=\"picture-missing\">").WriteEscape(MissingPicture).Write("</span>");
+            // Screen readers get it from the picture.
+            if (text.Length > 0) renderer.Write("<span class=\"picture-text\" aria-hidden=\"true\">").WriteEscape(text).Write("</span>");
+            renderer.Write("</span>");
         }
     }
 

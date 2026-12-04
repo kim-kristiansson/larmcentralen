@@ -15,6 +15,8 @@ public interface ISharePointLibrary
     /// <summary>The folder with that name in another folder. Creates it when it is missing.</summary>
     Task<string> GetOrCreateFolderAsync(string parentId, string name, CancellationToken ct);
 
+    Task<bool> ExistsAsync(string folderId, string name, CancellationToken ct);
+
     /// <summary>Uploads a file by name (a file that already has the name gets a new version). Returns its id.</summary>
     Task<string> UploadNewAsync(string folderId, string name, byte[] content, CancellationToken ct);
 

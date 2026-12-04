@@ -1,0 +1,11 @@
+/* Everything in it closes it, so there is nothing to aim for. */
+.picture-viewer {
+  max-width: 96vw; max-height: 96vh; padding: var(--space-3); cursor: zoom-out;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
+}
+.picture-viewer[open] { display: grid; gap: var(--space-3); justify-items: center; }
+.picture-viewer::backdrop { background: var(--scrim); }
+.picture-viewer .btn { justify-self: end; }
+.picture-viewer img { display: block; max-width: 100%; max-height: calc(96vh - 160px); border-radius: var(--radius-sm); }
+.viewer-text { margin: 0; font-size: var(--text-lg); }
+.viewer-text[hidden] { display: none; }

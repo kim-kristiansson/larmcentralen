@@ -51,6 +51,22 @@ public class SolutionContentTests
         => Assert.DoesNotContain(tag, SolutionContent.ToHtml(markdown));
 
     [Fact]
+    public void Our_own_picture_has_its_bildtext_and_opens_large()
+    {
+        const string url = "bilder/0123456789abcdef0123456789abcdef.jpg";
+        var html = SolutionContent.ToHtml($"![Skåp \"A\" <b>]({url})");
+        Assert.Contains($"class=\"picture-open\" title=\"Visa större\"><img src=\"{url}\" alt=\"Skåp &quot;A&quot; &lt;b&gt;\">", html);
+        Assert.Contains("aria-hidden=\"true\">Skåp &quot;A&quot; &lt;b&gt;</span>", html);
+        Assert.Contains(SolutionContent.MissingPicture, html);
+
+        var without = SolutionContent.ToHtml($"![]({url})");
+        Assert.Contains("alt=\"Bild\"", without);
+        Assert.DoesNotContain("picture-text", without);
+        Assert.DoesNotContain("picture", SolutionContent.ToHtml("![Skåp](https://example.com/a.png)"));
+        Assert.DoesNotContain("<button", SolutionContent.ToHtml($"[![Skåp]({url})](https://example.com)"));
+    }
+
+    [Fact]
     public void Strikethrough_from_the_editor_is_rendered()
         => Assert.Contains("<del>gammalt</del>", SolutionContent.ToHtml("~~gammalt~~"));
     [Fact]
