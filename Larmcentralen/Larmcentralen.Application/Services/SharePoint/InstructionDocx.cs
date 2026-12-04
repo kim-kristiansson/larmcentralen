@@ -71,7 +71,7 @@ public static class InstructionDocx
             var changed = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(file.ChangedAt, DateTimeKind.Utc), Sweden);
             body.Append(StyledText("Title", file.Heading));
             if (!file.Heading.EndsWith(file.Title, StringComparison.OrdinalIgnoreCase)) body.Append(StyledText("Subtitle", file.Title));
-            body.Append(StyledText("Uppgifter", $"{file.UnitName} · {file.Areas} · Uppdaterad {changed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"));
+            body.Append(StyledText("Uppgifter", $"{file.Units} · {file.Areas} · Uppdaterad {changed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"));
             body.Append(StyledText("Uppgifter", "Kopia från Larmcentralen. Ändras bara i appen, så en utskrift kan vara gammal."));
 
             WriteBlocks(Markdown.Parse(file.Content, Pipeline), new Place());

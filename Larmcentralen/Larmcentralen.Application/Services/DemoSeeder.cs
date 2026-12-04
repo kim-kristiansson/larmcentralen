@@ -64,24 +64,24 @@ public class DemoSeeder(
 
     // The plant. Names say (demo) so nobody mistakes it for a real line.
 
-    private sealed record Unit(string Title, string DisplayName, string Type, string Area);
+    private sealed record Unit(string Title, string Type, string Area);
 
     private static readonly string[] AreaNames = ["Nordlinjen (demo)", "Sydlinjen (demo)", "Tvätthallen (demo)"];
 
     private static readonly Unit[] Units =
     [
-        new("T901", "Härdugn 1", "Härdugn", "Nordlinjen (demo)"),
-        new("T902", "Härdugn 2", "Härdugn", "Nordlinjen (demo)"),
-        new("A901", "Anlöpningsugn 1", "Anlöpningsugn", "Nordlinjen (demo)"),
-        new("T903", "Härdugn 3", "Härdugn", "Sydlinjen (demo)"),
-        new("T904", "Härdugn 4", "Härdugn", "Sydlinjen (demo)"),
-        new("A902", "Anlöpningsugn 2", "Anlöpningsugn", "Sydlinjen (demo)"),
-        new("A903", "Anlöpningsugn 3", "Anlöpningsugn", "Sydlinjen (demo)"),
-        new("W901", "Tvätt 1", "Tvätt", "Tvätthallen (demo)"),
-        new("W902", "Tvätt 2", "Tvätt", "Tvätthallen (demo)"),
-        new("L901", "Laddvagn", "Övrigt", "Nordlinjen (demo)"),
-        new("KV901", "Kylvattencentral", "Övrigt", "Tvätthallen (demo)"),
-        new("PLC901", "Styrsystem", "Övrigt", "Sydlinjen (demo)"),
+        new("T901", "Härdugn", "Nordlinjen (demo)"),
+        new("T902", "Härdugn", "Nordlinjen (demo)"),
+        new("A901", "Anlöpningsugn", "Nordlinjen (demo)"),
+        new("T903", "Härdugn", "Sydlinjen (demo)"),
+        new("T904", "Härdugn", "Sydlinjen (demo)"),
+        new("A902", "Anlöpningsugn", "Sydlinjen (demo)"),
+        new("A903", "Anlöpningsugn", "Sydlinjen (demo)"),
+        new("W901", "Tvätt", "Tvätthallen (demo)"),
+        new("W902", "Tvätt", "Tvätthallen (demo)"),
+        new("L901", "Övrigt", "Nordlinjen (demo)"),
+        new("KV901", "Övrigt", "Tvätthallen (demo)"),
+        new("PLC901", "Övrigt", "Sydlinjen (demo)"),
     ];
 
     /// <summary>
@@ -252,11 +252,11 @@ public class DemoSeeder(
 
         var areaIds = new Dictionary<string, int>();
         foreach (var name in AreaNames)
-            areaIds[name] = Ok(await areas.CreateAsync(new CreateAreaDto(name, null, null, null)), $"Avdelningen {name}").Id;
+            areaIds[name] = Ok(await areas.CreateAsync(new CreateAreaDto(name, null, null)), $"Avdelningen {name}").Id;
 
         var unitIds = new Dictionary<string, int>();
         foreach (var u in Units)
-            unitIds[u.Title] = Ok(await equipment.CreateAsync(new CreateEquipmentDto(u.Title, u.DisplayName, null, null, areaIds[u.Area], u.Type)),
+            unitIds[u.Title] = Ok(await equipment.CreateAsync(new CreateEquipmentDto(u.Title, null, null, areaIds[u.Area], u.Type)),
                 $"Enheten {u.Title}").Id;
 
         // One alarm row per unit and template. Priorities vary a little between units, as they do in a real list.

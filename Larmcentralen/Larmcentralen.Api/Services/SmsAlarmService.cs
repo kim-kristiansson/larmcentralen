@@ -72,7 +72,7 @@ public partial class SmsAlarmService(
             // Not documented yet: add the unit the way the import does, beside the alarm system's other units.
             if (await OcssAreaAsync() is not { } areaId)
                 return Done($"Enheten {equipment} finns inte, och larmsystemets enheter (kategori OCSS) finns inte på en enda avdelning att lägga den på.");
-            var created = await equipmentService.CreateAsync(new CreateEquipmentDto(equipment, null, OcssCategory, null, areaId));
+            var created = await equipmentService.CreateAsync(new CreateEquipmentDto(equipment, OcssCategory, null, areaId));
             if (created.Status != WriteStatus.Ok)
                 return Done($"Enheten {equipment} finns inte och kunde inte läggas till: {created.Error ?? created.Status.ToString()}");
             unitId = created.Value!.Id;

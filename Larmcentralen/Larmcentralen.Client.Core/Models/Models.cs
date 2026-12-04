@@ -23,17 +23,10 @@ public static class Severity
     };
 }
 
-public record Area(int Id, string Title, string? DisplayName, DateTime? UpdatedAt)
-{
-    public string Name => string.IsNullOrWhiteSpace(DisplayName) ? Title : DisplayName;
-}
+public record Area(int Id, string Title, DateTime? UpdatedAt);
 
 /// <summary>A unit. <see cref="EquipmentType"/> (e.g. "Härdugn") groups units in lists; older servers don't send it.</summary>
-public record Equipment(int Id, string Title, string? DisplayName, int AreaId, DateTime? UpdatedAt, string? EquipmentType = null)
-{
-    /// <summary>What people call it, falling back to the technical title.</summary>
-    public string Name => string.IsNullOrWhiteSpace(DisplayName) ? Title : DisplayName;
-}
+public record Equipment(int Id, string Title, int AreaId, DateTime? UpdatedAt, string? EquipmentType = null);
 
 /// <summary>
 /// An alarm on one unit, with its own text. <see cref="AlarmCode"/> is the code as text; <see cref="AlarmCodeId"/> points
@@ -155,10 +148,10 @@ public record CreateSolutionRequest(string Title, string? Content, int SortOrder
 public record UpdateSolutionRequest(string Title, string? Content, int SortOrder, string? EstimatedTime, List<int>? AlarmIds = null);
 
 /// <summary>Create or change an area (admin only).</summary>
-public record SaveAreaRequest(string Title, string? DisplayName = null, string? Description = null, string? Location = null);
+public record SaveAreaRequest(string Title, string? Description = null, string? Location = null);
 
 /// <summary>Create or change a unit (admin only). An empty <see cref="EquipmentType"/> clears the type.</summary>
-public record SaveEquipmentRequest(string Title, string? DisplayName, int AreaId, string? EquipmentType,
+public record SaveEquipmentRequest(string Title, int AreaId, string? EquipmentType,
     string? Category = null, string? Description = null);
 
 /// <summary>What removing an avdelning or unit would take with it (admin only). <see cref="Kind"/> is "Area" or "Equipment".</summary>

@@ -203,7 +203,7 @@ else
                                                             @* Keyed on the saved state: when a change fails, the box is redrawn as it really is. *@
                                                             <input type="checkbox" @key="@($"{area.Id}-{position}-{_usageVersion}")" checked="@(position is not null)" disabled="@(_usage is null || _areaBusy is not null || !IsOnline)"
                                                                    @onchange="e => ToggleAreaAsync(areaId, e.Value is true)" />
-                                                            <span class="check-name">@area.Name</span>
+                                                            <span class="check-name">@area.Title</span>
                                                             @if (position is { } p)
                                                             {
                                                                 <a class="check-pos" href="@ContactLinks.Kontaktordning(area.Id)">@ContactOrderText.Calls(p)</a>
@@ -297,7 +297,7 @@ else
                 {
                     var areaId = area.Id;
                     <section class="area-order @(_highlightArea == areaId ? "highlight" : "")" @key="area.Id" aria-labelledby="order-heading-@area.Id">
-                        <h2 id="order-heading-@area.Id" class="area-order-title" tabindex="-1" @ref="_areaHeadings[areaId]">@area.Name</h2>
+                        <h2 id="order-heading-@area.Id" class="area-order-title" tabindex="-1" @ref="_areaHeadings[areaId]">@area.Title</h2>
                         <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="areaId" ShowHeading="false" />
                     </section>
                 }

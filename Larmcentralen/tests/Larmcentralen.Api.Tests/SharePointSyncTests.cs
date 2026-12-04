@@ -315,16 +315,13 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     public void File_names_only_have_characters_sharepoint_takes(string alarm, string expected)
         => Assert.Equal(expected, File("Titel", "", alarm).Name);
 
-    [Theory]
-    [InlineData("Härdugn", "104:an", "T104 (104an)")]
-    [InlineData("Härdugn", null, "T104")]
-    [InlineData("Härdugn", "t104", "T104")]
-    public void A_units_folder_is_named_so_it_can_be_recognised(string? type, string? displayName, string expected)
+    [Fact]
+    public void Folders_have_the_names_of_the_avdelning_and_the_unit()
     {
-        var unit = new Equipment { Id = 5, Title = "T104", EquipmentType = type, DisplayName = displayName, Area = new Area { Title = "_SQ/linan" } };
+        var unit = new Equipment { Id = 5, Title = "T104", EquipmentType = "Härdugn", Area = new Area { Title = "_SQ/linan" } };
         var file = InstructionFile.All([new Solution { Id = 1, Title = "x", Alarms = [new Alarm { Id = 1, Title = "y", Equipment = unit }] }])[0];
 
-        Assert.Equal(["SQ linan", expected], file.Folders.Select(f => f.Name));
+        Assert.Equal(["SQ linan", "T104"], file.Folders.Select(f => f.Name));
     }
 
     [Fact]

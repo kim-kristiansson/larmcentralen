@@ -91,7 +91,7 @@ foreach (var equipment in await db.Equipment.Where(e => e.AreaId == area.Id).ToL
 {
     if (!types.TryGetValue(equipment.Title, out var type) || equipment.EquipmentType == type) continue;
     await equipmentService.UpdateAsync(equipment.Id, new UpdateEquipmentDto(
-        equipment.Title, equipment.DisplayName, equipment.Category, equipment.Description, equipment.AreaId, type));
+        equipment.Title, equipment.Category, equipment.Description, equipment.AreaId, type));
     typed++;
     Console.WriteLine($"~ type   {equipment.Title} = {type}");
 }
@@ -119,7 +119,7 @@ foreach (var unit in units)
     {
         // --types wins; without it the prefix rules under Enhetstyper pick the type (T105 → Härdugn), as in the app.
         var created = await equipmentService.CreateAsync(new CreateEquipmentDto(
-            unit.Equipment, null, "OCSS", null, area.Id, types.GetValueOrDefault(unit.Equipment)));
+            unit.Equipment, "OCSS", null, area.Id, types.GetValueOrDefault(unit.Equipment)));
         if (created.Status != WriteStatus.Ok)
         {
             Console.WriteLine($"! unit   {unit.Equipment}: {created.Error}");

@@ -49,9 +49,6 @@ public sealed partial class InstructionFile
     /// <summary>The other units, "T102; T103 M200.2": with the code when it is another one.</summary>
     public string AlsoFor { get; } = "";
 
-    /// <summary>The unit as its folder is called, "T104 (104:an)".</summary>
-    public string UnitName { get; } = "";
-
     public DateTime ChangedAt { get; }
 
     /// <summary>From the library's first page and down. Empty for the .md, which has a place of its own.</summary>
@@ -64,7 +61,7 @@ public sealed partial class InstructionFile
     public string Path => string.Join('/', Folders.Select(f => f.Name).Append(Name));
 
     public string Hash => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        string.Join('\n', FormatVersion, Path, Heading, UnitName, Areas, AlsoFor, Markdown))));
+        string.Join('\n', FormatVersion, Path, Heading, Areas, AlsoFor, Markdown))));
 
     /// <summary>Every file there should be in SharePoint for these instruktioner.</summary>
     public static List<InstructionFile> All(IReadOnlyCollection<Solution> solutions)
@@ -123,7 +120,6 @@ public sealed partial class InstructionFile
         Units = unit.Title.Trim();
         Codes = code;
         Heading = Spaced(Units, code, alarm.Title.Trim());
-        UnitName = Spaced(Units, DisplayNameOf(unit));
         AlsoFor = Join(solution.Alarms.Where(a => a.Id != alarm.Id).Select(a =>
         {
             var other = a.AlarmCode?.Code.Trim() ?? "";
@@ -132,7 +128,7 @@ public sealed partial class InstructionFile
         Folders =
         [
             new InstructionFolder($"avdelning-{unit.AreaId}", FolderName(Areas, $"Avdelning {unit.AreaId}")),
-            new InstructionFolder($"enhet-{unit.Id}", FolderName(UnitName, $"Enhet {unit.Id}"))
+            new InstructionFolder($"enhet-{unit.Id}", FolderName(Units, $"Enhet {unit.Id}"))
         ];
 
         // The larm's text is what gives way in a long name, never the unit or the code.
@@ -177,11 +173,6 @@ public sealed partial class InstructionFile
         }
     }
 
-    private static string DisplayNameOf(Equipment unit)
-        => unit.DisplayName?.Trim() is { Length: > 0 } name && !Same(name, unit.Title) ? $"({name})" : "";
-
-    private static bool Same(string a, string b) => a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);
-
     private static string Utc(DateTime value) => value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>A double-quoted YAML string.</summary>
@@ -192,7 +183,7 @@ public sealed partial class InstructionFile
     private static string FolderName(string name, string fallback)
         => Cut(Clean(name).TrimStart('_', '~', ' ', '.'), MaxFolderLength) is { Length: > 0 } clean ? clean : fallback;
 
-    /// <summary>Only what SharePoint takes in names. "104:an" becomes "104an", not "104 an".</summary>
+    /// <summary>Only what SharePoint takes in names. "PLC:n" becomes "PLCn", not "PLC n".</summary>
     private static string Clean(string name)
         => Whitespace().Replace(NotInFileNames().Replace(ColonInWord().Replace(name, ""), " "), " ").Trim(' ', '.');
 

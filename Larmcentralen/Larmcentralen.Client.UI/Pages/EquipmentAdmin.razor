@@ -111,7 +111,7 @@ else
                             <tbody @key="area.Id">
                                 <tr class="group-row @(areaShown ? "selected" : "")">
                                     <th scope="colgroup" colspan="4" id="area-@area.Id" tabindex="-1" @ref="_groupHeads[areaId]">
-                                        <span class="group-name">@area.Name</span>
+                                        <span class="group-name">@area.Title</span>
                                         <span class="group-count">· @Format.Count(all.Count, "enhet", "enheter")</span>
                                     </th>
                                     @if (ShowOrders)
@@ -121,18 +121,18 @@ else
                                             @if (areaOrder.Count == 0)
                                             {
                                                 <span class="pill pill-warn">Saknas</span>
-                                                <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Välj kontaktordning för {area.Name}")">Välj</a>
+                                                <a href="@ContactLinks.Kontaktordning(area.Id)" aria-label="@($"Välj kontaktordning för {area.Title}")">Välj</a>
                                             }
                                             else
                                             {
                                                 <a href="@ContactLinks.Kontaktordning(area.Id)" title="@string.Join(", ", areaOrder.Select(c => c.Name))"
-                                                   aria-label="@($"Kontaktordning för {area.Name}: {Format.Count(areaOrder.Count, "person", "personer")}. Ändra")">@Format.Count(areaOrder.Count, "person", "personer")</a>
+                                                   aria-label="@($"Kontaktordning för {area.Title}: {Format.Count(areaOrder.Count, "person", "personer")}. Ändra")">@Format.Count(areaOrder.Count, "person", "personer")</a>
                                             }
                                         </td>
                                     }
                                     <td class="actions-col">
                                         <span class="row-actions">
-                                            <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Ny enhet på {area.Name}")" OnClick="@(() => StartNewUnit(area.Id))">+ Enhet</OnlineButton>
+                                            <OnlineButton Class="btn btn-small btn-ghost" AriaLabel="@($"Ny enhet på {area.Title}")" OnClick="@(() => StartNewUnit(area.Id))">+ Enhet</OnlineButton>
                                         </span>
                                     </td>
                                 </tr>
@@ -149,10 +149,6 @@ else
                                         <td>
                                             <button type="button" class="row-button" aria-label="@($"Ändra {unit.Title}")"
                                                     @onclick="() => StartEditUnit(unit)" @onclick:stopPropagation="true">@unit.Title</button>
-                                            @if (!string.IsNullOrWhiteSpace(unit.DisplayName))
-                                            {
-                                                <span class="cell-sub">@unit.DisplayName</span>
-                                            }
                                         </td>
                                         <td><span class="chip">@(AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType)</span></td>
                                         <td class="num">@stats.Alarms</td>
@@ -217,16 +213,12 @@ else
                         <h2 class="panel-title">@(_mode == Mode.NewUnit ? "Ny enhet" : _editingTitle)</h2>
                         @if (editingUnit is not null)
                         {
-                            <p class="panel-sub">@(AlarmIndex.TypeOf(editingUnit) ?? AlarmIndex.OtherType) · @(Kb.Index.Areas.FirstOrDefault(a => a.Id == editingUnit.AreaId)?.Name)</p>
+                            <p class="panel-sub">@(AlarmIndex.TypeOf(editingUnit) ?? AlarmIndex.OtherType) · @(Kb.Index.Areas.FirstOrDefault(a => a.Id == editingUnit.AreaId)?.Title)</p>
                         }
                         <label>
                             <span>Beteckning</span>
                             <InputText @bind-Value="_unit.Title" placeholder="t.ex. T101" @oninput="OnTitleInput" autocomplete="off" />
                             <ValidationMessage For="() => _unit.Title" />
-                        </label>
-                        <label>
-                            <span>Namn i vardagslag <span class="optional">(valfritt)</span></span>
-                            <InputText @bind-Value="_unit.DisplayName" placeholder="t.ex. Härdugn 1" />
                         </label>
                         <label>
                             <span>Typ</span>
@@ -247,7 +239,7 @@ else
                                 <option value="0">Välj avdelning…</option>
                                 @foreach (var area in Kb.Index.Areas)
                                 {
-                                    <option value="@area.Id">@area.Name</option>
+                                    <option value="@area.Id">@area.Title</option>
                                 }
                             </InputSelect>
                             <ValidationMessage For="() => _unit.AreaId" />
@@ -425,8 +417,7 @@ else
             return false;
         var text = _filter?.Trim();
         return string.IsNullOrEmpty(text)
-               || unit.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase)
-               || (unit.DisplayName?.Contains(text, StringComparison.CurrentCultureIgnoreCase) ?? false);
+               || unit.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private void ClearFilter()
@@ -496,7 +487,6 @@ else
     {
         Reset();
         _unit.Title = "";
-        _unit.DisplayName = null;
         _typeFromRule = Kb.Index.SupportsEquipmentTypes;
         _typedTitle = null;
         _unit.EquipmentType = Kb.Index.SupportsEquipmentTypes ? AlarmIndex.OtherType : StandardTypes[0];
@@ -511,7 +501,6 @@ else
         _editingId = unit.Id;
         _editingTitle = unit.Title;
         _unit.Title = unit.Title;
-        _unit.DisplayName = unit.DisplayName;
         _unit.EquipmentType = AlarmIndex.TypeOf(unit) ?? AlarmIndex.OtherType;
         _unit.AreaId = unit.AreaId;
         _mode = Mode.EditUnit;
@@ -554,8 +543,7 @@ else
         _saving = true;
         _error = null;
         var title = _unit.Title.Trim();
-        // "" (not null) for a blank everyday name, so clearing it on edit really clears it.
-        var request = new SaveEquipmentRequest(title, _unit.DisplayName?.Trim() ?? "", _unit.AreaId, _unit.EquipmentType ?? "");
+        var request = new SaveEquipmentRequest(title, _unit.AreaId, _unit.EquipmentType ?? "");
         try
         {
             if (_mode == Mode.NewUnit)
@@ -637,9 +625,6 @@ else
         [Required(ErrorMessage = "Ange enhetens beteckning, t.ex. T101.")]
         [MaxLength(200, ErrorMessage = "Högst 200 tecken.")]
         public string Title { get; set; } = "";
-
-        [MaxLength(200, ErrorMessage = "Högst 200 tecken.")]
-        public string? DisplayName { get; set; }
 
         public string? EquipmentType { get; set; }
 

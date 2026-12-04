@@ -39,7 +39,6 @@ public class AlarmRepository(AppDbContext db) : Repository<Alarm>(db), IAlarmRep
                     (a.Description != null && (EF.Functions.Like(a.Description.ToLower(), startsWith, "\\") || EF.Functions.Like(a.Description.ToLower(), wordStartsWith, "\\"))) ||
                     EF.Functions.Like(a.Equipment.Title.ToLower(), startsWith, "\\") ||
                     EF.Functions.Like(a.Equipment.Title.ToLower(), wordStartsWith, "\\") ||
-                    (a.Equipment.DisplayName != null && (EF.Functions.Like(a.Equipment.DisplayName.ToLower(), startsWith, "\\") || EF.Functions.Like(a.Equipment.DisplayName.ToLower(), wordStartsWith, "\\"))) ||
                     EF.Functions.Like(a.Equipment.Area.Title.ToLower(), startsWith, "\\") ||
                     EF.Functions.Like(a.Equipment.Area.Title.ToLower(), wordStartsWith, "\\"));
             }

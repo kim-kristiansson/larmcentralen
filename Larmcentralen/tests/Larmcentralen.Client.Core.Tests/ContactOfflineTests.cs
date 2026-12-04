@@ -26,8 +26,8 @@ public sealed class ContactOfflineTests : IDisposable
     /// </summary>
     private static SyncSnapshot Snapshot(bool withContacts = true) => new(
         Created,
-        [new Area(1, "OCSS", null, null), new Area(2, "RU1", null, null)],
-        [new Equipment(10, "T101", null, 1, null), new Equipment(11, "T102", null, 1, null), new Equipment(20, "MAIN", null, 2, null)],
+        [new Area(1, "OCSS", null), new Area(2, "RU1", null)],
+        [new Equipment(10, "T101", 1, null), new Equipment(11, "T102", 1, null), new Equipment(20, "MAIN", 2, null)],
         [
             new Alarm(100, "Temperatur", "M1", Severity.High, null, 10, Created, null),
             new Alarm(101, "Fläkt", "M2", Severity.Medium, null, 10, Created, null),

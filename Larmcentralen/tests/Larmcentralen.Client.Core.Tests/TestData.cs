@@ -10,14 +10,14 @@ internal static class TestData
     public static SyncSnapshot Snapshot() => new(
         Created,
         [
-            new Area(1, "OCSS", "T10-linjen", null),
-            new Area(2, "RU1", null, null),
+            new Area(1, "OCSS", null),
+            new Area(2, "RU1", null),
         ],
         [
-            new Equipment(10, "T101", "Härdugn 1", 1, null),
-            new Equipment(11, "W2", "Tvätt 2", 1, null),
-            new Equipment(12, "Unilader", "Laddvagn", 1, null),
-            new Equipment(20, "MAIN", "Styrsystem", 2, null),
+            new Equipment(10, "T101", 1, null),
+            new Equipment(11, "W2", 1, null),
+            new Equipment(12, "Unilader", 1, null),
+            new Equipment(20, "MAIN", 2, null),
         ],
         [
             new Alarm(100, "Temperatur för hög", "M200.4", Severity.High, "Kontrollera termoelement", 10, Created, null),

@@ -25,12 +25,12 @@ public sealed class EquipmentTypeTests : IDisposable
     {
         Equipment =
         [
-            new Equipment(10, "T101", null, 1, null, "Härdugn"),
-            new Equipment(11, "T102", null, 1, null, "härdugn"),
-            new Equipment(12, "W2", null, 1, null, "Tvätt"),
-            new Equipment(13, "MAIN", null, 1, null, null),
-            new Equipment(14, "P1", null, 1, null, "Pump"),
-            new Equipment(15, "X1", null, 1, null, "Försvunnen typ"),
+            new Equipment(10, "T101", 1, null, "Härdugn"),
+            new Equipment(11, "T102", 1, null, "härdugn"),
+            new Equipment(12, "W2", 1, null, "Tvätt"),
+            new Equipment(13, "MAIN", 1, null, null),
+            new Equipment(14, "P1", 1, null, "Pump"),
+            new Equipment(15, "X1", 1, null, "Försvunnen typ"),
         ],
         EquipmentTypes = Types
     };

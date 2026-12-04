@@ -22,7 +22,7 @@ else
 {
     var current = _alarm;
     <h1 class="page-title">@(IsNew ? "Ny instruktion" : "Redigera instruktion")</h1>
-    <p class="muted">För larm <strong>@(current.Alarm.AlarmCode is null ? "" : $"{current.Alarm.AlarmCode} · ")@current.Alarm.Title</strong> på @UnitLabel(current)</p>
+    <p class="muted">För larm <strong>@(current.Alarm.AlarmCode is null ? "" : $"{current.Alarm.AlarmCode} · ")@current.Alarm.Title</strong> på @current.Equipment.Title</p>
 
     @if (!IsOnline)
     {
@@ -123,7 +123,7 @@ else
                             <li @key="id">
                                 <label class="also-row">
                                     <input type="checkbox" checked="@_selected.Contains(id)" @onchange="e => Toggle(id, e.Value is true)" />
-                                    <span class="also-unit">@UnitLabel(row)</span>
+                                    <span class="also-unit">@row.Equipment.Title</span>
                                     @if (AlarmIndex.TypeOf(row.Equipment) is { } type)
                                     {
                                         <span class="also-type">@type</span>
@@ -150,7 +150,7 @@ else
                                 <li @key="hitId">
                                     <div class="also-row">
                                         <button type="button" class="btn btn-small" @onclick="() => Add(hit)">Lägg till</button>
-                                        <span class="also-unit">@UnitLabel(hit)</span>
+                                        <span class="also-unit">@hit.Equipment.Title</span>
                                         @if (AlarmIndex.TypeOf(hit.Equipment) is { } type)
                                         {
                                             <span class="also-type">@type</span>
@@ -334,9 +334,6 @@ else
             .OrderBy(a => a.Alarm.Id == AlarmId ? 0 : 1)
             .Select(a => a.Equipment.Title)
             .Distinct();
-
-    private static string UnitLabel(AlarmView a)
-        => string.IsNullOrWhiteSpace(a.Equipment.DisplayName) ? a.Equipment.Title : $"{a.Equipment.Title} ({a.Equipment.DisplayName})";
 
     /// <summary>"T101–T104" for three or more units, otherwise "T101, T102".</summary>
     private static string UnitRange(IEnumerable<AlarmView> alarms)

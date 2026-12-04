@@ -55,8 +55,8 @@ public class AlarmIndexTests
     {
         var created = new DateTime(2026, 3, 20, 9, 0, 0, DateTimeKind.Utc);
         var index = new AlarmIndex(new SyncSnapshot(created,
-            [new Area(1, "A", null, null)],
-            [new Equipment(10, "E", null, 1, null)],
+            [new Area(1, "A", null)],
+            [new Equipment(10, "E", 1, null)],
             [
                 new Alarm(1, "Zeta", null, Severity.Low, null, 10, created, null),
                 new Alarm(2, "Ten", "M200.10", Severity.Low, null, 10, created, null),
@@ -117,12 +117,6 @@ public class AlarmIndexTests
     {
         // "w2 s" finds Säkringsautomater, not "tvättbadets" on the same machine, which only contains an s.
         Assert.Equal([102], Search("w2 s"));
-    }
-
-    [Fact]
-    public void Everyday_equipment_name_matches()
-    {
-        Assert.Equal([104], Search("laddvagn nödstopp"));
     }
 
     [Fact]

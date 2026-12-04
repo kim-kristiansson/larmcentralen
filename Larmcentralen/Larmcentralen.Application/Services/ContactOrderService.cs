@@ -104,7 +104,7 @@ public class ContactOrderService(
         [
             (ContactScope.Alarm, alarm.Id, AlarmTitle(alarm), await orders.GetAsync(ContactScope.Alarm, alarm.Id)),
             (ContactScope.Equipment, unit.Id, unit.Title, await orders.GetAsync(ContactScope.Equipment, unit.Id)),
-            (ContactScope.Area, unit.AreaId, AreaTitle(unit.Area), await orders.GetAsync(ContactScope.Area, unit.AreaId)),
+            (ContactScope.Area, unit.AreaId, unit.Area.Title, await orders.GetAsync(ContactScope.Area, unit.AreaId)),
         ]);
     }
 
@@ -143,20 +143,18 @@ public class ContactOrderService(
         {
             case ContactScope.Area:
                 return await areas.GetByIdWithEquipmentAsync(id) is { } area
-                    ? new Place(scope, AreaTitle(area), area.Id, AreaTitle(area))
+                    ? new Place(scope, area.Title, area.Id, area.Title)
                     : null;
             case ContactScope.Equipment:
                 return await equipment.GetByIdWithDetailsAsync(id) is { } unit
-                    ? new Place(scope, unit.Title, unit.AreaId, AreaTitle(unit.Area), unit.Id, unit.Title)
+                    ? new Place(scope, unit.Title, unit.AreaId, unit.Area.Title, unit.Id, unit.Title)
                     : null;
             default:
                 return await alarms.GetByIdWithDetailsAsync(id) is { } alarm
-                    ? new Place(scope, AlarmTitle(alarm), alarm.Equipment.AreaId, AreaTitle(alarm.Equipment.Area), alarm.EquipmentId, alarm.Equipment.Title)
+                    ? new Place(scope, AlarmTitle(alarm), alarm.Equipment.AreaId, alarm.Equipment.Area.Title, alarm.EquipmentId, alarm.Equipment.Title)
                     : null;
         }
     }
-
-    private static string AreaTitle(Area area) => string.IsNullOrWhiteSpace(area.DisplayName) ? area.Title : area.DisplayName;
 
     /// <summary>"M200.4 Temperatur för hög", or the text alone for an alarm without a code.</summary>
     private static string AlarmTitle(Alarm alarm) => alarm.AlarmCode?.Code is { } code ? $"{code} {alarm.Title}" : alarm.Title;

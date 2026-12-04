@@ -20,7 +20,7 @@
             <option value="">Alla</option>
             @foreach (var area in Kb.Index.Areas)
             {
-                <option value="@area.Id">@area.Name</option>
+                <option value="@area.Id">@area.Title</option>
             }
         </select>
     </label>
@@ -34,7 +34,7 @@
                 {
                     @foreach (var eq in units)
                     {
-                        <option value="@eq.Id">@EquipmentLabel(eq)</option>
+                        <option value="@eq.Id">@eq.Title</option>
                     }
                 }
                 else
@@ -42,7 +42,7 @@
                     <optgroup label="@type">
                         @foreach (var eq in units)
                         {
-                            <option value="@eq.Id">@EquipmentLabel(eq)</option>
+                            <option value="@eq.Id">@eq.Title</option>
                         }
                     </optgroup>
                 }
@@ -211,9 +211,6 @@ else
         State.Shown += AlarmSearchQuery.PageSize;
         Load();
     }
-
-    private static string EquipmentLabel(Equipment eq)
-        => string.IsNullOrWhiteSpace(eq.DisplayName) ? eq.Title : $"{eq.DisplayName} ({eq.Title})";
 
     private static int? ParseId(object? value)
         => int.TryParse(value?.ToString(), out var id) ? id : null;

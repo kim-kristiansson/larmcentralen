@@ -41,7 +41,6 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas, 
         var equipment = new Equipment
         {
             Title = title,
-            DisplayName = AreaService.Clean(dto.DisplayName),
             Category = AreaService.Clean(dto.Category),
             Description = AreaService.Clean(dto.Description),
             AreaId = dto.AreaId,
@@ -73,7 +72,6 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas, 
         if (await ValidateAsync(title, type, dto.AreaId, id) is { } invalid) return invalid;
 
         equipment.Title = title;
-        equipment.DisplayName = AreaService.Merge(dto.DisplayName, equipment.DisplayName);
         equipment.Category = AreaService.Merge(dto.Category, equipment.Category);
         equipment.Description = AreaService.Merge(dto.Description, equipment.Description);
         equipment.AreaId = dto.AreaId;
@@ -120,6 +118,6 @@ public class EquipmentService(IEquipmentRepository repo, IAreaRepository areas, 
     }
 
     private static EquipmentDto ToDto(Equipment e) => new(
-        e.Id, e.Title, e.DisplayName, e.Category, e.Description,
+        e.Id, e.Title, e.Category, e.Description,
         e.AreaId, e.Area.Title, e.Alarms.Count, e.EquipmentType);
 }

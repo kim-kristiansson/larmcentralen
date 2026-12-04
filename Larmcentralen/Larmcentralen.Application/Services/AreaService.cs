@@ -29,7 +29,6 @@ public class AreaService(IAreaRepository repo) : IAreaService
         var area = new Area
         {
             Title = title,
-            DisplayName = Clean(dto.DisplayName),
             Description = Clean(dto.Description),
             Location = Clean(dto.Location)
         };
@@ -48,7 +47,6 @@ public class AreaService(IAreaRepository repo) : IAreaService
         if (await ValidateAsync(title, id) is { } invalid) return invalid;
 
         area.Title = title;
-        area.DisplayName = Merge(dto.DisplayName, area.DisplayName);
         area.Description = Merge(dto.Description, area.Description);
         area.Location = Merge(dto.Location, area.Location);
         area.UpdatedAt = DateTime.UtcNow;
@@ -71,7 +69,7 @@ public class AreaService(IAreaRepository repo) : IAreaService
         return null;
     }
 
-    private static AreaDto ToDto(Area a) => new(a.Id, a.Title, a.DisplayName, a.Description, a.Location, a.Equipment.Count);
+    private static AreaDto ToDto(Area a) => new(a.Id, a.Title, a.Description, a.Location, a.Equipment.Count);
 
     internal static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

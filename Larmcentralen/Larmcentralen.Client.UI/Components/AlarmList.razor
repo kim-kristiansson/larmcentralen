@@ -28,8 +28,8 @@
                     @* Kod gets its own tight column (empty when the alarm has none), so the headers line up. *@
                     <span class="col-code">@if (!string.IsNullOrEmpty(alarm.AlarmCode)) {<code class="alarm-code">@alarm.AlarmCode</code>}</span>
                     <span class="col-title"><span class="alarm-text">@alarm.Title</span></span>
-                    @* The hover text is not there for touch or screen readers: say the avdelning (and everyday name) for them. *@
-                    <span class="visually-hidden">, @HiddenPlace(item)</span>
+                    @* The hover text is not there for touch or screen readers: say the avdelning for them. *@
+                    <span class="visually-hidden">, avdelning @item.Area.Title</span>
                     <span class="col-guidance guidance-@guidance.Kind.ToString().ToLowerInvariant()">
                         <span class="visually-hidden">Gör så här: </span>
                         @switch (guidance.Kind)
@@ -55,19 +55,10 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<AlarmView> Items { get; set; } = [];
 
-    /// <summary>"avdelning OCSS, Härdugn 1": what the tooltip adds, for screen readers.</summary>
-    private static string HiddenPlace(AlarmView item)
-        => string.IsNullOrWhiteSpace(item.Equipment.DisplayName)
-            ? $"avdelning {item.Area.Name}"
-            : $"avdelning {item.Area.Name}, {item.Equipment.DisplayName}";
-
-    /// <summary>Everyday unit name, avdelning and unit type, on hover.</summary>
+    /// <summary>Unit, avdelning and unit type, on hover.</summary>
     private static string Tooltip(AlarmView item)
     {
-        var unit = string.IsNullOrWhiteSpace(item.Equipment.DisplayName)
-            ? item.Equipment.Title
-            : $"{item.Equipment.Title} ({item.Equipment.DisplayName})";
-        var parts = new List<string> { unit, $"Avdelning: {item.Area.Name}" };
+        var parts = new List<string> { item.Equipment.Title, $"Avdelning: {item.Area.Title}" };
         if (AlarmIndex.TypeOf(item.Equipment) is { } type) parts.Add($"Typ: {type}");
         return string.Join(" · ", parts);
     }

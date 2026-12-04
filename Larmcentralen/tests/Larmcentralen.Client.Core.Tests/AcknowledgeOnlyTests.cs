@@ -24,8 +24,8 @@ public sealed class AcknowledgeOnlyTests : IDisposable
     /// <summary>One unit with four alarms: each of the four "Gör så här" cases.</summary>
     private static SyncSnapshot Snapshot() => new(
         Created,
-        [new Area(1, "OCSS", null, null)],
-        [new Equipment(10, "T101", null, 1, null)],
+        [new Area(1, "OCSS", null)],
+        [new Equipment(10, "T101", 1, null)],
         [
             new Alarm(1, "Nödstopp", "M1", Severity.Critical, null, 10, Created, null, IsAcknowledgeOnly: true),
             new Alarm(2, "Fläkt", "M2", Severity.High, null, 10, Created, null, IsAcknowledgeOnly: true),

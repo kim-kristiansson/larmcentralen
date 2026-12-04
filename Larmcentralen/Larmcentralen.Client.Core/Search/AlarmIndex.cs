@@ -81,8 +81,8 @@ public sealed class AlarmIndex
             _alarms[alarm.Id] = new IndexedAlarm(new AlarmView(alarm, equipment, area));
         }
 
-        Areas = snapshot.Areas.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        Equipment = snapshot.Equipment.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Areas = snapshot.Areas.OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Equipment = snapshot.Equipment.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
         SupportsEquipmentTypes = snapshot.EquipmentTypes is not null;
         Types = (snapshot.EquipmentTypes ?? [])
             .OrderBy(t => t.IsOther ? 1 : 0)
@@ -426,7 +426,6 @@ public sealed class AlarmIndex
         private readonly string _code;
         private readonly string _title;
         private readonly string _equipmentTitle;
-        private readonly string _equipmentDisplayName;
         private readonly string _area;
         private readonly string _description;
 
@@ -436,8 +435,7 @@ public sealed class AlarmIndex
             _code = Fold(view.Alarm.AlarmCode ?? "");
             _title = Fold(view.Alarm.Title);
             _equipmentTitle = Fold(view.Equipment.Title);
-            _equipmentDisplayName = Fold(view.Equipment.DisplayName ?? "");
-            _area = Fold($"{view.Area.Title} {view.Area.DisplayName}");
+            _area = Fold(view.Area.Title);
             _description = Fold(view.Alarm.Description ?? "");
         }
 
@@ -455,8 +453,8 @@ public sealed class AlarmIndex
             }
 
             if (_title.StartsWith(term, StringComparison.Ordinal)) return 50;
-            if (_equipmentTitle == term || _equipmentDisplayName == term) return 45;
-            if (StartsWord(_equipmentTitle, term) || StartsWord(_equipmentDisplayName, term)) return 40;
+            if (_equipmentTitle == term) return 45;
+            if (StartsWord(_equipmentTitle, term)) return 40;
             if (StartsWord(_title, term)) return 30;
             if (StartsWord(_area, term)) return 20;
             if (StartsWord(_description, term)) return 10;

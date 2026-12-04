@@ -18,7 +18,7 @@
                     <label class="same-row">
                         <input type="checkbox" checked="@Selected.Contains(id)" disabled="@Disabled"
                                @onchange="e => ToggleAsync(id, e.Value is true)" />
-                        <span class="same-unit">@UnitLabel(row)</span>
+                        <span class="same-unit">@row.Equipment.Title</span>
                         <span class="same-text">@row.Alarm.AlarmCode · @row.Alarm.Title</span>
                         @if (RowContent is not null)
                         {
@@ -62,9 +62,6 @@
             if (on) Selected.Add(a.Alarm.Id); else Selected.Remove(a.Alarm.Id);
         await SelectedChanged.InvokeAsync();
     }
-
-    public static string UnitLabel(AlarmView a)
-        => string.IsNullOrWhiteSpace(a.Equipment.DisplayName) ? a.Equipment.Title : $"{a.Equipment.Title} ({a.Equipment.DisplayName})";
 
     /// <summary>"T101–T104" for three or more units, otherwise "T101, T102".</summary>
     private static string UnitRange(IEnumerable<AlarmView> alarms)

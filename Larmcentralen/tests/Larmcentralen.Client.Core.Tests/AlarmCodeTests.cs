@@ -15,15 +15,15 @@ public sealed class AlarmCodeTests : IDisposable
     /// <summary>Four furnaces with M200.0 (own texts), A03 and MAIN with M200.0 too, and some M200.1/M10.0 alarms.</summary>
     private static SyncSnapshot Snapshot(bool withCodes = true) => new(
         Created,
-        [new Area(1, "SQ-linjen (OCSS)", null, null)],
+        [new Area(1, "SQ-linjen (OCSS)", null)],
         [
-            new Equipment(10, "T101", null, 1, null, "Härdugn"),
-            new Equipment(11, "T102", null, 1, null, "Härdugn"),
-            new Equipment(12, "T103", null, 1, null, "Härdugn"),
-            new Equipment(13, "T104", null, 1, null, "Härdugn"),
-            new Equipment(14, "A03", null, 1, null, "Anlöpningsugn"),
-            new Equipment(20, "MAIN", null, 1, null, "Övrigt"),
-            new Equipment(21, "N1", null, 1, null, null),
+            new Equipment(10, "T101", 1, null, "Härdugn"),
+            new Equipment(11, "T102", 1, null, "Härdugn"),
+            new Equipment(12, "T103", 1, null, "Härdugn"),
+            new Equipment(13, "T104", 1, null, "Härdugn"),
+            new Equipment(14, "A03", 1, null, "Anlöpningsugn"),
+            new Equipment(20, "MAIN", 1, null, "Övrigt"),
+            new Equipment(21, "N1", 1, null, null),
         ],
         [
             new Alarm(100, "Batteribortfall PLC", "M200.0", Severity.High, null, 10, Created, null, withCodes ? 1 : null),

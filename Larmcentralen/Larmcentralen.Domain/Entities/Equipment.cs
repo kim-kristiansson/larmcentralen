@@ -4,7 +4,6 @@ public class Equipment
 {
     public int Id { get; set; }
     public string Title { get; set; } = string.Empty;
-    public string? DisplayName { get; set; }
     public string? Category { get; set; }
     /// <summary>What kind of unit this is, e.g. "Härdugn" or "Tvätt". Used to group units in lists.</summary>
     public string? EquipmentType { get; set; }

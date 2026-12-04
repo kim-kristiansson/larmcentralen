@@ -3,7 +3,6 @@ namespace Larmcentralen.Application.DTOs;
 public record EquipmentDto(
     int Id,
     string Title,
-    string? DisplayName,
     string? Category,
     string? Description,
     int AreaId,
@@ -14,7 +13,6 @@ public record EquipmentDto(
 
 public record CreateEquipmentDto(
     string Title,
-    string? DisplayName,
     string? Category,
     string? Description,
     int AreaId,
@@ -27,7 +25,6 @@ public record CreateEquipmentDto(
 /// </summary>
 public record UpdateEquipmentDto(
     string Title,
-    string? DisplayName,
     string? Category,
     string? Description,
     int AreaId,

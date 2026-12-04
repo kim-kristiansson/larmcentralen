@@ -34,10 +34,10 @@ else
                 <option value="0">Välj enhet…</option>
                 @foreach (var area in Kb.Index.Areas)
                 {
-                    <optgroup label="@area.Name">
+                    <optgroup label="@area.Title">
                         @foreach (var eq in Kb.Index.EquipmentInArea(area.Id))
                         {
-                            <option value="@eq.Id">@eq.Title@(string.IsNullOrWhiteSpace(eq.DisplayName) ? "" : $" ({eq.DisplayName})")@(AlarmIndex.TypeOf(eq) is { } t ? $" – {t}" : "")</option>
+                            <option value="@eq.Id">@eq.Title@(AlarmIndex.TypeOf(eq) is { } t ? $" – {t}" : "")</option>
                         }
                     </optgroup>
                 }

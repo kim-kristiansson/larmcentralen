@@ -15,13 +15,13 @@ public sealed class SharedSolutionTests : IDisposable
     /// <summary>Härdugnar T101/T102, an anlöpningsugn A03 and MAIN (Övrigt), all with an M200.0 alarm.</summary>
     private static SyncSnapshot Snapshot(bool withLinks = true) => new(
         Created,
-        [new Area(1, "SQ-linjen (OCSS)", null, null)],
+        [new Area(1, "SQ-linjen (OCSS)", null)],
         [
-            new Equipment(10, "T101", null, 1, null, "Härdugn"),
-            new Equipment(11, "T102", null, 1, null, "Härdugn"),
-            new Equipment(12, "A03", null, 1, null, "Anlöpningsugn"),
-            new Equipment(13, "MAIN", null, 1, null, "Övrigt"),
-            new Equipment(14, "W1", null, 1, null, null),
+            new Equipment(10, "T101", 1, null, "Härdugn"),
+            new Equipment(11, "T102", 1, null, "Härdugn"),
+            new Equipment(12, "A03", 1, null, "Anlöpningsugn"),
+            new Equipment(13, "MAIN", 1, null, "Övrigt"),
+            new Equipment(14, "W1", 1, null, null),
         ],
         [
             new Alarm(100, "Temperatur för hög", "M200.0", Severity.High, null, 10, Created, null),

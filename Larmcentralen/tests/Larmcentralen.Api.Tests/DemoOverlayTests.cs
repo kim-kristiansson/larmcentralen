@@ -37,8 +37,8 @@ public sealed class DemoOverlayTests
     /// <summary>An invented "copy": one avdelning, one unit, a dozen alarms, one åtgärd, SMS settings, no contacts.</summary>
     private static async Task<Plant> PlantAsync(IServiceProvider services)
     {
-        var area = (await services.GetRequiredService<IAreaService>().CreateAsync(new("Påhittad avdelning", null, null, null))).Value!.Id;
-        var unit = (await services.GetRequiredService<IEquipmentService>().CreateAsync(new("X1", null, null, null, area))).Value!.Id;
+        var area = (await services.GetRequiredService<IAreaService>().CreateAsync(new("Påhittad avdelning", null, null))).Value!.Id;
+        var unit = (await services.GetRequiredService<IEquipmentService>().CreateAsync(new("X1", null, null, area))).Value!.Id;
         var alarmService = services.GetRequiredService<IAlarmService>();
         var alarms = new List<int>();
         for (var i = 0; i < 12; i++)

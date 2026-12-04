@@ -78,8 +78,8 @@ else
                                 <tr @key="area.Id" class="data-row @(selected ? "selected" : "")" aria-selected="@(selected ? "true" : "false")"
                                     @onclick="() => StartEdit(area)">
                                     <td>
-                                        <button type="button" class="row-button" aria-label="@($"Ändra {area.Name}")"
-                                                @onclick="() => StartEdit(area)" @onclick:stopPropagation="true">@area.Name</button>
+                                        <button type="button" class="row-button" aria-label="@($"Ändra {area.Title}")"
+                                                @onclick="() => StartEdit(area)" @onclick:stopPropagation="true">@area.Title</button>
                                     </td>
                                     <td class="num @(stats.Units == 0 ? "muted" : "")">@stats.Units</td>
                                     <td class="num @(stats.Alarms == 0 ? "muted" : "")">@stats.Alarms</td>
@@ -98,8 +98,8 @@ else
                                     }
                                     <td class="actions-col">
                                         <span class="row-actions">
-                                            <OnlineButton Class="btn btn-small btn-ghost" StopPropagation="true" AriaLabel="@($"Ändra {area.Name}")" OnClick="@(() => StartEdit(area))">Ändra</OnlineButton>
-                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" StopPropagation="true" AriaLabel="@($"Ta bort {area.Name}")" OnClick="@(() => AskDelete(area))">Ta bort</OnlineButton>
+                                            <OnlineButton Class="btn btn-small btn-ghost" StopPropagation="true" AriaLabel="@($"Ändra {area.Title}")" OnClick="@(() => StartEdit(area))">Ändra</OnlineButton>
+                                            <OnlineButton Class="btn btn-small btn-ghost btn-danger-outline" StopPropagation="true" AriaLabel="@($"Ta bort {area.Title}")" OnClick="@(() => AskDelete(area))">Ta bort</OnlineButton>
                                         </span>
                                     </td>
                                 </tr>
@@ -122,7 +122,7 @@ else
                 <div class="panel-body">
                     <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form" id="panel-form" @key="(_mode, _editingId)">
                         <DataAnnotationsValidator />
-                        <h2 class="panel-title">@(editing?.Name ?? "Ny avdelning")</h2>
+                        <h2 class="panel-title">@(editing?.Title ?? "Ny avdelning")</h2>
                         <label>
                             <span>Namn</span>
                             <InputText @bind-Value="_form.Title" placeholder="t.ex. SQ-linjen (OCSS)" />
@@ -148,7 +148,7 @@ else
                                 <p class="unit-chips">
                                     @foreach (var unit in units.Take(UnitsShown))
                                     {
-                                        <a class="chip unit-chip" href="@AreaLinks.Unit(unit.Id)" title="@unit.Name">@unit.Title</a>
+                                        <a class="chip unit-chip" href="@AreaLinks.Unit(unit.Id)">@unit.Title</a>
                                     }
                                     @if (units.Count > UnitsShown)
                                     {
@@ -164,7 +164,7 @@ else
                             <section class="panel-section" aria-labelledby="panel-order-title">
                                 <h3 id="panel-order-title">Kontaktordning</h3>
                                 <p class="muted small">Gäller alla enheter här som inte har en egen ordning.</p>
-                                <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="editing.Id" Label="@editing.Name" ShowHeading="false" />
+                                <ContactOrderEditor Scope="@ContactScopes.Areas" ScopeId="editing.Id" Label="@editing.Title" ShowHeading="false" />
                             </section>
                         }
                     }
@@ -182,7 +182,7 @@ else
     </div>
 
     <ConfirmDialog Open="@(_confirm is not null)"
-                   Title="@(_confirm is null ? "" : $"Ta bort {_confirm.Area.Name}?")"
+                   Title="@(_confirm is null ? "" : $"Ta bort {_confirm.Area.Title}?")"
                    Message="@(_confirm?.Message ?? "")"
                    ConfirmText="Flytta till papperskorgen"
                    OnConfirm="DeleteAsync"
@@ -218,7 +218,7 @@ else
     private string PanelLabel => _mode switch
     {
         Mode.New => "Ny avdelning",
-        Mode.Edit => $"Avdelningen {Kb.Index.Areas.FirstOrDefault(a => a.Id == _editingId)?.Name}",
+        Mode.Edit => $"Avdelningen {Kb.Index.Areas.FirstOrDefault(a => a.Id == _editingId)?.Title}",
         _ => "Ändra"
     };
 
@@ -353,7 +353,7 @@ else
         try
         {
             await Kb.WriteAsync((api, ct) => api.DeleteAreaAsync(pending.Area.Id, ct));
-            _message = $"Avdelningen {pending.Area.Name} ligger nu i papperskorgen.";
+            _message = $"Avdelningen {pending.Area.Title} ligger nu i papperskorgen.";
             _trashLink = true;
         }
         catch (Exception ex)

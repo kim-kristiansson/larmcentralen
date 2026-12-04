@@ -47,9 +47,9 @@ public class LocalStore(string databasePath)
 
         await ExecuteAsync(connection, tx, """
             CREATE TABLE IF NOT EXISTS Areas (
-                Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, DisplayName TEXT, UpdatedAt TEXT);
+                Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, UpdatedAt TEXT);
             CREATE TABLE IF NOT EXISTS Equipment (
-                Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, DisplayName TEXT, AreaId INTEGER NOT NULL, UpdatedAt TEXT,
+                Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, AreaId INTEGER NOT NULL, UpdatedAt TEXT,
                 EquipmentType TEXT);
             CREATE TABLE IF NOT EXISTS Alarms (
                 Id INTEGER PRIMARY KEY, Title TEXT NOT NULL, AlarmCode TEXT, Severity TEXT NOT NULL,
@@ -107,13 +107,13 @@ public class LocalStore(string databasePath)
 
         foreach (var a in snapshot.Areas)
             await ExecuteAsync(connection, tx,
-                "INSERT INTO Areas (Id, Title, DisplayName, UpdatedAt) VALUES ($id, $title, $display, $updated)", ct,
-                ("$id", a.Id), ("$title", a.Title), ("$display", a.DisplayName), ("$updated", ToText(a.UpdatedAt)));
+                "INSERT INTO Areas (Id, Title, UpdatedAt) VALUES ($id, $title, $updated)", ct,
+                ("$id", a.Id), ("$title", a.Title), ("$updated", ToText(a.UpdatedAt)));
 
         foreach (var e in snapshot.Equipment)
             await ExecuteAsync(connection, tx,
-                "INSERT INTO Equipment (Id, Title, DisplayName, AreaId, UpdatedAt, EquipmentType) VALUES ($id, $title, $display, $area, $updated, $type)", ct,
-                ("$id", e.Id), ("$title", e.Title), ("$display", e.DisplayName), ("$area", e.AreaId), ("$updated", ToText(e.UpdatedAt)),
+                "INSERT INTO Equipment (Id, Title, AreaId, UpdatedAt, EquipmentType) VALUES ($id, $title, $area, $updated, $type)", ct,
+                ("$id", e.Id), ("$title", e.Title), ("$area", e.AreaId), ("$updated", ToText(e.UpdatedAt)),
                 ("$type", e.EquipmentType));
 
         foreach (var a in snapshot.Alarms)
@@ -173,11 +173,11 @@ public class LocalStore(string databasePath)
     {
         await using var connection = await OpenAsync(ct);
 
-        var areas = await QueryAsync(connection, "SELECT Id, Title, DisplayName, UpdatedAt FROM Areas", r =>
-            new Area(r.GetInt32(0), r.GetString(1), NullableString(r, 2), NullableDate(r, 3)), ct);
+        var areas = await QueryAsync(connection, "SELECT Id, Title, UpdatedAt FROM Areas", r =>
+            new Area(r.GetInt32(0), r.GetString(1), NullableDate(r, 2)), ct);
 
-        var equipment = await QueryAsync(connection, "SELECT Id, Title, DisplayName, AreaId, UpdatedAt, EquipmentType FROM Equipment", r =>
-            new Equipment(r.GetInt32(0), r.GetString(1), NullableString(r, 2), r.GetInt32(3), NullableDate(r, 4), NullableString(r, 5)), ct);
+        var equipment = await QueryAsync(connection, "SELECT Id, Title, AreaId, UpdatedAt, EquipmentType FROM Equipment", r =>
+            new Equipment(r.GetInt32(0), r.GetString(1), r.GetInt32(2), NullableDate(r, 3), NullableString(r, 4)), ct);
 
         var alarms = await QueryAsync(connection,
             "SELECT Id, Title, AlarmCode, Severity, Description, EquipmentId, CreatedAt, UpdatedAt, AlarmCodeId, IsAcknowledgeOnly FROM Alarms", r =>

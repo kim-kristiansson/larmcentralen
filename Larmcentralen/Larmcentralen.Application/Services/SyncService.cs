@@ -32,8 +32,8 @@ public class SyncService(
 
         return new SyncSnapshotDto(
             DateTime.UtcNow,
-            areaList.Select(a => new SyncAreaDto(a.Id, a.Title, a.DisplayName, a.UpdatedAt)).ToList(),
-            equipmentList.Select(e => new SyncEquipmentDto(e.Id, e.Title, e.DisplayName, e.AreaId, e.UpdatedAt, e.EquipmentType)).ToList(),
+            areaList.Select(a => new SyncAreaDto(a.Id, a.Title, a.UpdatedAt)).ToList(),
+            equipmentList.Select(e => new SyncEquipmentDto(e.Id, e.Title, e.AreaId, e.UpdatedAt, e.EquipmentType)).ToList(),
             alarmList.Select(a => new SyncAlarmDto(
                 a.Id, a.Title, a.AlarmCode?.Code, a.Severity, a.Description,
                 a.EquipmentId, a.CreatedAt, a.UpdatedAt, a.AlarmCodeId, a.IsAcknowledgeOnly)).ToList(),

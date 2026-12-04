@@ -12,7 +12,7 @@ public sealed class EquipmentAdminTests(ApiFactory factory) : IClassFixture<ApiF
 
     private record Created(int Id);
     private record Problem(string? Detail);
-    private record Unit(int Id, string Title, string? DisplayName, string? Description, int AreaId, string? EquipmentType);
+    private record Unit(int Id, string Title, string? Category, string? Description, int AreaId, string? EquipmentType);
     private record AreaRow(int Id, string Title, string? Description, int EquipmentCount);
 
     private HttpClient Admin() => factory.ClientWithKey(ApiFactory.AdminKey);
@@ -42,10 +42,10 @@ public sealed class EquipmentAdminTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal((title, "Härdugn", area), (unit!.Title, unit.EquipmentType, unit.AreaId));
 
         using (var put = await c.PutAsJsonAsync($"api/equipment/{id}",
-                   new { title, displayName = "Härdugn 9", areaId = other, equipmentType = "Tvätt" }, Ct))
+                   new { title, areaId = other, equipmentType = "Tvätt" }, Ct))
             Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         unit = await c.GetFromJsonAsync<Unit>($"api/equipment/{id}", Json, Ct);
-        Assert.Equal(("Härdugn 9", "Tvätt", other), (unit!.DisplayName, unit.EquipmentType, unit.AreaId));
+        Assert.Equal(("Tvätt", other), (unit!.EquipmentType, unit.AreaId));
 
         // Removing moves it to the bin (see TrashTests).
         using (var delete = await c.DeleteAsync($"api/equipment/{id}", Ct))
@@ -60,13 +60,13 @@ public sealed class EquipmentAdminTests(ApiFactory factory) : IClassFixture<ApiF
         using var c = Admin();
         var area = await PostAsync(c, "api/areas", new { title = Unique("Avdelning "), description = "Larm från OCSS." });
         var title = Unique("W");
-        var id = await PostAsync(c, "api/equipment", new { title, displayName = "Tvätt 1", description = "Står vid porten", areaId = area });
+        var id = await PostAsync(c, "api/equipment", new { title, category = "OCSS", description = "Står vid porten", areaId = area });
 
-        // The app only knows title, name, type and area: what it doesn't send must survive.
-        using (var put = await c.PutAsJsonAsync($"api/equipment/{id}", new { title, displayName = "", areaId = area, equipmentType = "Tvätt" }, Ct))
+        // The app only knows title, type and area: what it doesn't send must survive.
+        using (var put = await c.PutAsJsonAsync($"api/equipment/{id}", new { title, category = "", areaId = area, equipmentType = "Tvätt" }, Ct))
             Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         var unit = await c.GetFromJsonAsync<Unit>($"api/equipment/{id}", Json, Ct);
-        Assert.Equal((null, "Står vid porten"), (unit!.DisplayName, unit.Description));
+        Assert.Equal((null, "Står vid porten"), (unit!.Category, unit.Description));
 
         var newName = Unique("Nytt namn ");
         using (var put = await c.PutAsJsonAsync($"api/areas/{area}", new { title = newName }, Ct))

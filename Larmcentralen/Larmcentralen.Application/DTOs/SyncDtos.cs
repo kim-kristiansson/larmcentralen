@@ -22,9 +22,9 @@ public record SyncSnapshotDto(
     List<SyncContactOrderDto>? ContactOrders = null
 );
 
-public record SyncAreaDto(int Id, string Title, string? DisplayName, DateTime? UpdatedAt);
+public record SyncAreaDto(int Id, string Title, DateTime? UpdatedAt);
 
-public record SyncEquipmentDto(int Id, string Title, string? DisplayName, int AreaId, DateTime? UpdatedAt, string? EquipmentType);
+public record SyncEquipmentDto(int Id, string Title, int AreaId, DateTime? UpdatedAt, string? EquipmentType);
 
 public record SyncAlarmDto(
     int Id,
