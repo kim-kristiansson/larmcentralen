@@ -23,7 +23,7 @@ public class SharePointDocument
     /// <summary>SharePoint's own id for the file. It survives renames and moves, and so does the version history.</summary>
     public string? ItemId { get; set; }
 
-    /// <summary>Folders and name, "SQ-linan/T101 Härdugn/T101 M200.1 Temperatur elskåp.docx". Null in _Arkiv.</summary>
+    /// <summary>Folders and name, "SQ-linan/T101/T101 M200.1 Temperatur elskåp.docx". Null in _Arkiv.</summary>
     public string? Path { get; set; }
 
     /// <summary>Hash of the file and where it lies, or null until it has been uploaded.</summary>

@@ -70,7 +70,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     private static string Key(int id) => InstructionFile.KeyOf(id);
-    private const string Docx = "SQ-linjen/T101 Härdugn/T101 M200.0 Termoelementfel.docx";
+    private const string Docx = "SQ-linjen/T101/T101 M200.0 Termoelementfel.docx";
     private static string Md(int id, string title = "Byt termoelement") => $"_Arkiv/_md/{Key(id)} {title}.md";
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         await SyncAsync();
 
-        Assert.Equal([Docx, "SQ-linjen/W2 Tvätt/W2 M200.6 Termoelementfel.docx", Md(id)], _library.Paths);
+        Assert.Equal([Docx, "SQ-linjen/W2/W2 M200.6 Termoelementfel.docx", Md(id)], _library.Paths);
         Assert.Equal(["W2 M200.6", "T101 M200.0"], _library.Files.Take(2).Select(f => f.Columns["LcGallerAven"]));
 
         (await _api.DeleteAsync($"api/alarms/{other}", Ct)).EnsureSuccessStatusCode();
@@ -109,7 +109,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         Assert.Equal([Docx, $"_Arkiv/W2 M200.6 Termoelementfel ({Key(id)}-{other}).docx", Md(id)], _library.Paths);
         Assert.Null(_library.Files[0].Columns["LcGallerAven"]);
-        Assert.Contains(_library.Folders, f => f.Name.StartsWith("W2 Tvätt (tom mapp") && f.Folder == "_Arkiv");
+        Assert.Contains(_library.Folders, f => f.Name.StartsWith("W2 (tom mapp") && f.Folder == "_Arkiv");
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
 
         Assert.Equal(new SharePointSyncResult(6, 0, 0), await SyncAsync());
 
-        const string start = "SQ-linjen/T101 Härdugn/T101 M200.0 Termoelementfel - ";
+        const string start = "SQ-linjen/T101/T101 M200.0 Termoelementfel - ";
         Assert.Equal(
             new[] { start + "Byt givare.docx", $"{start}Mät kabeln ({Key(b)}-{_alarm}).docx", $"{start}Mät kabeln ({Key(c)}-{_alarm}).docx" }.Order(),
             _library.Paths.Where(p => p.EndsWith(".docx")).Order());
@@ -145,7 +145,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         await RenameUnitAsync("T102");
         await SyncAsync();
 
-        Assert.Equal(["SQ-linjen/T102 Härdugn/T102 M200.0 Termoelementfel.docx", Md(id, "Byt givare")], _library.Paths);
+        Assert.Equal(["SQ-linjen/T102/T102 M200.0 Termoelementfel.docx", Md(id, "Byt givare")], _library.Paths);
         Assert.Equal(ids, _library.Files.Select(f => f.Id));
         Assert.Equal(folders, _library.Folders.Select(f => f.Id));
         Assert.All(_library.Files, f => Assert.Equal(2, f.Columns["LcRevision"]));
@@ -246,7 +246,7 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     public async Task Folders_and_files_the_database_has_lost_track_of_are_used_again()
     {
         var id = await AddAsync();
-        var folder = await _library.GetOrCreateFolderAsync(await _library.GetOrCreateFolderAsync("", "SQ-linjen", Ct), "T101 Härdugn", Ct);
+        var folder = await _library.GetOrCreateFolderAsync(await _library.GetOrCreateFolderAsync("", "SQ-linjen", Ct), "T101", Ct);
         await _library.UploadNewAsync(folder, "T101 M200.0 Termoelementfel.docx", [], Ct);
 
         await SyncAsync();
@@ -316,9 +316,9 @@ public sealed class SharePointSyncTests : IAsyncLifetime
         => Assert.Equal(expected, File("Titel", "", alarm).Name);
 
     [Theory]
-    [InlineData("Härdugn", "104:an", "T104 Härdugn (104an)")]
-    [InlineData("Övrigt", null, "T104")]
-    [InlineData("t104", "T104", "T104")]
+    [InlineData("Härdugn", "104:an", "T104 (104an)")]
+    [InlineData("Härdugn", null, "T104")]
+    [InlineData("Härdugn", "t104", "T104")]
     public void A_units_folder_is_named_so_it_can_be_recognised(string? type, string? displayName, string expected)
     {
         var unit = new Equipment { Id = 5, Title = "T104", EquipmentType = type, DisplayName = displayName, Area = new Area { Title = "_SQ/linan" } };

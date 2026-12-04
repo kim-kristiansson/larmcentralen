@@ -49,7 +49,7 @@ public sealed partial class InstructionFile
     /// <summary>The other units, "T102; T103 M200.2": with the code when it is another one.</summary>
     public string AlsoFor { get; } = "";
 
-    /// <summary>The unit as its folder is called, "T101 Härdugn".</summary>
+    /// <summary>The unit as its folder is called, "T104 (104:an)".</summary>
     public string UnitName { get; } = "";
 
     public DateTime ChangedAt { get; }
@@ -123,7 +123,7 @@ public sealed partial class InstructionFile
         Units = unit.Title.Trim();
         Codes = code;
         Heading = Spaced(Units, code, alarm.Title.Trim());
-        UnitName = Spaced(Units, TypeOf(unit), DisplayNameOf(unit));
+        UnitName = Spaced(Units, DisplayNameOf(unit));
         AlsoFor = Join(solution.Alarms.Where(a => a.Id != alarm.Id).Select(a =>
         {
             var other = a.AlarmCode?.Code.Trim() ?? "";
@@ -176,10 +176,6 @@ public sealed partial class InstructionFile
             return md.Append("---\n\n").Append(Content).Append('\n').ToString();
         }
     }
-
-    /// <summary>"Övrigt" says nothing, and a type that only repeats the unit's name neither.</summary>
-    private static string TypeOf(Equipment unit)
-        => unit.EquipmentType?.Trim() is { Length: > 0 } type && type != "Övrigt" && !Same(type, unit.Title) ? type : "";
 
     private static string DisplayNameOf(Equipment unit)
         => unit.DisplayName?.Trim() is { Length: > 0 } name && !Same(name, unit.Title) ? $"({name})" : "";

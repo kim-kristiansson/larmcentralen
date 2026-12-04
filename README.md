@@ -231,7 +231,7 @@ The API can keep a copy of every instruktion in one SharePoint library, arranged
 goes one way. The database is the original, nothing is read back, and the app works the same with
 SharePoint off or unreachable.
 
-- **One Word file per larm, in its unit's folder:** `SQ-linan/T101 Härdugn/T101 M200.1 Temperatur elskåp.docx`. A shared
+- **One Word file per larm, in its unit's folder:** `SQ-linan/T101/T101 M200.1 Temperatur elskåp.docx`. A shared
   instruktion lies in every unit's folder and says which the others are. The instruktion's title is added to the name
   when the larm has several. Renamed units and larm keep their folders, files and version history.
 - **The Markdown original** is kept once per instruktion, in `_Arkiv/_md`.
