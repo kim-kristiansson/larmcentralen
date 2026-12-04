@@ -27,7 +27,9 @@ public class SharePointController(SharePointSyncState state) : ControllerBase
             // Every instruktion has one text copy, so counting those counts instruktioner and not their files per unit.
             rows.Count(r => r is { AlarmId: SharePointDocument.TextCopy, Archived: false, Hash: not null }),
             rows.Count(r => r is { AlarmId: SharePointDocument.TextCopy, Archived: true }),
-            rows.Where(r => r.Error is not null).Select(r => new SharePointProblemDto(r.SolutionId, r.Error!)).Distinct().ToList(),
+            // One per instruktion, also when its files have different problems: the page uses the id as the row's key.
+            rows.Where(r => r.Error is not null).GroupBy(r => r.SolutionId)
+                .Select(g => new SharePointProblemDto(g.Key, string.Join(" ", g.Select(r => r.Error).Distinct()))).ToList(),
             connection.Locked is null, current.Complete, saved?.SiteUrl, saved?.Library, ExpiresAt(saved?.NewCertificateThumbprint)));
 
         DateTime? ExpiresAt(string? thumbprint)

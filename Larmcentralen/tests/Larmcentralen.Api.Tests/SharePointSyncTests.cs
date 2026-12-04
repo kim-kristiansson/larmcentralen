@@ -229,6 +229,19 @@ public sealed class SharePointSyncTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_instruktion_whose_files_have_different_problems_is_listed_once()
+    {
+        var id = await AddAsync();
+        _library.Fail = name => name.EndsWith(".docx") ? new SharePointFileException("Låst.") : null;
+        _library.ColumnsMissing = true;
+        await SyncAsync();
+
+        var status = await _api.GetFromJsonAsync<SharePointStatusDto>("api/sharepoint", Ct);
+
+        Assert.Equal([new SharePointProblemDto(id, "Kolumner saknas. Låst.")], status!.Problems);
+    }
+
+    [Fact]
     public async Task A_round_cut_off_half_way_continues_without_making_a_second_file()
     {
         await AddAsync();

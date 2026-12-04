@@ -148,7 +148,7 @@ else
                             {
                                 var title = Kb.Index.GetSolution(item.SolutionId)?.Title;
                                 var alarm = Kb.Index.AlarmsForSolution(item.SolutionId).FirstOrDefault();
-                                <tr @key="item.SolutionId">
+                                <tr>
                                     <td>
                                         @if (title is not null && alarm is not null)
                                         {
